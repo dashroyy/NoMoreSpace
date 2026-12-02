@@ -83,7 +83,7 @@ function buildUnits(side, team) {
     const t = def.type;
     const ro = def.role;
     if (t === 'blaze' && L.blaze) atk *= L.blaze >= 2 ? 1.45 : 1.2;
-    if (t === 'rock' && L.rock) red = L.rock >= 2 ? 0.4 : 0.2;
+    if (t === 'rock' && L.rock) red = L.rock >= 2 ? 0.35 : 0.18;
     if (t === 'zap' && L.zap) as *= L.zap >= 2 ? 1.45 : 1.2;
     if (t === 'splash' && L.splash) mana += L.splash >= 2 ? 50 : 25;
     if (ro === 'guard' && L.guard) hp += L.guard >= 2 ? 750 : 300;
@@ -95,16 +95,28 @@ function buildUnits(side, team) {
     if (tr.has('hearty')) hp *= 1.18;
     if (tr.has('coat')) red = 1 - (1 - red) * 0.88;
     if (tr.has('battery')) mana += 35;
+    // held items
+    const it = new Set();
+    const items = (u.items || []).filter((x) => D.ITEMS[x]);
+    for (const x of items) it.add(x);
+    const count = (x) => items.filter((y) => y === x).length;
+    atk *= Math.pow(1.25, count('berry'));
+    hp *= Math.pow(1.3, count('apple'));
+    as *= Math.pow(1.25, count('banana'));
+    mana += 40 * count('juice');
+    for (let i = 0; i < count('helmet'); i++) red = 1 - (1 - red) * 0.8;
+    power *= Math.pow(1.4, count('orb'));
     const pos = toField(side, u.c, u.r);
     return {
       uid: u.uid, id: u.id, star: u.star, side, type: t, role: ro, c: pos.c, r: pos.r,
-      hp: Math.round(hp), maxHp: Math.round(hp), atk, as, range: s.range, red, mana: Math.min(mana, s.mana - 1), maxMana: s.mana, power,
-      shield: team.trainer === 'warden' && u.r === 0 ? 150 : 0,
+      hp: Math.round(hp), maxHp: Math.round(hp), atk, as, range: s.range + (it.has('boots') ? 1 : 0), red, items,
+      fast: it.has('boots'), double: 0.25 * count('scarf'), thorns: 0.25 * count('thorns'), mana: Math.min(mana, s.mana - 1), maxMana: s.mana, power,
+      shield: team.trainer === 'warden' && u.r === 0 ? 350 : 0,
       burn: 0, stun: 0, atkT: 0.35, moveT: 0, target: null, alive: true, rally: 0, rallyMult: 1,
-      regen: t === 'sprout' && L.sprout ? (L.sprout >= 2 ? 0.04 : 0.02) : 0,
-      steal: ro === 'brawler' && L.brawler ? (L.brawler >= 2 ? 0.15 : 0.08) : 0,
-      burnOnHit: t === 'blaze' && L.blaze >= 2,
-      manaOnHit: t === 'splash' && L.splash >= 2 ? 3 : 0,
+      regen: (t === 'sprout' && L.sprout ? (L.sprout >= 2 ? 0.06 : 0.03) : 0) + 0.03 * count('bell'),
+      steal: (ro === 'brawler' && L.brawler ? (L.brawler >= 2 ? 0.15 : 0.08) : 0) + 0.15 * count('honey'),
+      burnOnHit: (t === 'blaze' && L.blaze >= 2) || it.has('charcoal'),
+      manaOnHit: (t === 'splash' && L.splash >= 2 ? 3 : 0) + 2 * count('juice'),
     };
   });
 }
@@ -124,7 +136,7 @@ function fight(teamA, teamB, seed = 1) {
     free.sort((a, b) => hexDist(a, u) - hexDist(b, u));
     if (free[0]) Object.assign(u, free[0]);
   }
-  const start = units.map((u) => ({ uid: u.uid, id: u.id, star: u.star, side: u.side, c: u.c, r: u.r, hp: u.hp, maxHp: u.maxHp, mana: u.mana, maxMana: u.maxMana, shield: u.shield }));
+  const start = units.map((u) => ({ uid: u.uid, id: u.id, star: u.star, side: u.side, items: u.items, c: u.c, r: u.r, hp: u.hp, maxHp: u.maxHp, mana: u.mana, maxMana: u.maxMana, shield: u.shield }));
   const enemiesOf = (u) => units.filter((x) => x.alive && x.side !== u.side);
   const friendsOf = (u) => units.filter((x) => x.alive && x.side === u.side);
   const ev = (e) => events.push({ t: Math.round(t * 10) / 10, ...e });
@@ -143,6 +155,15 @@ function fight(teamA, teamB, seed = 1) {
     v.mana = Math.min(v.maxMana, v.mana + 5);
     if (src.steal && kind === 'hit') src.hp = Math.min(src.maxHp, src.hp + dealt * src.steal);
     if (src.burnOnHit && kind === 'hit') v.burn = 3;
+    // a cactus coat pricks whoever hits it
+    if (v.thorns && kind === 'hit' && src.alive) {
+      src.hp -= dealt * v.thorns;
+      if (src.hp <= 0) {
+        src.hp = 0;
+        src.alive = false;
+        ev({ k: 'die', u: src.uid, by: v.uid });
+      }
+    }
     if (v.hp <= 0) {
       v.hp = 0;
       v.alive = false;
@@ -299,6 +320,11 @@ function fight(teamA, teamB, seed = 1) {
           const d = hurt(u, v, u.atk, 'hit');
           u.mana = Math.min(u.maxMana, u.mana + 10 + u.manaOnHit);
           ev({ k: 'at', u: u.uid, v: v.uid, d, hp: Math.round(v.hp), sh: Math.round(v.shield), m: Math.round(u.mana) });
+          // a lucky scarf: sometimes a second hit straight after
+          if (u.double && v.alive && u.alive && rnd() < u.double) {
+            const d2 = hurt(u, v, u.atk, 'hit');
+            ev({ k: 'at', u: u.uid, v: v.uid, d: d2, hp: Math.round(v.hp), sh: Math.round(v.shield), m: Math.round(u.mana), x2: 1 });
+          }
         }
       } else if (u.moveT <= 0) {
         // one step towards the target, onto a free tile
@@ -320,8 +346,8 @@ function fight(teamA, teamB, seed = 1) {
         if (best) {
           u.c = best.c;
           u.r = best.r;
-          u.moveT = 0.45;
-          ev({ k: 'mv', u: u.uid, c: u.c, r: u.r });
+          u.moveT = u.fast ? 0.22 : 0.45;
+          ev({ k: 'mv', u: u.uid, c: u.c, r: u.r, ...(u.fast ? { f: 1 } : {}) });
         } else u.moveT = 0.2;
       }
     }

@@ -95,7 +95,7 @@ function howTo() {
       <div><span class="bigicon">⚔️</span><b>They fight</b><span>By themselves, against another trainer. Losers lose ❤️.</span></div>
       <div><span class="bigicon">🔥🛡️</span><b>Team bonuses</b><span>2 or 4 of an element or a job give the team a boost.</span></div>
       <div><span class="bigicon">🎁</span><b>Treats</b><span>Every few rounds pick one: gold, buffs, charms…</span></div>
-      <div><span class="bigicon">🏟️</span><b>Gym Leaders</b><span>Beat them for big gold. Wild critters early on.</span></div>
+      <div><span class="bigicon">🍓🧣</span><b>Items</b><span>Wild critters and Gym Leaders drop them. Drag one onto a critter (2 each).</span></div>
       <div><span class="bigicon">🏆</span><b>Last one standing</b><span>Wins. Interest: every 10 gold saved pays 1 more.</span></div>
     </div>
     <h3>Elements</h3>

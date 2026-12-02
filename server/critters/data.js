@@ -6,8 +6,8 @@
 // ---------------------------------------------------------------------------
 const TYPES = {
   blaze: { icon: '🔥', name: 'Blaze', color: '#ff7a3d', beats: 'sprout', bonus: [2, 4], text: ['+20% attack', '+45% attack, and hits burn'] },
-  sprout: { icon: '🌿', name: 'Sprout', color: '#5fd068', beats: 'rock', bonus: [2, 4], text: ['Heal 2% each second', 'Heal 4% each second'] },
-  rock: { icon: '🪨', name: 'Rock', color: '#b08d6a', beats: 'zap', bonus: [2, 4], text: ['Take 20% less damage', 'Take 40% less damage'] },
+  sprout: { icon: '🌿', name: 'Sprout', color: '#5fd068', beats: 'rock', bonus: [2, 4], text: ['Heal 3% each second', 'Heal 6% each second'] },
+  rock: { icon: '🪨', name: 'Rock', color: '#b08d6a', beats: 'zap', bonus: [2, 4], text: ['Take 18% less damage', 'Take 35% less damage'] },
   zap: { icon: '⚡', name: 'Zap', color: '#ffd23f', beats: 'splash', bonus: [2, 4], text: ['+20% attack speed', '+45% attack speed'] },
   splash: { icon: '💧', name: 'Splash', color: '#4fb3ff', beats: 'blaze', bonus: [2, 4], text: ['Start with 25 energy', 'Start with 50 energy, +3 per hit'] },
 };
@@ -113,11 +113,11 @@ const START_HEALTH = 60;
 // ---------------------------------------------------------------------------
 const TRAINERS = {
   comet: { icon: '☄️', name: 'Captain Comet', text: '+1 gold every round', passive: true },
-  nova: { icon: '🔭', name: 'Professor Nova', text: '+1 XP every round', passive: true },
-  angler: { icon: '🎣', name: 'Angler Mo', text: 'Reel in: swap the first shop critter for one a tier higher', cost: 1 },
-  chef: { icon: '🍪', name: 'Chef Biscuit', text: 'Snack: a random critter on your board gets +15% for good', cost: 2 },
+  nova: { icon: '🔭', name: 'Professor Nova', text: '+2 XP every round', passive: true },
+  angler: { icon: '🎣', name: 'Angler Mo', text: 'Reel in (free): swap the first shop critter for one a tier higher', cost: 0 },
+  chef: { icon: '🍪', name: 'Chef Biscuit', text: 'Snack: a random critter on your field gets +10% for good', cost: 2 },
   kit: { icon: '🧲', name: 'Collector Kit', text: 'Every evolution pays 2 gold', passive: true },
-  warden: { icon: '🛡️', name: 'Warden Ox', text: 'Your front row starts each fight with a 150 shield', passive: true },
+  warden: { icon: '🛡️', name: 'Warden Ox', text: 'Your front row starts each fight with a 350 shield', passive: true },
   lou: { icon: '🎲', name: 'Lucky Lou', text: 'Roll the dice: win 1 to 6 gold', cost: 2 },
   starling: { icon: '🌟', name: 'Starling', text: 'Lose 3 less health every time you lose', passive: true },
 };
@@ -138,6 +138,7 @@ const TREATS = {
   bandage: { icon: '🩹', name: 'Plasters', text: 'Heal 15 health' },
   battery: { icon: '🔋', name: 'Full Battery', text: 'All critters start with 35 energy' },
   twins: { icon: '🥚', name: 'Twin Egg', text: 'Your next 3 buys come with a free copy' },
+  bag: { icon: '🎒', name: 'Item Bag', text: 'Two random items' },
   charm_blaze: { icon: '🔥', name: 'Blaze Charm', text: 'Counts as one more Blaze', type: 'blaze' },
   charm_sprout: { icon: '🌿', name: 'Sprout Charm', text: 'Counts as one more Sprout', type: 'sprout' },
   charm_rock: { icon: '🪨', name: 'Rock Charm', text: 'Counts as one more Rock', type: 'rock' },
@@ -145,6 +146,27 @@ const TREATS = {
   charm_splash: { icon: '💧', name: 'Splash Charm', text: 'Counts as one more Splash', type: 'splash' },
 };
 const TREAT_IDS = Object.keys(TREATS);
+
+// ---------------------------------------------------------------------------
+// Held items: won from wild critters and Gym Leaders, dragged onto a critter (2 each at most; they come back when
+// it is sold). `stat` is what they change in a fight.
+// ---------------------------------------------------------------------------
+const ITEMS = {
+  berry: { icon: '🍓', name: 'Power Berry', text: '+25% attack' },
+  apple: { icon: '🍎', name: 'Big Apple', text: '+30% health' },
+  banana: { icon: '🍌', name: 'Zoom Banana', text: '+25% attack speed' },
+  juice: { icon: '🧃', name: 'Energy Juice', text: 'Starts with 40 energy, +2 per hit' },
+  helmet: { icon: '⛑️', name: 'Tough Helmet', text: 'Takes 20% less damage' },
+  charcoal: { icon: '🔥', name: 'Charcoal', text: 'Hits make the target burn' },
+  honey: { icon: '🍯', name: 'Honey Pot', text: 'Heals 15% of the damage it deals' },
+  bell: { icon: '🔔', name: 'Calm Bell', text: 'Heals 3% health each second' },
+  scarf: { icon: '🧣', name: 'Lucky Scarf', text: '25% chance to hit twice' },
+  orb: { icon: '🔮', name: 'Power Orb', text: 'Its power is 40% stronger' },
+  boots: { icon: '👟', name: 'Dash Boots', text: 'Walks twice as fast, +1 reach' },
+  thorns: { icon: '🌵', name: 'Cactus Coat', text: 'Attackers take 25% of their hit back' },
+};
+const ITEM_IDS = Object.keys(ITEMS);
+const MAX_ITEMS = 2;
 
 // ---------------------------------------------------------------------------
 // The rounds: wild critters early on, a Gym Leader every few rounds, and treats after them
@@ -170,5 +192,5 @@ function roundPay(round) {
 module.exports = {
   TYPES, TYPE_IDS, ROLES, ROLE_IDS, BASE, CRITTERS, BY_ID, statsOf,
   POOL, ODDS, XP_TO_NEXT, MAX_LEVEL, SHOP_SIZE, BENCH_SIZE, BOARD, COST, START_HEALTH,
-  TRAINERS, TRAINER_IDS, TREATS, TREAT_IDS, WILD, TREAT_ROUNDS, MAX_ROUNDS, TIMES, roundPay,
+  TRAINERS, TRAINER_IDS, TREATS, TREAT_IDS, ITEMS, ITEM_IDS, MAX_ITEMS, WILD, TREAT_ROUNDS, MAX_ROUNDS, TIMES, roundPay,
 };

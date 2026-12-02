@@ -18,6 +18,8 @@ pack (CC0). Licences sit next to the files in `public/assets/critters/`.
   🎯 Shooter, 🔮 Mystic. 2 or 4 different critters of one give a team bonus.
 - **Trainers** (pick 1 of 3 at the start): passive or once-a-round powers. **Treats** (rounds 4, 8, 14, 20, 26): pick
   1 of 3 (gold, buffs, charms, Twin Egg…). **Wild critters** rounds 1–3, **Gym Leaders** rounds 7, 13, 19, 25.
+- **Items** (12, e.g. 🍓 Power Berry, 🧣 Lucky Scarf, 🌵 Cactus Coat): wild rounds always drop one, Gym Leaders two.
+  Drag one from the bag onto a critter (2 each); they come back when it is sold, and an evolution keeps two.
 - Last trainer standing wins. Robot matches last about 16–19 rounds.
 
 ## Code

@@ -1027,6 +1027,68 @@ input:focus {
   transform: scale(1.25);
 }
 
+/* the item bag, above the shop on the left */
+.bag {
+  position: absolute;
+  left: 12px;
+  bottom: 196px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: rgba(255, 250, 242, 0.92);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 4px 8px;
+  max-width: 46vw;
+  flex-wrap: wrap;
+}
+.bag-title {
+  font-family: var(--emoji);
+  font-size: 22px;
+}
+.bag-item {
+  font-family: var(--emoji);
+  font-size: 28px;
+  width: 46px;
+  height: 46px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff4c4;
+  cursor: grab;
+  touch-action: none;
+  animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.bag-item:hover {
+  transform: translateY(-3px) rotate(-6deg);
+}
+.item-ghost {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  font-family: var(--emoji);
+  font-size: 44px;
+  transform: translate(-50%, -60%);
+  filter: drop-shadow(0 4px 0 rgba(59, 42, 90, 0.5));
+}
+.unit-label .items {
+  display: flex;
+  gap: 1px;
+  font-family: var(--emoji);
+  font-size: 15px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 rgba(59, 42, 90, 0.7));
+}
+.i-items {
+  margin-top: 6px;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+.i-items span {
+  font-family: var(--emoji);
+}
+
 /* labels over the critters */
 .unit-label {
   position: absolute;

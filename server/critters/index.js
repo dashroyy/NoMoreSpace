@@ -215,7 +215,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
 const CLIENT_DATA = {
   maxPlayers: MAX_PLAYERS,
   critters: D.CRITTERS.map((c) => ({ ...c, stats: [1, 2, 3].map((s) => D.statsOf(c.id, s)) })),
-  types: D.TYPES, roles: D.ROLES, trainers: D.TRAINERS, treats: D.TREATS, odds: D.ODDS, cost: D.COST, board: D.BOARD,
+  types: D.TYPES, roles: D.ROLES, trainers: D.TRAINERS, treats: D.TREATS, items: D.ITEMS, maxItems: D.MAX_ITEMS, odds: D.ODDS, cost: D.COST, board: D.BOARD,
   benchSize: D.BENCH_SIZE, shopSize: D.SHOP_SIZE, startHealth: D.START_HEALTH, base: D.BASE, wild: D.WILD, treatRounds: D.TREAT_ROUNDS,
 };
 

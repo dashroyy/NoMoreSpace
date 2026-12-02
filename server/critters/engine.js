@@ -41,7 +41,7 @@ class CrittersGame {
   resetPlayer(p) {
     Object.assign(p, {
       hp: D.START_HEALTH, gold: 0, xp: 0, level: 1, shop: [], frozen: false, bench: Array(D.BENCH_SIZE).fill(null), board: [],
-      treats: [], treatOffer: null, twins: 0, streak: 0, alive: true, place: null, trainer: null, trainerOffer: null, powerUsed: false,
+      treats: [], treatOffer: null, twins: 0, items: [], streak: 0, alive: true, place: null, trainer: null, trainerOffer: null, powerUsed: false,
       lastOpp: null, lastResult: null, wins: 0, losses: 0, bestStar: 1, evolutions: 0,
     });
   }
@@ -170,7 +170,7 @@ class CrittersGame {
       const pay = D.roundPay(r) + (r > 1 ? interest + streakPay : 0) + (p.trainer === 'comet' ? 1 : 0) + (p.treats.includes('bowl') ? 2 : 0);
       p.gold += pay;
       p.lastPay = pay;
-      if (r > 1) this.gainXp(p, 2 + (p.trainer === 'nova' ? 1 : 0));
+      if (r > 1) this.gainXp(p, 2 + (p.trainer === 'nova' ? 2 : 0));
       if (p.frozen) p.frozen = false;
       else this.rollShop(p);
       if (D.TREAT_ROUNDS.includes(r)) p.treatOffer = this.treatOffer(p);
@@ -179,7 +179,7 @@ class CrittersGame {
   }
 
   treatOffer(p) {
-    const pool = D.TREAT_IDS.filter((t) => !p.treats.includes(t) || ['piggy', 'bandage', 'twins'].includes(t));
+    const pool = D.TREAT_IDS.filter((t) => !p.treats.includes(t) || ['piggy', 'bandage', 'twins', 'bag'].includes(t));
     // a charm for an element you already have is more likely
     const syn = synergies(p.board, []);
     const weights = pool.map((t) => (D.TREATS[t].type ? (syn.count[D.TREATS[t].type] ? 2 : 0.4) : 1));
@@ -276,6 +276,9 @@ class CrittersGame {
       case 'treat':
         this.takeTreat(p, String(a.id));
         break;
+      case 'equip':
+        this.equip(p, Number(a.item), a.to, fighting);
+        break;
       case 'ready':
         p.ready = !!a.on;
         break;
@@ -324,7 +327,7 @@ class CrittersGame {
   }
 
   addUnit(p, id) {
-    const u = { uid: this.uidNext++, id, star: 1, buff: 1 };
+    const u = { uid: this.uidNext++, id, star: 1, buff: 1, items: [] };
     const free = p.bench.indexOf(null);
     if (free >= 0) p.bench[free] = u;
     else p.bench.push(u); // only for a moment: the merge below makes room
@@ -348,6 +351,10 @@ class CrittersGame {
     }
     keep.star = star + 1;
     keep.buff = Math.max(...three.map((u) => u.buff || 1));
+    // the evolved critter keeps up to two of the three's items; the rest go back in your bag
+    const held = three.flatMap((u) => u.items || []);
+    keep.items = held.slice(0, D.MAX_ITEMS);
+    this.giveItems(p, held.slice(D.MAX_ITEMS));
     p.evolutions += 1;
     p.bestStar = Math.max(p.bestStar, keep.star);
     if (p.trainer === 'kit') p.gold += 2;
@@ -377,6 +384,32 @@ class CrittersGame {
     this.pool[u.id] += copies;
     if (f.where === 'bench') p.bench[f.i] = null;
     else p.board = p.board.filter((x) => x !== u);
+    this.giveItems(p, u.items || []);
+    this.changed();
+    return {};
+  }
+
+  // ---- held items ----
+
+  giveItems(p, list) {
+    for (const it of list) if (D.ITEMS[it] && p.items.length < 10) p.items.push(it);
+  }
+
+  randomItem() {
+    return D.ITEM_IDS[Math.floor(this.random() * D.ITEM_IDS.length)];
+  }
+
+  equip(p, index, to, fighting) {
+    const it = p.items[index];
+    if (!it) throw new Error('No such item.');
+    const f = this.findUnit(p, to);
+    if (!f.unit) throw new Error('Drop it on a critter.');
+    if (fighting && f.where === 'board') throw new Error('Not while they are fighting.');
+    f.unit.items = f.unit.items || [];
+    if (f.unit.items.length >= D.MAX_ITEMS) throw new Error(`A critter can hold ${D.MAX_ITEMS} items.`);
+    f.unit.items.push(it);
+    p.items.splice(index, 1);
+    this.onEvent('equip', { uid: f.unit.uid, item: it }, p.id);
     this.changed();
     return {};
   }
@@ -441,7 +474,7 @@ class CrittersGame {
       this.onEvent('power', { trainer: 'angler', id: p.shop[0] }, p.id);
     } else if (p.trainer === 'chef') {
       const u = p.board[Math.floor(this.random() * p.board.length)];
-      u.buff = (u.buff || 1) * 1.15;
+      u.buff = (u.buff || 1) * 1.1;
       this.onEvent('power', { trainer: 'chef', uid: u.uid }, p.id);
     } else if (p.trainer === 'lou') {
       const roll = 1 + Math.floor(this.random() * 6);
@@ -456,6 +489,7 @@ class CrittersGame {
     if (id === 'piggy') p.gold += 12;
     else if (id === 'bandage') p.hp = Math.min(D.START_HEALTH, p.hp + 15);
     else if (id === 'twins') p.twins += 3;
+    else if (id === 'bag') this.giveItems(p, [this.randomItem(), this.randomItem()]);
     else p.treats.push(id);
     this.onEvent('treat', { id }, p.id);
   }
@@ -487,7 +521,7 @@ class CrittersGame {
   }
 
   teamOf(p) {
-    return { units: p.board.map((u) => ({ uid: u.uid, id: u.id, star: u.star, c: u.c, r: u.r, buff: u.buff })), treats: p.treats, trainer: p.trainer };
+    return { units: p.board.map((u) => ({ uid: u.uid, id: u.id, star: u.star, c: u.c, r: u.r, buff: u.buff, items: u.items || [] })), treats: p.treats, trainer: p.trainer };
   }
 
   wildTeam(round) {
@@ -559,14 +593,18 @@ class CrittersGame {
       const won = f.winner === me;
       const lost = f.winner === them || f.winner === 'draw';
       p.lastResult = won ? 'win' : f.winner === 'draw' ? 'draw' : 'loss';
+      if (wild) {
+        // wild critters always drop something; beating them (or a Gym Leader) drops more
+        const items = [this.randomItem()];
+        if (won && wild.gym) items.push(this.randomItem());
+        const gold = won ? (wild.gym ? 5 : 1 + Math.floor(this.random() * 2)) : 0;
+        p.gold += gold;
+        this.giveItems(p, items);
+        this.onEvent('loot', { gold, items, gym: !!wild.gym }, p.id);
+      }
       if (won) {
         p.wins += 1;
         p.streak = p.streak > 0 ? p.streak + 1 : 1;
-        if (wild) {
-          const loot = wild.gym ? 5 : 1 + Math.floor(this.random() * 3);
-          p.gold += loot;
-          this.onEvent('loot', { gold: loot, gym: !!wild.gym }, p.id);
-        }
       }
       if (lost) {
         p.losses += 1;
@@ -657,7 +695,7 @@ class CrittersGame {
     const pub = (p) => ({
       id: p.id, name: p.name, isBot: p.isBot, connected: p.connected, trainer: p.trainer, hp: Math.max(0, p.hp), level: p.level, alive: p.alive,
       place: p.place, streak: p.streak, lastResult: p.lastResult, ready: !!p.ready,
-      board: p.board.map((u) => ({ id: u.id, star: u.star, c: u.c, r: u.r })),
+      board: p.board.map((u) => ({ id: u.id, star: u.star, c: u.c, r: u.r, items: u.items || [] })),
       treats: p.treats,
     });
     let me = null;
@@ -666,7 +704,7 @@ class CrittersGame {
       me = {
         id: you.id, isHost: this.hostId === you.id, gold: you.gold, xp: you.xp, xpNext: D.XP_TO_NEXT[you.level] || 0, level: you.level, cap: this.boardCap(you),
         shop: you.shop, frozen: you.frozen, bench: you.bench, board: you.board, trainer: you.trainer, trainerOffer: you.trainerOffer, powerUsed: you.powerUsed,
-        treats: you.treats, treatOffer: you.treatOffer, twins: you.twins, hp: you.hp, alive: you.alive, place: you.place, streak: you.streak,
+        treats: you.treats, treatOffer: you.treatOffer, twins: you.twins, items: you.items, hp: you.hp, alive: you.alive, place: you.place, streak: you.streak,
         odds: this.oddsFor(you), syn: syn.count, ready: !!you.ready, lastPay: you.lastPay || 0,
       };
     }

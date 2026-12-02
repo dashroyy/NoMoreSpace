@@ -18,6 +18,8 @@ let drag = null;
 let lastPhaseKey = '';
 let banner = null;
 let toastFn = () => {};
+let pendingMerge = null; // { id, uid, until }: the copies that just merged fly into this one
+let itemDrag = null;
 
 export function initGame({ data, toast }) {
   D = data;
@@ -31,6 +33,7 @@ export function initGame({ data, toast }) {
     S.sfx('evolve');
     const a = mine.get(uid);
     if (a) a.evolveTo(star);
+    pendingMerge = { id, uid, until: performance.now() + 1500 };
     const c = critter(id);
     showBanner(star === 3 ? '⭐⭐⭐ EVOLVED!' : '⭐⭐ EVOLVED!', 'gold', 2, `${c.evo[star - 2]} ➜ ${c.evo[star - 1]}`);
   });
@@ -39,9 +42,19 @@ export function initGame({ data, toast }) {
     showBanner(`LEVEL ${level}!`, 'green', 1.2);
   });
   socket.on('treat', () => S.sfx('treat'));
-  socket.on('loot', ({ gold }) => {
+  socket.on('loot', ({ gold, items = [] }) => {
     S.sfx('coin');
-    floatText(`+${gold} 🪙`, window.innerWidth / 2, window.innerHeight * 0.4, 'gold big');
+    const icons = items.map((i) => D.items[i]?.icon || '').join(' ');
+    setTimeout(() => showBanner('🎁 LOOT!', 'gold', 2, `${icons}${gold ? `  +${gold} 🪙` : ''}  ·  drag items onto a critter`), 2200);
+  });
+  socket.on('equip', ({ uid, item }) => {
+    S.sfx('treat');
+    const a = mine.get(uid);
+    if (a) {
+      W.puff(a.group.position, 0xffe14d, 14, { speed: 2, up: 3 });
+      a.play('gesture-positive', { once: true });
+      floatAt(a, D.items[item]?.icon || '✨', 'stun');
+    }
   });
   socket.on('hurt', ({ dmg }) => {
     floatText(`-${dmg} ❤️`, window.innerWidth / 2, window.innerHeight * 0.32, 'red big');
@@ -52,7 +65,7 @@ export function initGame({ data, toast }) {
     if (p.trainer === 'chef') {
       const a = mine.get(p.uid);
       if (a) W.puff(a.group.position, 0xffc46b, 20, { up: 3 });
-      showBanner('🍪 Snack time! +15%', 'gold', 1.2);
+      showBanner('🍪 Snack time! +10%', 'gold', 1.2);
     }
     if (p.trainer === 'angler') showBanner('🎣 Reeled one in!', 'blue', 1.2);
   });
@@ -106,7 +119,7 @@ function syncMine(you, phase) {
   (you.bench || []).forEach((u, i) => u && want.set(u.uid, { u, pos: W.benchOf(i) }));
   for (const [uid, a] of mine) {
     if (!want.has(uid)) {
-      a.remove();
+      flyAway(a);
       mine.delete(uid);
     }
   }
@@ -122,6 +135,7 @@ function syncMine(you, phase) {
     else if (a.group.position.distanceTo(pos) > 0.05 && !a.target) a.moveTo(pos, 0.3);
     if (a.star !== u.star && !a.evolving) a.setStar(u.star);
     if (!a.target) a.facing = 0;
+    W.setItems(a, u.items || [], D.items);
     W.setBars(a, { hp: 1, maxHp: 1, show: false });
     a.label.classList.toggle('show-stars', true);
   }
@@ -134,7 +148,7 @@ function syncBench(you) {
   (you.bench || []).forEach((u, i) => u && want.set(u.uid, { u, pos: W.benchOf(i) }));
   for (const [uid, a] of mine) {
     if (!want.has(uid)) {
-      a.remove();
+      flyAway(a);
       mine.delete(uid);
     }
   }
@@ -148,7 +162,30 @@ function syncBench(you) {
     } else if (!(drag && drag.actor === a) && a.group.position.distanceTo(pos) > 0.05 && !a.target) a.moveTo(pos, 0.3);
     if (a.star !== u.star) a.setStar(u.star);
     W.setBars(a, { hp: 1, maxHp: 1, show: false });
+    W.setItems(a, u.items || [], D.items);
   }
+}
+
+// a critter leaving: if it just merged, it flies into the evolved one; otherwise it simply goes
+function flyAway(a) {
+  const m = pendingMerge;
+  const keeper = m && performance.now() < m.until && a.critter.id === m.id ? mine.get(m.uid) : null;
+  if (!keeper) {
+    a.remove();
+    return;
+  }
+  a.label?.remove();
+  a.label = null;
+  a.moveTo(keeper.group.position.clone().add(new W.THREE.Vector3(0, 0.6, 0)), 0.35);
+  const t0 = performance.now();
+  const shrink = () => {
+    const k = (performance.now() - t0) / 350;
+    a.group.scale.setScalar(Math.max(0.01, 1 - k));
+    if (k < 1) requestAnimationFrame(shrink);
+    else a.remove();
+  };
+  shrink();
+  setTimeout(() => a.dead || a.remove(), 900); // in case frames are not running
 }
 
 // ---------------------------------------------------------------------------
@@ -173,12 +210,14 @@ function startReplay(f) {
     a.place(pos, { jump: u.side !== f.you });
     a.facing = u.side === f.you ? Math.PI : 0;
     W.setSide(a, u.side !== f.you);
+    W.setItems(a, u.items || [], D.items);
     const rec = { actor: a, side: u.side, hp: u.hp, maxHp: u.maxHp, sh: u.shield, mana: u.mana, maxMana: u.maxMana, id: u.id };
     W.setBars(a, { hp: rec.hp, maxHp: rec.maxHp, shield: rec.sh, mana: rec.mana, maxMana: rec.maxMana });
     units.set(u.uid, rec);
   }
   fightActors = units;
   replay = { f, t: -1.4, i: 0, done: false };
+  W.setView('fight');
   const opp = f.opp;
   const who = opp.wild ? `${opp.icon || '🌳'} ${opp.name}` : `${D.trainers[opp.trainer]?.icon || '🧢'} ${opp.name}${opp.ghost ? ' 👻' : ''}`;
   showBanner('⚔️ FIGHT!', 'white', 1.3, `vs ${who}`);
@@ -190,6 +229,7 @@ function endReplay() {
   fightActors = new Map();
   replay = null;
   W.setFlipped(false);
+  W.setView('shop');
 }
 
 function tickReplay(dt) {
@@ -205,7 +245,7 @@ function play(e) {
   const you = replay.f.you;
   if (e.k === 'mv') {
     const r = U.get(e.u);
-    if (r && !r.actor.dead) r.actor.moveTo(W.fieldPos(e.c, e.r), 0.42);
+    if (r && !r.actor.dead) r.actor.moveTo(W.fieldPos(e.c, e.r), e.f ? 0.22 : 0.42);
   } else if (e.k === 'at') {
     const a = U.get(e.u);
     const v = U.get(e.v);
@@ -226,7 +266,7 @@ function play(e) {
     v.sh = e.sh;
     bars(a);
     bars(v);
-    if (e.d >= 120) numberAt(v.actor, e.d, v.side === you ? 'hurt' : 'dmg');
+    if (e.d >= 120 || e.x2) numberAt(v.actor, e.x2 ? `${e.d} ×2` : e.d, v.side === you ? 'hurt' : 'dmg');
   } else if (e.k === 'cast') {
     const a = U.get(e.u);
     if (!a) return;
@@ -328,7 +368,7 @@ function floatAt(actor, text, cls) {
 }
 function numberAt(actor, n, cls) {
   const s = W.screenOf(actor.group.position.clone().add(new W.THREE.Vector3((Math.random() - 0.5) * 0.6, 1.4, 0)));
-  floatText(String(Math.round(n)), s.x, s.y, `num ${cls}`);
+  floatText(typeof n === 'number' ? String(Math.round(n)) : n, s.x, s.y, `num ${cls}`);
 }
 
 function showBanner(text, color = 'white', secs = 1.5, sub = '') {
@@ -444,7 +484,8 @@ function showInfo(actor, e) {
     <div class="i-tags">${tagHtml(c)}</div></div></div>
     ${actor.star < 3 ? `<div class="i-next">3 of these evolve into <b>${esc(c.evo[actor.star])}</b> ${'★'.repeat(actor.star + 1)}</div>` : '<div class="i-next">Fully evolved!</div>'}
     <div class="i-stats"><span>❤️ ${s.hp}</span><span>⚔️ ${s.atk}</span><span>🏹 ${s.range > 1 ? s.range : 'melee'}</span></div>
-    <div class="i-power"><span class="bigicon">${c.power.icon}</span><div><b>${esc(c.power.name)}</b><br>${esc(powerText(c, actor.star))}</div></div>`;
+    <div class="i-power"><span class="bigicon">${c.power.icon}</span><div><b>${esc(c.power.name)}</b><br>${esc(powerText(c, actor.star))}</div></div>
+    ${itemsOf(actor).length ? `<div class="i-items">${itemsOf(actor).map((i) => `<div><span>${D.items[i].icon}</span> ${esc(D.items[i].text)}</div>`).join('')}</div>` : ''}`;
   el.hidden = false;
   const x = Math.min(window.innerWidth - 300, Math.max(10, e.clientX + 16));
   const y = Math.min(window.innerHeight - 230, Math.max(10, e.clientY - 120));
@@ -452,6 +493,13 @@ function showInfo(actor, e) {
   el.style.top = `${y}px`;
   clearTimeout(el._t);
   el._t = setTimeout(() => (el.hidden = true), 4000);
+}
+
+function itemsOf(actor) {
+  const you = store.state?.you || {};
+  for (const u of [...(you.board || []), ...(you.bench || []).filter(Boolean)]) if (mine.get(u.uid) === actor) return u.items || [];
+  for (const r of fightActors.values()) if (r.actor === actor) return (replay?.f.start.find((x) => fightActors.get(x.uid) === r)?.items) || [];
+  return [];
 }
 
 export function powerText(c, star = 1) {
@@ -490,7 +538,52 @@ function tagHtml(c) {
 // ---------------------------------------------------------------------------
 // The heads-up display
 // ---------------------------------------------------------------------------
+// dragging an item from the bag onto a critter
+function onItemDown(e) {
+  const b = e.target.closest('.bag-item');
+  if (!b) return;
+  S.unlock();
+  e.preventDefault();
+  const ghost = document.createElement('div');
+  ghost.className = 'item-ghost';
+  ghost.textContent = b.textContent;
+  document.body.appendChild(ghost);
+  itemDrag = { index: Number(b.dataset.item), ghost, target: null };
+  moveItem(e);
+}
+function moveItem(e) {
+  if (!itemDrag) return;
+  itemDrag.ghost.style.left = `${e.clientX}px`;
+  itemDrag.ghost.style.top = `${e.clientY}px`;
+  const canBoard = canMoveBoard();
+  const list = [...mine.values()].filter((a) => {
+    const f = fromOf(a);
+    return f && (f.bench != null || canBoard);
+  });
+  const a = W.actorAt(e.clientX, e.clientY, list);
+  itemDrag.target = a;
+  W.showMarker(a ? a.group.position : null, 0xffe14d);
+}
+async function upItem(e) {
+  if (!itemDrag) return;
+  const d = itemDrag;
+  itemDrag = null;
+  d.ghost.remove();
+  W.showMarker(null);
+  if (!d.target) return;
+  try {
+    await act({ type: 'equip', item: d.index, to: fromOf(d.target) });
+  } catch (err) {
+    toastFn(err.message);
+    S.sfx('nope');
+  }
+  void e;
+}
+
 function bindHud() {
+  $('#bag').addEventListener('pointerdown', onItemDown);
+  window.addEventListener('pointermove', moveItem);
+  window.addEventListener('pointerup', upItem);
   $('#cards').addEventListener('click', async (e) => {
     const card = e.target.closest('[data-slot]');
     if (!card || card.classList.contains('empty')) return;
@@ -615,6 +708,11 @@ function renderShop(st) {
   $('#odds').innerHTML = (you.odds || []).map((v, i) => (v ? `<span style="color:${TIER_COLORS[i + 1]}">${v}%</span>` : '')).join('');
   const shop = you.shop || [];
   const owned = [...(you.board || []), ...(you.bench || []).filter(Boolean)];
+  const items = you.items || [];
+  $('#bag').innerHTML = items.length
+    ? `<span class="bag-title">🎒</span>${items.map((it, i) => `<button class="bag-item" data-item="${i}" title="${esc(D.items[it].name)}: ${esc(D.items[it].text)}">${D.items[it].icon}</button>`).join('')}`
+    : '';
+  $('#bag').hidden = !items.length;
   $('#cards').innerHTML = shop
     .map((id, i) => {
       if (!id) return `<div class="card empty" data-slot="${i}"></div>`;

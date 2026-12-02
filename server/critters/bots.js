@@ -42,7 +42,7 @@ function shopTurn(g, p) {
 
   // a treat: a charm for the favourite, else something solid
   if (p.treatOffer) {
-    const order = [`charm_${b.fav}`, 'hearty', 'spice', 'coat', 'zoom', 'bowl', 'slot', 'battery', 'clover', 'twins', 'piggy', 'bandage'];
+    const order = [`charm_${b.fav}`, 'hearty', 'spice', 'bag', 'coat', 'zoom', 'bowl', 'slot', 'battery', 'clover', 'twins', 'piggy', 'bandage'];
     const pick = order.find((t) => p.treatOffer.includes(t)) || p.treatOffer[0];
     act({ type: 'treat', id: pick });
   }
@@ -96,6 +96,13 @@ function shopTurn(g, p) {
     for (const { i } of loose.slice(0, 2)) act({ type: 'sell', from: { bench: i } });
   }
   arrange(g, p);
+  // items go on the best critters on the field
+  let tries = 0;
+  while (p.items.length && tries++ < 12) {
+    const best = [...p.board].filter((u) => (u.items || []).length < D.MAX_ITEMS).sort((x, y) => value(y, b.fav) - value(x, b.fav))[0];
+    if (!best) break;
+    if (!act({ type: 'equip', item: 0, to: { c: best.c, r: best.r } })) break;
+  }
 }
 
 // the best critters go on the field: the tough ones in front, shooters and mystics at the back

@@ -222,14 +222,27 @@ function resize() {
   const portrait = h > w;
   // keep the whole field and the bench in view
   camera.fov = portrait ? 50 : 33;
-  camera.position.set(0, portrait ? 31 : 26, portrait ? 27 : 22.5);
-  camera.lookAt(0, 0, portrait ? 3 : 2.6);
+  // two framings: the whole meadow and bench while shopping, closer in on the field for a fight
+  views.shop = { pos: new THREE.Vector3(0, portrait ? 31 : 26, portrait ? 27 : 22.5), look: new THREE.Vector3(0, 0, portrait ? 3 : 2.6) };
+  views.fight = { pos: new THREE.Vector3(0, portrait ? 27 : 21, portrait ? 22 : 17.5), look: new THREE.Vector3(0, 0, portrait ? 1.6 : 1.2) };
+  const v = views[view];
+  camPos.copy(v.pos);
+  camLook.copy(v.look);
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
   // the picture is nudged up so the bench clears the shop along the bottom
   camera.setViewOffset(w, h, 0, h * (portrait ? 0.14 : 0.1), w, h);
   camera.updateProjectionMatrix();
   viewShift = portrait ? 0 : 0;
 }
 let viewShift = 0;
+const views = {};
+let view = 'shop';
+const camPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+export function setView(name) {
+  if (views[name]) view = name;
+}
 
 // in a fight where you are the second team, every position is turned round, so your critters are always nearest
 export function setFlipped(f) {
@@ -497,7 +510,7 @@ const actors = new Set();
 function makeLabel(critter, star) {
   const el = document.createElement('div');
   el.className = 'unit-label';
-  el.innerHTML = `<div class="stars">${'★'.repeat(star)}</div><div class="bar hp"><i></i><b></b></div><div class="bar mana"><i></i></div>`;
+  el.innerHTML = `<div class="items"></div><div class="stars">${'★'.repeat(star)}</div><div class="bar hp"><i></i><b></b></div><div class="bar mana"><i></i></div>`;
   labels.appendChild(el);
   return el;
 }
@@ -513,6 +526,16 @@ export function setBars(actor, { hp, maxHp, shield = 0, mana = null, maxMana = 1
   const m = el.querySelector('.mana');
   m.style.display = mana == null ? 'none' : '';
   if (mana != null) m.querySelector('i').style.width = `${Math.min(100, (mana / maxMana) * 100)}%`;
+}
+
+// the little item icons over a critter
+export function setItems(actor, items = [], defs = {}) {
+  const el = actor.label?.querySelector('.items');
+  if (!el) return;
+  const key = items.join(',');
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.innerHTML = items.map((i) => `<span>${defs[i]?.icon || ''}</span>`).join('');
 }
 
 export function setSide(actor, enemy) {
@@ -666,6 +689,15 @@ function frame() {
     if (!a.label) continue;
     const s = screenOf(a.group.position.clone().add(new THREE.Vector3(0, 1.45 * (STAR_SCALE[a.star] || 1) + a.body.position.y, 0)));
     a.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
+  }
+  // the camera glides between its framings
+  const v = views[view];
+  if (v) {
+    const k = Math.min(1, dt * 2.5);
+    camPos.lerp(v.pos, k);
+    camLook.lerp(v.look, k);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
   }
   renderer.render(scene, camera);
 }

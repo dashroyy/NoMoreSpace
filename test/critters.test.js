@@ -140,6 +140,45 @@ test('the shared pool: buying takes a copy out, selling puts every copy back; le
   assert.strictEqual(a.board.length, 2);
 });
 
+test('items: equip from the bag (two each), they come back when sold, an evolution keeps two, and they work in a fight', () => {
+  const { g, a } = shopGame();
+  a.items = ['berry', 'apple', 'scarf'];
+  a.shop[0] = 'crab';
+  g.act(a.id, { type: 'buy', slot: 0 });
+  g.act(a.id, { type: 'equip', item: 0, to: { bench: 0 } });
+  g.act(a.id, { type: 'equip', item: 0, to: { bench: 0 } });
+  assert.deepStrictEqual(a.bench[0].items, ['berry', 'apple']);
+  assert.throws(() => g.act(a.id, { type: 'equip', item: 0, to: { bench: 0 } }), /2 items/);
+  g.act(a.id, { type: 'sell', from: { bench: 0 } });
+  assert.deepStrictEqual(a.items.sort(), ['apple', 'berry', 'scarf']);
+  // three crabs with items: the evolved one keeps two, the rest go back in the bag
+  a.items = ['berry', 'apple', 'scarf'];
+  for (let i = 0; i < 3; i++) {
+    a.shop[0] = 'crab';
+    g.act(a.id, { type: 'buy', slot: 0 });
+    const at = a.bench.findIndex((u) => u && u.star === 1 && !u.items.length);
+    if (a.items.length && at >= 0) g.act(a.id, { type: 'equip', item: 0, to: { bench: at } });
+  }
+  const crab = [...a.board, ...a.bench.filter(Boolean)].find((u) => u.id === 'crab');
+  assert.strictEqual(crab.star, 2);
+  assert.strictEqual(crab.items.length, 2);
+  assert.ok(a.items.length >= 1);
+  // a berry makes a critter hit harder
+  const plain = fight({ units: [unit(1, 'cat', 1, 3, 0)] }, { units: [unit(11, 'koala', 2, 3, 0)] }, 1);
+  const fed = fight({ units: [{ ...unit(1, 'cat', 1, 3, 0), items: ['berry', 'berry'] }] }, { units: [unit(11, 'koala', 2, 3, 0)] }, 1);
+  const hit = (f) => f.events.find((e) => e.k === 'at' && e.u === 1).d;
+  assert.ok(hit(fed) > hit(plain) * 1.4);
+});
+
+test('wild rounds always drop an item', () => {
+  const { g, a, b } = shopGame(5);
+  a.items = [];
+  b.items = [];
+  g.startFights(1000);
+  g.finishFights(2000);
+  assert.strictEqual(a.items.length + b.items.length >= 2, true);
+});
+
 test('a whole match of eight robots: rounds, fights, treats, knockouts and a winner', () => {
   const g = new CrittersGame('TEST', { random: seeded(9) });
   const events = [];
