@@ -322,4 +322,24 @@ test('junk from a client is refused: names every object has ("constructor", "__p
   assert.strictEqual(new R.Arena({ hero: 'constructor', mutator: '__proto__' }).hero, 'classic');
 });
 
+test('keyboard shortcuts: buy any shop item from anywhere, take an upgrade card by number', () => {
+  const a = new R.Arena({ random: seeded(8), hero: 'classic' });
+  a.startRound(1);
+  a.coins = 0;
+  assert.strictEqual(a.buySlot(0), false, 'not without the coins');
+  a.coins = 100;
+  const before = a.coins;
+  a.update(0.05, { x: 320, y: 300, buy: 0 }); // high up the field, nowhere near the shop strip
+  assert.strictEqual(a.coins, before - a.shop[0].price);
+  assert.ok(a.drain().some((e) => e.type === 'bought'));
+  a.picks = 1;
+  a.dealCards();
+  const card = a.cards[2];
+  a.update(0.05, { x: 320, y: 600, pick: 2 });
+  assert.strictEqual(a.picks, 0);
+  assert.ok(card.kind !== 'weapon' || a.weapons[card.id] >= 1);
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  for (const k of ["'KeyQ'", "'KeyY'", "'Digit1'", "'Tab'", "'ShiftLeft'"]) assert.ok(game.includes(k), k);
+});
+
 test.after(() => server.close());

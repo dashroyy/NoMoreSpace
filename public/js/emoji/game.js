@@ -51,6 +51,9 @@ let tiles = new Map(); // player id -> rect (virtual px) of their tile this fram
 const pointer = { vx: 0, vy: 0, ax: FIELD.w / 2, ay: FIELD.h * 0.8, touch: false, inArena: false };
 let wantFire = false;
 let wantSpecial = false;
+let wantBuy = null; // a shop slot bought with Q W E R T Y
+let wantPick = null; // an upgrade card taken with 1 2 3
+const SHOP_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'];
 let lastSnap = 0;
 let lastT = 0;
 let lastTick = -1;
@@ -235,9 +238,19 @@ function onKey(e) {
     wantFire = true;
     e.preventDefault();
   }
-  if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') wantSpecial = true;
-  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
-  if (i >= 0) setTarget({ mode: TARGETS[i].mode });
+  if (e.repeat) return; // holding a key down must not buy twice
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF') wantSpecial = true;
+  const card = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
+  if (card >= 0) wantPick = card % 3;
+  const slot = SHOP_KEYS.indexOf(e.code);
+  if (slot >= 0) wantBuy = slot;
+  if (e.code === 'Tab') {
+    // cycle whom your attacks go to
+    e.preventDefault();
+    const me = player(store.me);
+    const i = TARGETS.findIndex((x) => x.mode === me?.targetMode);
+    setTarget({ mode: TARGETS[(i + 1) % TARGETS.length].mode });
+  }
 }
 
 function setTarget(t) {
@@ -451,7 +464,7 @@ function frameOnce(now) {
 
   const a = arena;
   if (a) {
-    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial };
+    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial, buy: wantBuy, pick: wantPick };
     if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
     if (a.boss) {
       a.lastBossX = a.boss.x;
@@ -467,6 +480,8 @@ function frameOnce(now) {
     }
   }
   wantFire = false;
+  wantBuy = null;
+  wantPick = null;
   wantSpecial = false;
   fx.update(dt);
   screenFx.update(realDt);
@@ -780,7 +795,7 @@ function drawHud(t, k) {
     text(ctx, String(Math.ceil(a.specialCd)), sx + bw / 2, y + 82, 40);
   }
   text(ctx, hero.special.name, sx + bw / 2, y + 140, 22);
-  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / E') : 'CHARGING', sx + bw / 2, y + 170, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
+  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / SHIFT') : 'CHARGING', sx + bw / 2, y + 170, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
   hits.push({ x: sx, y, w: bw, h: 190, fn: () => (wantSpecial = true) });
   y += 206;
 

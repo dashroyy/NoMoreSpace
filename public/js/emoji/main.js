@@ -160,9 +160,9 @@ function howTo() {
       <div><span class="big">💩🦠👾</span><b>Dodge and blast</b><span>Touch nothing. 3 hits and you're out.</span></div>
       <div><span class="big">💎⬆️</span><b>Level up</b><span>Gems give XP. Pick upgrades between rounds.</span></div>
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
-      <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆🌫️ to other players. Click (or Space) to use.</span></div>
-      <div><span class="big">🪙🛒</span><b>Shop</b><span>Fly down into the strip at the bottom and hover an item to buy it.</span></div>
-      <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click (or E) for your hero's ability.</span></div>
+      <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
+      <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
+      <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability.</span></div>
       <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Highest score at the end wins.</span></div>
     </div>
     <h3>Aim your attacks</h3>
@@ -172,7 +172,7 @@ function howTo() {
       <div><span class="big">😤</span><b>Revenge</b><span>whoever hit you</span></div>
       <div><span class="big">🩹</span><b>Weakest</b><span>fewest hearts</span></div>
     </div>
-    <p class="hint">Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
+    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
   $('.x', m).addEventListener('click', close);

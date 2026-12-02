@@ -567,6 +567,8 @@
 
       this.movePlayer(dt, input);
       if (input.fire) this.usePower();
+      if (input.buy != null) this.buySlot(input.buy);
+      if (input.pick != null) this.pickCard(input.pick);
       this.specialCd = Math.max(0, this.specialCd - dt);
       if (input.special) this.useSpecial(input);
       if (this.specialFx > 0) this.tickSpecial(dt);
@@ -1339,6 +1341,29 @@
       const n = this.shop.length;
       const w = FIELD.w / n;
       return this.shop.map((item, i) => ({ x: i * w, y: FIELD.h, w, h: DOCK_H, item }));
+    }
+
+    // Keyboard shortcuts: buy a shop item from anywhere (no need to fly down), or take an upgrade card.
+    buySlot(i) {
+      const item = this.shop[i];
+      if (!item || !this.alive || this.phase === 'idle') return false;
+      if (this.coins < item.price) {
+        this.emit({ type: 'text', text: `🪙 ${item.price} needed`, x: this.player.x, y: this.player.y - 50, color: '#ff8a8a' });
+        this.emit({ type: 'sfx', name: 'buzz' });
+        return false;
+      }
+      this.coins -= item.price;
+      this.emit({ type: 'bought', item: item.id, price: item.price, slot: i });
+      this.emit({ type: 'sfx', name: 'buy' });
+      this.activate(item.id, 'shop');
+      return true;
+    }
+
+    pickCard(i) {
+      const card = this.cards && this.cards[i];
+      if (!card || !this.alive) return false;
+      this.take(card);
+      return true;
     }
 
     updateShop(dt) {

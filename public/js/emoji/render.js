@@ -654,7 +654,7 @@ function drawDock(ctx, k, a, t, hold) {
   ctx.fillStyle = 'rgba(255,214,90,0.8)';
   ctx.fillRect(0, y, FIELD.w, 3);
   const banned = a.dockBan > 0;
-  for (const r of a.shopRects()) {
+  for (const [si, r] of a.shopRects().entries()) {
     const def = R.POWERS[r.item.id];
     const afford = a.coins >= r.item.price;
     const cx = r.x + r.w / 2;
@@ -669,6 +669,7 @@ function drawDock(ctx, k, a, t, hold) {
     ctx.restore();
     emo(ctx, k, def.icon, cx, y + 48, 42, { alpha: afford ? 1 : 0.4, rot: over ? Math.sin(t * 10) * 0.12 : 0 });
     if (def.attack) emo(ctx, k, '🎯', r.x + r.w - 22, y + 24, 18, { alpha: 0.9 });
+    keyCap(ctx, SHOP_KEYS[si], r.x + 22, y + 24, afford);
     text(ctx, `🪙${r.item.price}`, cx, y + 92, 22, { color: afford ? '#ffe14d' : '#9a8fb5', weight: 800 });
     // holding over it: a ring fills up
     if (a.shopHold && a.shopHold.id === r.item.id && !a.shopHold.done && afford) {
@@ -741,6 +742,7 @@ function drawCards(ctx, k, a, t) {
     const cy = r.y + lift;
     if (evo) emo(ctx, k, R.WEAPONS[c.id].icon, r.x + 28, cy + 58, 30);
     text(ctx, evo ? 'EVOLVE!' : c.level > 1 ? 'LEVEL UP' : isW ? 'NEW WEAPON' : c.kind === 'passive' ? 'NEW' : 'BONUS', r.x + r.w / 2, cy + 26, 16, { color: isW ? '#ffd23f' : '#9be7ff', weight: 800 });
+    keyCap(ctx, String(ci + 1), r.x + 22, cy + 22, true, 30);
     emo(ctx, k, def.icon, r.x + r.w / 2, cy + 92, 78, { rot: Math.sin(t * 3 + r.x) * 0.08 });
     text(ctx, def.name, r.x + r.w / 2, cy + 156, 22, { weight: 800 });
     const line = c.kind === 'weapon' ? def.text[Math.max(0, c.level - 1)] : def.text;
@@ -765,7 +767,7 @@ function drawQuickCards(ctx, k, a, t) {
   }
   const pop = Math.min(1, (a.quickT += 1 / 60) * 4);
   text(ctx, a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, rects[0].y - 16, 24, { color: '#7dffb0' });
-  for (const r of rects) {
+  for (const [qi, r] of rects.entries()) {
     const c = r.card;
     const evo = c.kind === 'evolve';
     const isW = c.kind === 'weapon' || evo;
@@ -795,12 +797,27 @@ function drawQuickCards(ctx, k, a, t) {
       ctx.restore();
     }
     emo(ctx, k, def.icon, r.x + r.w / 2, r.y + 42, 52);
+    keyCap(ctx, String(qi + 1), r.x + 18, r.y + 18, true, 26);
     text(ctx, def.name, r.x + r.w / 2, r.y + 86, 17, { weight: 800 });
     if (c.level > 1) text(ctx, `LV ${c.level}`, r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ffe14d' });
     else if (evo) text(ctx, 'EVOLVE', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ff9ad9' });
     else text(ctx, 'NEW', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: isW ? '#ffd23f' : '#9be7ff' });
     ctx.restore();
   }
+}
+
+// a little keyboard key showing which key does it
+const SHOP_KEYS = ['Q', 'W', 'E', 'R', 'T', 'Y'];
+function keyCap(ctx, label, x, y, on = true, size = 24) {
+  ctx.save();
+  ctx.globalAlpha = on ? 1 : 0.5;
+  rrect(ctx, x - size / 2, y - size / 2, size, size, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(x - size / 2 + 2, y + size / 2 - 4, size - 4, 3);
+  ctx.restore();
+  text(ctx, label, x, y + 1, size * 0.62, { color: '#2a1660', stroke: false, weight: 800 });
 }
 
 function wrapText(ctx, s, x, y, w, size, color) {
