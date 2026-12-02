@@ -3,6 +3,24 @@
 `/emoji` — a 1–12 player emoji shooter battle royale, grown out of *The Emoji Game: Remastered* (same emoji, the
 purple-and-blue party look, its two tunes and its laugh).
 
+## Extended (9 rounds)
+- Quick (3), Full (6) or **Extended (9)**. Extended slips three arcade stages in between and keeps the Sweaty
+  Aubergine last: Warm-up, Stinky Skies, **Butterfly Swarm** (🐞 Lady Bugzilla), Invasion, **Asteroid Belt**
+  (👁️ The Watcher), Aubergine Mode, **Solar Storm** (🐉 Dragoon), Maximum Chaos, The Final Aubergine.
+- Difficulty: Quick and Full go by the round as always; Extended climbs one step per round played (`R.tierFor`), so
+  enemies get tougher and bosses met later have more health.
+- New enemies: 🦋 butterflies (Galaga: swoop into formation, then dive), 🧿 mines (burst into a ring of bullets when
+  killed), 🌑 rocks (split in two). New boss moves: telegraphed lasers (a red line first), a tractor beam that hauls
+  you up (slide sideways out of it), fire sweeps and meteor rain.
+
+## Arcade abilities
+- **Smart bomb (X / middle click):** 2 a round (+1 per Bomb Bag); every bullet vanishes and pays out, everything
+  takes a blast, a moment of safety. Also a shop item and a power-up (🎇).
+- **Graze:** bullets that only just miss pay out and charge your special.
+- **Weapons:** 🛩️ Wingmen (options that trail you; ✈️ Squadron), 🌈 Rainbow Laser (a column straight up; 🦄 Double
+  Rainbow), 🧨 Firecrackers (rockets with blasts; 🎆 Fireworks Show). **Upgrades:** 🎒 Bomb Bag, 👟 Zoomies.
+  Up to 5 upgrades now. **Heroes:** 🤖 Robo (🔆 Wave Cannon) and 👽 Alien (🌀 Time Warp).
+
 ## How it plays
 - **Everybody plays their own arena** (like a falling-block battle royale). Your hero follows the mouse; weapons fire by
   themselves (a vertical shooter with a pinch of Vampire Survivors).
@@ -60,7 +78,17 @@ purple-and-blue party look, its two tunes and its laugh).
   fast and bobs when idle. The panel's score counts up, a lost heart breaks and falls, coins flip when they change, and
   upgrade cards are dealt in. Level-up cards mid-fight sit at the top, or low during a boss fight.
 
+## Look per stage
+- Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
+  lightning, sweat rain, petals, space dust, solar flares), a stage card in its colour and a sweep of light when it
+  starts. Every boss has its own colour (aura of rays, health bar), an arcade "IS APPROACHING FAST!" entrance and
+  a voice. Lasers and tractor beams are drawn; your face has a jet flame; enemy bullets leave trails.
+
 ## Music
+- Every stage has its own style (pop, funk, chiptune, dark, breakbeat, space, rock) and every boss its own theme
+  (circus for Bonkers, a chiptune march for Bugzilla, eerie for the Watcher, distorted rock for Dragoon...), with
+  swing, drum fills, a harmony line at high intensity, reverb, ducking under explosions, a slow-down in Time Warp.
+  Sounds are panned to where they happen and kills climb the scale as your streak grows.
 - Menus play the original game's tune. In a match a live band (`public/js/emoji/score.js`, Web Audio synths on a
   16-step sequencer) takes over: each round is in a higher key and a bit faster; drums, bass, chords, arpeggios and a
   melody come in as the intensity rises (later rounds, bosses, a full screen, a long streak); bosses get a minor theme,

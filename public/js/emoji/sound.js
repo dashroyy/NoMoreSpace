@@ -1,6 +1,6 @@
 // The Emojii Game 2. Sound: the original game's two tunes and its laugh (files), and synth blips made on the
 // fly for everything else, in the same spirit as the original's pops, booms and chimes.
-import { createScore } from './score.js';
+import { createScore, impulse } from './score.js';
 
 let ac = null;
 let band = null; // the adaptive soundtrack during a match (score.js)
@@ -8,6 +8,8 @@ let wantScore = null;
 let master = null;
 let sfxBus = null;
 let musicBus = null;
+let verbSend = null; // a hall for the big sounds
+let dest = null; // where the sound being made right now goes (panned left/right)
 const buffers = {};
 let current = null; // { key, src, gain }
 let want = null; // the tune we would like to be playing (it may still be downloading)
@@ -47,6 +49,12 @@ export function unlock() {
     musicBus = ac.createGain();
     musicBus.gain.value = vol.music;
     musicBus.connect(master);
+    const verb = ac.createConvolver();
+    verb.buffer = impulse(ac, 2);
+    verbSend = ac.createGain();
+    verbSend.gain.value = 0.35;
+    verbSend.connect(verb).connect(sfxBus);
+    dest = sfxBus;
     band = createScore(ac, musicBus);
     if (wantScore) band.set(wantScore);
     for (const k of ['m1', 'm2', 'laugh']) load(k);
@@ -73,6 +81,8 @@ export function score(p) {
 export const intensity = (v) => band && band.intensity(v);
 export const danger = (on) => band && band.danger(on);
 export const stinger = (kind) => band && !vol.muted && band.stinger(kind);
+export const duck = (amount) => band && band.duck(amount);
+export const warp = (seconds) => band && band.warp(seconds);
 
 // play a looping tune from a file (the original game's music, on the menus), or keep the one already playing
 export function music(key, rate = 1) {
@@ -114,7 +124,7 @@ function tone(f0, f1, dur, type = 'sine', v = 0.25, delay = 0) {
   o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
   g.gain.setValueAtTime(v, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(sfxBus);
+  o.connect(g).connect(dest || sfxBus);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
@@ -130,7 +140,7 @@ function noise(dur, v = 0.4, lp = 1200, delay = 0) {
   f.frequency.value = lp;
   g.gain.value = v;
   s.buffer = b;
-  s.connect(f).connect(g).connect(sfxBus);
+  s.connect(f).connect(g).connect(dest || sfxBus);
   s.start(ac.currentTime + delay);
 }
 
@@ -152,11 +162,11 @@ const SFX = {
     tone(r(1800, 2200), 300, 0.12, 'sawtooth', 0.05);
     noise(0.08, 0.08, 4000);
   },
-  kill: () => {
-    // in tune with the music when it is playing
-    const f = band && band.note(5);
+  kill: (chain = 0) => {
+    // in tune with the music, and climbing the scale as your streak grows (like an arcade combo)
+    const f = band && (chain > 1 ? band.scaleNote(4 + Math.min(2, Math.floor(chain / 15)), chain) : band.note(5));
     if (f) tone(f, f * 1.5, 0.1, 'sine', 0.14);
-    else tone(r(500, 700), 1400, 0.1, 'sine', 0.16);
+    else tone(r(500, 700) * (1 + Math.min(chain, 30) * 0.03), 1400, 0.1, 'sine', 0.16);
   },
   pop: () => tone(r(500, 700), 1400, 0.12, 'sine', 0.3),
   hit: () => tone(r(200, 260), 120, 0.05, 'square', 0.05),
@@ -233,10 +243,83 @@ const SFX = {
     noise(0.18, 0.25, 7000);
     tone(1600, 300, 0.18, 'sawtooth', 0.06);
   },
+  // the arcade arsenal
+  graze: () => tone(r(2600, 3000), 3400, 0.03, 'sine', 0.04),
+  smartbomb: () => {
+    tone(200, 2000, 0.22, 'sine', 0.14);
+    noise(1.5, 0.8, 700, 0.18);
+    tone(90, 25, 1.3, 'sawtooth', 0.35, 0.18);
+    tone(60, 20, 1.6, 'sine', 0.5, 0.18);
+  },
+  option: () => tone(r(2000, 2200), 1600, 0.03, 'square', 0.012),
+  rocket: () => {
+    noise(0.25, 0.1, 3000);
+    tone(200, 900, 0.2, 'sawtooth', 0.035);
+  },
+  rocketboom: () => {
+    noise(0.35, 0.32, 1500);
+    tone(160, 50, 0.3, 'triangle', 0.22);
+  },
+  minepop: () => {
+    tone(800, 200, 0.15, 'square', 0.1);
+    noise(0.15, 0.2, 3000);
+  },
+  laserwarn: () => tone(300, 1400, 0.9, 'sawtooth', 0.045),
+  laserfire: () => {
+    noise(0.45, 0.35, 5000);
+    tone(140, 90, 0.45, 'square', 0.16);
+    tone(1800, 1200, 0.4, 'sawtooth', 0.05);
+  },
+  tractor: () => {
+    for (let i = 0; i < 14; i++) tone(i % 2 ? 620 : 420, i % 2 ? 640 : 400, 0.1, 'sine', 0.06, 0.7 + i * 0.12);
+  },
+  wavecannon: () => {
+    tone(600, 2400, 0.3, 'sine', 0.15);
+    tone(80, 40, 1.6, 'sawtooth', 0.22, 0.1);
+    noise(1.6, 0.28, 2500, 0.1);
+  },
+  warp: () => {
+    tone(1600, 120, 1, 'sine', 0.2);
+    tone(1200, 90, 1, 'triangle', 0.1, 0.05);
+  },
+  // every boss has a voice
+  voice_meownicide: () => {
+    tone(500, 900, 0.18, 'triangle', 0.22);
+    tone(900, 380, 0.5, 'triangle', 0.22, 0.18);
+  },
+  voice_megabomb: () => {
+    noise(1.1, 0.2, 6000);
+    [0, 0.3, 0.6].forEach((d) => tone(1400, 1400, 0.04, 'square', 0.08, d));
+  },
+  voice_clown: () => {
+    tone(330, 330, 0.18, 'square', 0.16);
+    tone(262, 262, 0.28, 'square', 0.16, 0.22);
+  },
+  voice_mothership: () => [0, 0.25, 0.5].forEach((d) => tone(300, 620, 0.25, 'sine', 0.14, d)),
+  voice_octo: () => {
+    for (let i = 0; i < 6; i++) tone(r(200, 500), r(600, 900), 0.08, 'sine', 0.15, i * 0.09);
+  },
+  voice_aubergine: () => {},
+  voice_bugzilla: () => {
+    tone(140, 150, 0.9, 'sawtooth', 0.12);
+    tone(147, 140, 0.9, 'sawtooth', 0.1);
+  },
+  voice_watcher: () => {
+    tone(880, 440, 1.4, 'sine', 0.12);
+    tone(932, 466, 1.4, 'sine', 0.1);
+  },
+  voice_dragoon: () => {
+    noise(1.2, 0.5, 700);
+    tone(110, 55, 1.2, 'sawtooth', 0.3);
+  },
 };
-const GAP = { twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+// the big ones ring out in the hall, and the music ducks under them
+const BIG = new Set(['boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const DUCK = { boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
+const GAP = { graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
-export function sfx(name) {
+// x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
+export function sfx(name, x = null, chain = 0) {
   if (!ac || vol.muted) return;
   const fn = SFX[name];
   if (!fn) return;
@@ -244,8 +327,25 @@ export function sfx(name) {
   if (now - (last[name] || 0) < (GAP[name] || 0.02)) return;
   last[name] = now;
   try {
-    fn();
+    let out = sfxBus;
+    if (x != null && Number.isFinite(x) && ac.createStereoPanner) {
+      const pan = ac.createStereoPanner();
+      pan.pan.value = Math.max(-0.8, Math.min(0.8, (x / 640) * 2 - 1)) * 0.75;
+      pan.connect(sfxBus);
+      out = pan;
+    }
+    if (BIG.has(name)) {
+      const g = ac.createGain();
+      g.connect(out);
+      g.connect(verbSend);
+      out = g;
+    }
+    dest = out;
+    fn(chain);
+    if (DUCK[name] && band) band.duck(DUCK[name]);
   } catch {
     /* fine */
+  } finally {
+    dest = sfxBus;
   }
 }

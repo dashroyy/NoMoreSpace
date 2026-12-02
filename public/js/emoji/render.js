@@ -152,14 +152,139 @@ export function backdrop(ctx, L, t, mood) {
 // ---------------------------------------------------------------------------
 const FIELD_STARS = Array.from({ length: 120 }, () => ({ x: Math.random() * FIELD.w, y: Math.random() * FIELD.h, z: 0.3 + Math.random() * 0.7 }));
 // Each round has its own sky: two colours, a glow colour and some big faint scenery drifting past (parallax)
-const THEMES = [
-  { top: '#1b3f78', bottom: '#3b2a7a', glow: '120,200,255', decor: ['☁️', '🌈', '☁️', '🎈'] }, // Warm-up
-  { top: '#17361f', bottom: '#3d4a1a', glow: '170,255,120', decor: ['💨', '🧻', '🪰', '💨'] }, // Stinky Skies
-  { top: '#0a1030', bottom: '#1d1450', glow: '120,140,255', decor: ['🪐', '🛰️', '👾', '🌍'], grid: true }, // Invasion
-  { top: '#2a0b3d', bottom: '#5b1259', glow: '210,120,255', decor: ['🍆', '🌙', '✨', '🍆'] }, // Aubergine Mode
-  { top: '#3a0c12', bottom: '#5a2208', glow: '255,140,60', decor: ['🌋', '☄️', '🔥', '⚡'] }, // Maximum Chaos
-  { top: '#3a0a3a', bottom: '#0d3a5a', glow: '120,220,255', decor: ['💦', '🍆', '💧', '💦'] }, // The Final Aubergine
+// `accent`: the stage card's colour; `ambient`: its weather; `flash`: now and then the sky lights up
+export const THEMES = [
+  { top: '#1b3f78', bottom: '#3b2a7a', glow: '120,200,255', accent: '#8fd3ff', decor: ['☁️', '🌈', '☁️', '🎈'] }, // Warm-up
+  { top: '#17361f', bottom: '#3d4a1a', glow: '170,255,120', accent: '#b6ff6b', decor: ['💨', '🧻', '🪰', '💨'], ambient: 'bubbles' }, // Stinky Skies
+  { top: '#0a1030', bottom: '#1d1450', glow: '120,140,255', accent: '#7d8cff', decor: ['👾', '🛰️', '🪐', '🌍'], grid: true, ambient: 'scan' }, // Invasion
+  { top: '#2a0b3d', bottom: '#5b1259', glow: '210,120,255', accent: '#d28cff', decor: ['🍆', '🌙', '✨', '🍆'], ambient: 'sparkles' }, // Aubergine Mode
+  { top: '#3a0c12', bottom: '#5a2208', glow: '255,140,60', accent: '#ff8a3c', decor: ['🌋', '☄️', '🔥', '⚡'], ambient: 'embers', flash: 'lightning' }, // Maximum Chaos
+  { top: '#3a0a3a', bottom: '#0d3a5a', glow: '120,220,255', accent: '#7fe0ff', decor: ['💦', '🍆', '💧', '💦'], ambient: 'drops' }, // The Final Aubergine
+  { top: '#1a1446', bottom: '#4a1f5e', glow: '255,160,220', accent: '#ff9ad9', decor: ['🦋', '🌸', '🌷', '🦋'], ambient: 'petals' }, // Butterfly Swarm
+  { top: '#03050c', bottom: '#151a2e', glow: '160,180,255', accent: '#b9c4ff', decor: ['🌑', '🪐', '☄️', '🌕'], ambient: 'dust' }, // Asteroid Belt
+  { top: '#3d1200', bottom: '#7a3a00', glow: '255,200,80', accent: '#ffc23c', decor: ['☀️', '🔥', '🌋', '☄️'], ambient: 'embers', flash: 'flare' }, // Solar Storm
 ];
+const hash = (i) => {
+  const x = Math.sin(i * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+// the stage's weather: drawn from the time alone (no state), so it costs nothing to keep
+function drawAmbient(ctx, k, th, t, speed) {
+  const kind = th.ambient;
+  if (!kind) return;
+  ctx.save();
+  if (kind === 'bubbles') {
+    for (let i = 0; i < 16; i++) {
+      const y = FIELD.h - ((hash(i) * FIELD.h + t * (30 + hash(i + 9) * 30)) % (FIELD.h + 40));
+      const x = hash(i + 3) * FIELD.w + Math.sin(t * 1.5 + i) * 14;
+      const r = 5 + hash(i + 5) * 10;
+      ctx.strokeStyle = 'rgba(180,255,120,0.28)';
+      ctx.fillStyle = 'rgba(160,255,100,0.08)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (kind === 'scan') {
+    // a slow CRT scanline sweeping down, and fine scan lines
+    const y = (t * 120) % (FIELD.h + 200) - 100;
+    const g = ctx.createLinearGradient(0, y - 60, 0, y + 60);
+    g.addColorStop(0, 'rgba(120,140,255,0)');
+    g.addColorStop(0.5, 'rgba(160,180,255,0.12)');
+    g.addColorStop(1, 'rgba(120,140,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y - 60, FIELD.w, 120);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let yy = 0; yy < FIELD.h; yy += 4) ctx.fillRect(0, yy, FIELD.w, 1);
+  } else if (kind === 'sparkles') {
+    for (let i = 0; i < 22; i++) {
+      const tw = 0.5 + 0.5 * Math.sin(t * (2 + hash(i) * 3) + i);
+      const x = hash(i + 1) * FIELD.w;
+      const y = (hash(i + 2) * FIELD.h + t * speed * 0.15) % FIELD.h;
+      const r = 2 + tw * 5;
+      ctx.strokeStyle = `rgba(230,170,255,${0.15 + tw * 0.45})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - r, y);
+      ctx.lineTo(x + r, y);
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x, y + r);
+      ctx.stroke();
+    }
+  } else if (kind === 'embers') {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 28; i++) {
+      const y = FIELD.h - ((hash(i) * FIELD.h + t * (60 + hash(i + 4) * 90)) % (FIELD.h + 20));
+      const x = hash(i + 7) * FIELD.w + Math.sin(t * 2 + i * 1.7) * 20;
+      const fl = 0.4 + 0.6 * Math.abs(Math.sin(t * 9 + i));
+      ctx.fillStyle = `rgba(255,${120 + Math.floor(hash(i + 2) * 100)},40,${0.35 * fl})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5 + hash(i + 3) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'drops') {
+    ctx.strokeStyle = 'rgba(150,220,255,0.35)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 26; i++) {
+      const y = (hash(i) * FIELD.h + t * (380 + hash(i + 1) * 200)) % (FIELD.h + 40) - 20;
+      const x = hash(i + 6) * FIELD.w;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 3, y + 18);
+      ctx.stroke();
+    }
+  } else if (kind === 'petals') {
+    for (let i = 0; i < 12; i++) {
+      const y = (hash(i) * FIELD.h + t * (50 + hash(i + 1) * 40)) % (FIELD.h + 40) - 20;
+      const x = hash(i + 5) * FIELD.w + Math.sin(t * 1.2 + i * 2) * 40;
+      emo(ctx, k, '🌸', x, y, 16 + hash(i + 2) * 10, { rot: t * (1 + hash(i)) + i, alpha: 0.45 });
+    }
+  } else if (kind === 'dust') {
+    ctx.strokeStyle = 'rgba(190,200,255,0.22)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 30; i++) {
+      const y = (hash(i) * FIELD.h + t * (520 + hash(i + 1) * 300)) % (FIELD.h + 60) - 30;
+      const x = (hash(i + 8) * FIELD.w + t * 60) % FIELD.w;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 8, y - 30);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // now and then: lightning (Maximum Chaos) or a solar flare (Solar Storm)
+  if (th.flash) {
+    const cycle = th.flash === 'lightning' ? 5.5 : 7;
+    const ph = t % cycle;
+    if (ph < 0.35) {
+      const f = 1 - ph / 0.35;
+      if (th.flash === 'lightning') {
+        ctx.fillStyle = `rgba(255,255,255,${0.18 * f})`;
+        ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255,240,200,${0.8 * f})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        let x = hash(Math.floor(t / cycle)) * FIELD.w;
+        ctx.moveTo(x, 0);
+        for (let y = 40; y < 360; y += 40) {
+          x += (hash(y + Math.floor(t / cycle)) - 0.5) * 80;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        const g = ctx.createLinearGradient(0, 0, 0, FIELD.h);
+        g.addColorStop(0, `rgba(255,190,60,${0.4 * f})`);
+        g.addColorStop(1, 'rgba(255,190,60,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+      }
+    }
+  }
+}
 const DECOR = Array.from({ length: 7 }, (_, i) => ({ x: ((i * 0.37 + 0.11) % 1) * FIELD.w, y: ((i * 0.61 + 0.2) % 1) * FIELD.h * 1.4, size: 110 + ((i * 53) % 90), z: 0.25 + ((i * 0.29) % 0.5), rot: ((i * 1.7) % 1) - 0.5 }));
 const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const GEM_COLORS = { gem: '#5ee6ff', gem5: '#b98bff' };
@@ -220,6 +345,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.fillRect(s.x, y, 1.2 + s.z * 1.6, 2 + s.z * (bossy ? 10 : 4) + warp * 90 * s.z);
   }
   ctx.globalAlpha = 1;
+  drawAmbient(ctx, k, th, t, speed);
   // the theme's glow, low down
   const tg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h * 1.1, 0, FIELD.w / 2, FIELD.h * 1.1, FIELD.h * 0.8);
   tg.addColorStop(0, `rgba(${th.glow},0.22)`);
@@ -289,6 +415,23 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     }
     if (e.kind === 'germ') rot = t * 3 + e.id;
     if (e.kind === 'ghost') sy = 1 + Math.sin(t * 5 + e.id) * 0.05;
+    if (e.kind === 'rock') rot = e.rot || 0;
+    if (e.kind === 'butterfly') {
+      // flapping wings, and a tilt into the dive
+      sx = 0.55 + Math.abs(Math.cos(t * 16 + e.id)) * 0.45;
+      if (e.stage === 'dive') rot = (e.ang || Math.PI / 2) - Math.PI / 2;
+    }
+    if (e.kind === 'mine') {
+      // a mine glows red, faster the closer you are
+      const near = Math.max(0, 1 - Math.hypot(e.x - a.player.x, e.y - a.player.y) / 260);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,60,80,${0.25 + 0.35 * Math.abs(Math.sin(t * (4 + near * 10) + e.id))})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (e.kind === 'aub') sx = Math.cos(e.ang || 0) < 0 ? -1 : 1;
     if (e.kind === 'bee') {
       sx = Math.cos(e.ang ?? Math.PI / 2) < 0 ? -1 : 1;
@@ -309,7 +452,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     }
     // they pop in when they arrive, and squash when hit
     const pop = e.t < 0.3 ? Math.max(0.05, easeOutBack(Math.min(1, e.t / 0.3))) : 1;
-    const size = def.size * (e.elite ? 1.3 : 1) * pop;
+    const size = def.size * (e.elite ? 1.3 : 1) * (e.small ? 0.5 : 1) * pop;
     if (e.flash > 0) {
       sx *= 1 + e.flash * 1.6;
       sy *= 1 - e.flash * 1.3;
@@ -327,7 +470,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fill();
       ctx.restore();
     }
-    const glow = e.elite ? '#ffd23f' : e.sent ? '#ff4d6d' : e.kind === 'aub' ? '#c84dff' : null;
+    const glow = e.elite ? '#ffd23f' : e.sent ? '#ff4d6d' : e.kind === 'aub' ? '#c84dff' : e.kind === 'rock' ? '#aab4ff' : e.kind === 'mine' ? '#ff5a6e' : null;
     if (glow) {
       ctx.save();
       ctx.shadowColor = glow;
@@ -360,6 +503,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   }
   if (a.boss) drawBoss(ctx, k, a.boss, t);
+  drawBeams(ctx, k, a, t);
 
   // ---- your weapons that live around you ----
   const gar = a.garlicRadius();
@@ -379,6 +523,34 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.lineWidth = 4;
       ctx.stroke();
     }
+    ctx.restore();
+  }
+  // the Rainbow Laser (and the Robo's Wave Cannon): columns of light straight up
+  if (a.rainbowOn && a.alive && !a.docked && (a.phase === 'wave' || a.phase === 'boss')) {
+    const lanes = a.evolved.rainbow ? [-22, 22] : [0];
+    const half = a.evolved.rainbow ? 26 : 6 + a.weapons.rainbow * 3;
+    for (const off of lanes) drawRainbow(ctx, p.x + off, p.y - 30, half, t);
+  }
+  if (a.hero === 'robo' && a.specialFx > 0) {
+    const f = Math.min(1, a.specialFx / 0.3);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(p.x - 80, 0, p.x + 80, 0);
+    g.addColorStop(0, 'rgba(90,200,255,0)');
+    g.addColorStop(0.3, `rgba(90,200,255,${0.5 * f})`);
+    g.addColorStop(0.5, `rgba(240,250,255,${0.95 * f})`);
+    g.addColorStop(0.7, `rgba(90,200,255,${0.5 * f})`);
+    g.addColorStop(1, 'rgba(90,200,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x - 80 - Math.sin(t * 60) * 4, 0, 160, p.y - 20);
+    ctx.restore();
+  }
+  // the Wingmen, trailing behind you
+  for (const o of a.wingmen()) {
+    ctx.save();
+    ctx.shadowColor = '#7fe0ff';
+    ctx.shadowBlur = 12;
+    emo(ctx, k, a.evolved.wingmen ? '✈️' : '🛩️', o.x, o.y, a.evolved.wingmen ? 34 : 28, { rot: -0.75 });
     ctx.restore();
   }
   for (const o of a.orbiters()) {
@@ -416,6 +588,16 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fillRect(s.x - 5, s.y - 14, 10, 28);
       ctx.fillStyle = '#fff6c8';
       ctx.fillRect(s.x - 2, s.y - 11, 4, 22);
+    } else if (s.kind === 'option') {
+      ctx.fillStyle = 'rgba(120,220,255,0.4)';
+      ctx.fillRect(s.x - 3, s.y - 10, 6, 22);
+      ctx.fillStyle = '#e8fbff';
+      ctx.fillRect(s.x - 1, s.y - 8, 2, 16);
+    } else if (s.kind === 'spark') {
+      ctx.fillStyle = 'rgba(255,220,120,0.9)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
+      ctx.fill();
     } else if (s.kind === 'arrow') {
       ctx.strokeStyle = '#c8ffb4';
       ctx.lineWidth = 3;
@@ -433,6 +615,16 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     }
     else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
     else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
+    else if (s.kind === 'rocket') {
+      // a firecracker on its way up, puffing smoke
+      for (let i = 1; i <= 4; i++) {
+        ctx.fillStyle = `rgba(200,190,210,${0.32 - i * 0.07})`;
+        ctx.beginPath();
+        ctx.arc(s.x - s.vx * 0.012 * i + Math.sin(t * 20 + i) * 2, s.y - s.vy * 0.012 * i, 4 + i * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      emo(ctx, k, '🧨', s.x, s.y, 30, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 - 0.78 });
+    }
   }
   // lightning
   ctx.save();
@@ -460,6 +652,16 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       emo(ctx, k, f.icon, f.x, f.y, 30, { rot: t * 5 });
       continue;
     }
+    const tail = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 0.06, f.y - f.vy * 0.06);
+    tail.addColorStop(0, 'rgba(255,79,142,0.55)');
+    tail.addColorStop(1, 'rgba(255,79,142,0)');
+    ctx.strokeStyle = tail;
+    ctx.lineWidth = f.r * 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(f.x, f.y);
+    ctx.lineTo(f.x - f.vx * 0.06, f.y - f.vy * 0.06);
+    ctx.stroke();
     ctx.save();
     ctx.shadowColor = '#ff3d7f';
     ctx.shadowBlur = 14;
@@ -480,6 +682,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
 
   // ---- the renderer's particles and texts ----
   fx.draw(ctx, k, 'arena');
+
+  // ---- Time Warp ----
+  if (a.warpT > 0) {
+    const f = Math.min(1, a.warpT);
+    ctx.fillStyle = `rgba(60,130,255,${0.14 * f})`;
+    ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+    emo(ctx, k, '🌀', FIELD.w / 2, FIELD.h / 2, 420, { rot: -t * 0.6, alpha: 0.08 * f });
+  }
 
   // ---- fog (somebody sent you some) ----
   if (a.effects.fog) {
@@ -563,8 +773,34 @@ function drawBomb(ctx, k, e, t) {
 function drawBoss(ctx, k, b, t) {
   const def = b.def;
   const wob = Math.sin(t * (b.enraged ? 14 : 6)) * 0.06;
+  const col = def.color || '#ff7ad9';
+  // its aura: slow rays of its own colour (spikier and red-hot when enraged)
   ctx.save();
-  ctx.shadowColor = b.enraged ? '#ff3030' : '#ff7ad9';
+  ctx.translate(b.x, b.y);
+  ctx.rotate(t * (b.enraged ? 1.2 : 0.4));
+  ctx.globalCompositeOperation = 'lighter';
+  const rays = 12;
+  const R0 = def.size * 0.42;
+  const R1 = def.size * (b.enraged ? 1.05 + Math.sin(t * 10) * 0.08 : 0.85);
+  for (let i = 0; i < rays; i++) {
+    const a0 = (i / rays) * Math.PI * 2;
+    ctx.fillStyle = hexA(b.enraged && i % 2 ? '#ff3030' : col, 0.13);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a0 - 0.08) * R0, Math.sin(a0 - 0.08) * R0);
+    ctx.lineTo(Math.cos(a0) * R1, Math.sin(a0) * R1);
+    ctx.lineTo(Math.cos(a0 + 0.08) * R0, Math.sin(a0 + 0.08) * R0);
+    ctx.fill();
+  }
+  const halo = ctx.createRadialGradient(0, 0, R0 * 0.5, 0, 0, R1);
+  halo.addColorStop(0, hexA(col, 0.25));
+  halo.addColorStop(1, hexA(col, 0));
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, R1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = b.enraged ? '#ff3030' : col;
   ctx.shadowBlur = 40;
   shadow(ctx, b.x, b.y, def.r * 1.1);
   const flip = def.move === 'dash' && b.dash ? (b.dash.vx < 0 ? -1 : 1) : 1;
@@ -590,6 +826,87 @@ function drawBoss(ctx, k, b, t) {
   }
 }
 
+// '#rrggbb' -> 'rgba(r,g,b,a)'
+function hexA(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// Boss lasers (a red line first, then the beam) and Galaga tractor beams
+function drawBeams(ctx, k, a, t) {
+  for (const bm of a.beams || []) {
+    const live = bm.t >= bm.warn;
+    if (bm.kind === 'laser') {
+      const x1 = bm.x0 + Math.cos(bm.ang) * 1500;
+      const y1 = bm.y0 + Math.sin(bm.ang) * 1500;
+      const line = (w) => {
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        ctx.moveTo(bm.x0, bm.y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      };
+      ctx.save();
+      if (!live) {
+        const f = bm.t / bm.warn;
+        ctx.strokeStyle = `rgba(255,50,70,${0.25 + 0.55 * f * (0.6 + 0.4 * Math.sin(t * 40))})`;
+        ctx.setLineDash([16, 10]);
+        ctx.lineDashOffset = -t * 220;
+        line(2 + f * 3);
+        ctx.setLineDash([]);
+        // the charge glowing at the eye
+        const g = ctx.createRadialGradient(bm.x0, bm.y0, 0, bm.x0, bm.y0, 12 + f * 34);
+        g.addColorStop(0, `rgba(255,255,220,${0.9 * f})`);
+        g.addColorStop(1, 'rgba(255,80,80,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bm.x0, bm.y0, 12 + f * 34, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const f = Math.max(0, 1 - (bm.t - bm.warn) / bm.dur);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.shadowColor = '#ff3d6e';
+        ctx.shadowBlur = 30;
+        ctx.strokeStyle = `rgba(255,70,110,${0.55 * f})`;
+        line(bm.w * (1.6 + Math.sin(t * 50) * 0.15));
+        ctx.strokeStyle = `rgba(255,235,245,${0.95 * f})`;
+        line(bm.w * 0.45);
+      }
+      ctx.restore();
+    } else if (bm.kind === 'tractor') {
+      const f = live ? 1 : 0.35 + 0.35 * Math.sin(t * 30);
+      const top = bm.y0;
+      const spread = (FIELD.h - top) * 0.32;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createLinearGradient(0, top, 0, FIELD.h);
+      g.addColorStop(0, `rgba(140,220,255,${0.4 * f})`);
+      g.addColorStop(1, `rgba(140,220,255,${0.08 * f})`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(bm.x0 - 46, top);
+      ctx.lineTo(bm.x0 + 46, top);
+      ctx.lineTo(bm.x0 + 46 + spread, FIELD.h);
+      ctx.lineTo(bm.x0 - 46 - spread, FIELD.h);
+      ctx.closePath();
+      ctx.fill();
+      if (live) {
+        // rings travelling up the beam
+        ctx.strokeStyle = 'rgba(200,240,255,0.5)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 6; i++) {
+          const yy = FIELD.h - (((t * 260 + i * 140) % (FIELD.h - top)));
+          const half = 46 + (yy - top) * 0.32;
+          ctx.beginPath();
+          ctx.ellipse(bm.x0, yy, half, 8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+}
+
 function drawPlayer(ctx, k, a, t) {
   const p = a.player;
   const hero = R.HEROES[a.hero];
@@ -600,6 +917,21 @@ function drawPlayer(ctx, k, a, t) {
   const fast = tr.length > 3 && Math.hypot(tr[0].x - tr[3].x, tr[0].y - tr[3].y) > 40;
   if (fast && a.alive) for (let i = 2; i < tr.length; i += 2) emo(ctx, k, hero.icon, tr[i].x, tr[i].y, R.PLAYER.size * (1 - i * 0.06), { alpha: 0.25 - i * 0.03 });
   if (p.inv > 0 && Math.floor(t * 18) % 2 && a.specialFx <= 0) return;
+  if (a.alive && !a.docked) {
+    const climb = Math.max(0, Math.min(1, (p.y - p.ty) / 120));
+    const len = 16 + climb * 26 + Math.sin(t * 45) * 4;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fg = ctx.createLinearGradient(0, p.y + 22, 0, p.y + 22 + len);
+    fg.addColorStop(0, 'rgba(255,240,180,0.9)');
+    fg.addColorStop(0.4, 'rgba(255,150,40,0.6)');
+    fg.addColorStop(1, 'rgba(255,60,20,0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 22 + len / 2, 8 + climb * 3, len / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   shadow(ctx, p.x, p.y, 26);
   ctx.save();
   ctx.shadowColor = '#ffe680';
@@ -857,6 +1189,28 @@ function drawQuickCards(ctx, k, a, t) {
   }
 }
 
+// one rainbow laser column, from (x, y) up to the top
+function drawRainbow(ctx, x, y, half, t) {
+  const w = half * 2 + 6;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+  const cols = ['255,60,60', '255,170,40', '255,240,60', '80,230,90', '60,170,255', '170,90,255'];
+  const shift = (t * 2) % 1;
+  cols.forEach((c, i) => g.addColorStop(((i + shift) % cols.length) / cols.length, `rgba(${c},0.55)`));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - w / 2 + Math.sin(t * 50) * 1.5, 0, w, y);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.fillRect(x - Math.max(1.5, half * 0.25), 0, Math.max(3, half * 0.5), y);
+  // sparkles running up it
+  for (let i = 0; i < 6; i++) {
+    const yy = y - ((t * 700 + i * 140) % Math.max(1, y));
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillRect(x - half + ((i * 37) % (half * 2 || 1)), yy, 3, 10);
+  }
+  ctx.restore();
+}
+
 // a little keyboard key showing which key does it
 const SHOP_KEYS = ['Q', 'W', 'E', 'R', 'T', 'Y'];
 function keyCap(ctx, label, x, y, on = true, size = 24) {
@@ -931,7 +1285,7 @@ export function drawArenaOverlay(ctx, k, a, banner, t) {
     panel(ctx, 20, 14, FIELD.w - 40, 58, { r: 16, fill: 'rgba(30,6,24,0.85)', line: 'rgba(255,90,140,0.6)' });
     emo(ctx, k, b.def.icon, 52, 43, 38);
     text(ctx, b.def.name, 82, 33, 20, { align: 'left', color: '#ffd0e0' });
-    bar(ctx, 82, 48, FIELD.w - 130, 12, Math.max(0, b.hp / b.maxHp), b.enraged ? '#ff3030' : '#ff5ab4');
+    bar(ctx, 82, 48, FIELD.w - 130, 12, Math.max(0, b.hp / b.maxHp), b.enraged ? '#ff3030' : b.def.color || '#ff5ab4');
   }
   if (banner) {
     const life = banner.life;

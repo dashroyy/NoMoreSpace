@@ -36,29 +36,49 @@
     aub: { icon: '🍆', desc: 'Tough, and chases you around', hp: 14, r: 25, size: 66, pts: 80, xp: 5 },
     bomb: { icon: '💣', desc: "Ticks, then explodes and leaves fire. Shoot it to defuse it", hp: 2, r: 26, size: 62, pts: 25, xp: 2 },
     bee: { icon: '🐝', desc: "Hovers, shows a red line, then dives along it", hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
+    // the arcade gang (the Extended stages): Galaga-style swoopers, mines that burst, rocks that split
+    butterfly: { icon: '🦋', desc: 'Swoops in with its squadron, waits in formation, then dives at you', hp: 2, r: 17, size: 42, pts: 20, xp: 2 },
+    mine: { icon: '🧿', desc: 'Drifts down and bursts into a ring of bullets when it dies: shoot it from afar', hp: 3, r: 18, size: 42, pts: 25, xp: 2 },
+    rock: { icon: '🌑', desc: 'A big space rock that splits in two when you break it', hp: 6, r: 30, size: 72, pts: 30, xp: 3 },
   };
   const ENEMY_KINDS = Object.keys(ENEMIES);
 
   const BOSSES = {
     // `rage`: the extra attacks a boss adds once it is down to half its health (ENRAGED!)
-    meownicide: { icon: '😼', desc: "Throws yarn, pounces with paws, sends poos. Fish rings when enraged", hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
-    megabomb: { icon: '💣', desc: "Hops about firing rings and dropping bombs", name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
-    clown: { icon: '🤡', desc: "Pies at you, balloon rings, and bees when enraged", name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
-    mothership: { icon: '🛸', desc: "Sprays shots and beams down invaders", name: 'The Mothership', hp: 280, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
-    octo: { icon: '🐙', desc: "Spins spirals of ink, then germ swarms", name: 'Octo-Doom', hp: 370, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
+    meownicide: { color: '#ffb347', icon: '😼', desc: "Throws yarn, pounces with paws, sends poos. Fish rings when enraged", hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
+    megabomb: { color: '#ff5a3c', icon: '💣', desc: "Hops about firing rings and dropping bombs", name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
+    clown: { color: '#ff7ad9', icon: '🤡', desc: "Pies at you, balloon rings, and bees when enraged", name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
+    mothership: { color: '#5ee6ff', icon: '🛸', desc: "Sprays shots and beams down invaders", name: 'The Mothership', hp: 280, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
+    octo: { color: '#b06cff', icon: '🐙', desc: "Spins spirals of ink, then germ swarms", name: 'Octo-Doom', hp: 370, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
     // the final boss: a giant aubergine, sweating buckets. It rains 💦 on you and spits out sweaty little aubergines.
-    aubergine: { icon: '🍆', desc: "Dashes, rains sweat, spits sweaty mini aubergines. Beat it to ascend", name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
+    aubergine: { color: '#7fd8ff', icon: '🍆', desc: "Dashes, rains sweat, spits sweaty mini aubergines. Beat it to ascend", name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
+    // the Extended bosses, straight out of the arcades
+    bugzilla: { color: '#ff4d6d', icon: '🐞', desc: 'Calls butterfly squadrons, throws petals, and grabs you with a tractor beam', name: 'LADY BUGZILLA', hp: 230, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.7, { n: 6, spd: 240, icon: '🌸' }], ['summon', 6.5, { kind: 'butterfly', n: 5 }], ['tractor', 8, { dur: 2.4 }]], rage: [['ring', 3, { n: 12, spd: 180, icon: '🌸' }]] },
+    watcher: { color: '#ffe14d', icon: '👁️', desc: 'Stares lasers at you (a red line shows where first), cries rings of tears and drops mines', name: 'THE WATCHER', hp: 400, r: 60, size: 150, move: 'hop', attacks: [['laser', 3.4, { n: 1 }], ['ring', 2.4, { n: 10, spd: 200, icon: '💧' }], ['summon', 7, { kind: 'mine', n: 2 }]], rage: [['laser', 3.2, { n: 3, spread: 0.34 }]] },
+    dragoon: { color: '#ff7a1c', icon: '🐉', desc: 'Sweeps fire across the sky and calls down meteors', name: 'DRAGOON', hp: 560, r: 64, size: 170, move: 'sway', attacks: [['sweep', 4, { n: 16, spd: 290, icon: '🔥', arc: 1.6 }], ['rain', 2.8, { n: 7, spd: 300, icon: '☄️', r: 13 }], ['aimed', 2.2, { n: 4, spd: 340, icon: '🔥' }]], rage: [['spiral', 0.2, { arms: 2, spd: 240, icon: '🔥', r: 11 }]] },
   };
 
   // Six rounds; each ends with its boss. `spawns`: kind -> [seconds between, how many at most at once, group size]
   const ROUNDS = [
-    { name: 'Warm-up', boss: 'meownicide', wave: 32, spawns: { poo: [2.4, 5, 1], germ: [1.5, 99, 2] } },
-    { name: 'Stinky Skies', boss: 'megabomb', wave: 34, spawns: { poo: [2, 6, 1], germ: [1.15, 99, 3], ghost: [4.5, 3, 1], bomb: [6.5, 2, 1] } },
-    { name: 'Invasion', boss: 'clown', wave: 36, spawns: { poo: [1.8, 6, 1], germ: [0.95, 99, 3], invader: [5.5, 10, 5], ghost: [3.2, 5, 1], bomb: [5, 2, 1], bee: [8, 2, 1] } },
-    { name: 'Aubergine Mode', boss: 'mothership', wave: 38, spawns: { poo: [1.6, 7, 1], germ: [0.85, 99, 4], invader: [4.6, 12, 6], ufo: [9, 1, 1], ghost: [2.7, 6, 1], aub: [14, 1, 1], bomb: [4.5, 3, 1], bee: [6, 4, 2] } },
-    { name: 'Maximum Chaos', boss: 'octo', wave: 38, spawns: { poo: [1.4, 8, 1], germ: [0.7, 99, 4], invader: [4, 14, 6], ufo: [7, 2, 1], ghost: [2.2, 8, 1], aub: [11, 2, 1], bomb: [3.8, 3, 1], bee: [5, 5, 3] } },
-    { name: 'The Final Aubergine', boss: 'aubergine', wave: 28, spawns: { poo: [1.5, 8, 1], germ: [0.7, 99, 4], ghost: [2.2, 8, 1], invader: [4.5, 12, 6], bomb: [3.6, 4, 1], bee: [5, 4, 2] } },
+    { name: 'Warm-up', music: 'wave', boss: 'meownicide', wave: 32, spawns: { poo: [2.4, 5, 1], germ: [1.5, 99, 2] } },
+    { name: 'Stinky Skies', music: 'funk', boss: 'megabomb', wave: 34, spawns: { poo: [2, 6, 1], germ: [1.15, 99, 3], ghost: [4.5, 3, 1], bomb: [6.5, 2, 1] } },
+    { name: 'Invasion', music: 'chip', boss: 'clown', wave: 36, spawns: { poo: [1.8, 6, 1], germ: [0.95, 99, 3], invader: [5.5, 10, 5], ghost: [3.2, 5, 1], bomb: [5, 2, 1], bee: [8, 2, 1] } },
+    { name: 'Aubergine Mode', music: 'dark', boss: 'mothership', wave: 38, spawns: { poo: [1.6, 7, 1], germ: [0.85, 99, 4], invader: [4.6, 12, 6], ufo: [9, 1, 1], ghost: [2.7, 6, 1], aub: [14, 1, 1], bomb: [4.5, 3, 1], bee: [6, 4, 2] } },
+    { name: 'Maximum Chaos', music: 'chaos', boss: 'octo', wave: 38, spawns: { poo: [1.4, 8, 1], germ: [0.7, 99, 4], invader: [4, 14, 6], ufo: [7, 2, 1], ghost: [2.2, 8, 1], aub: [11, 2, 1], bomb: [3.8, 3, 1], bee: [5, 5, 3] } },
+    { name: 'The Final Aubergine', music: 'dark', boss: 'aubergine', wave: 28, spawns: { poo: [1.5, 8, 1], germ: [0.7, 99, 4], ghost: [2.2, 8, 1], invader: [4.5, 12, 6], bomb: [3.6, 4, 1], bee: [5, 4, 2] } },
+    // Extended only (played in between the others; `tier` is how hard they are meant to be)
+    { name: 'Butterfly Swarm', music: 'chip', tier: 2, boss: 'bugzilla', wave: 36, spawns: { germ: [1.2, 99, 3], butterfly: [5.5, 12, 5], poo: [2.4, 5, 1], bee: [9, 2, 1] } },
+    { name: 'Asteroid Belt', music: 'space', tier: 4, boss: 'watcher', wave: 38, spawns: { rock: [3.4, 6, 1], mine: [4.6, 4, 1], germ: [1, 99, 3], ufo: [9, 1, 1], butterfly: [8, 10, 5] } },
+    { name: 'Solar Storm', music: 'rock', tier: 6, boss: 'dragoon', wave: 38, spawns: { poo: [1.7, 7, 1], germ: [0.8, 99, 4], butterfly: [6, 12, 6], mine: [4.2, 5, 1], rock: [4.4, 5, 1], bee: [6, 4, 2], ghost: [3.2, 5, 1] } },
   ];
+
+  // How hard a round is: Quick and Full go by which round it is (as they always have); Extended keeps climbing, one
+  // step per round played, so its later rounds (with nine rounds of upgrades behind you) get properly tough.
+  function tierFor(rounds, idx) {
+    if (!rounds || !rounds.length) return 0;
+    const i = Math.max(0, Math.min(rounds.length - 1, idx | 0));
+    return rounds.length > 6 ? i : rounds[i];
+  }
 
   // Weapons fire by themselves; you collect them and level them up (5 levels each, 4 weapons at most)
   const WEAPONS = {
@@ -68,6 +88,10 @@
     zap: { icon: '⚡', name: 'Zapper', max: 5, text: ['Lightning jumps 2 enemies', '3 jumps', '4 jumps, faster', '5 jumps', '6 jumps, harder'] },
     garlic: { icon: '🧄', name: 'Garlic', max: 5, text: ['A stinky aura hurts', 'Bigger aura', 'Stronger aura', 'Bigger again', 'Huge and strong'] },
     hearts: { icon: '💘', name: 'Love Missiles', max: 5, text: ['A homing heart', 'Faster hearts', 'Two hearts', 'Faster again', 'Three hearts'] },
+    // arcade classics: options that trail you, a laser straight up, rockets that blow up
+    wingmen: { icon: '🛩️', name: 'Wingmen', max: 5, text: ['A little plane follows you and shoots', 'Two planes', 'They shoot faster', 'Three planes', 'Four planes'] },
+    rainbow: { icon: '🌈', name: 'Rainbow Laser', max: 5, text: ['A thin laser straight up', 'Wider', 'Stronger', 'Wider again', 'Huge and strong'] },
+    rockets: { icon: '🧨', name: 'Firecrackers', max: 5, text: ['A rocket that explodes', 'Faster rockets', 'Two rockets', 'Bigger blasts', 'Three rockets'] },
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
 
@@ -79,6 +103,9 @@
     zap: { with: 'luck', icon: '🌩️', name: 'Thunder God', text: 'Lightning everywhere, all the time' },
     garlic: { with: 'armor', icon: '🤢', name: 'Stink Cloud', text: 'A huge aura that shoves enemies back' },
     hearts: { with: 'heart', icon: '💞', name: 'Cupid Storm', text: 'Five big homing hearts' },
+    wingmen: { with: 'streak', icon: '✈️', name: 'Squadron', text: 'Five jets, triple shots' },
+    rainbow: { with: 'luck', icon: '🦄', name: 'Double Rainbow', text: 'Two huge rainbow lasers' },
+    rockets: { with: 'bombbag', icon: '🎆', name: 'Fireworks Show', text: 'Rockets burst into a shower of sparks' },
   };
   const MAX_WEAPONS = 4;
 
@@ -91,9 +118,11 @@
     armor: { icon: '🛡️', name: 'Bubble', max: 3, text: 'A free shield every round' },
     luck: { icon: '🍀', name: 'Luck', max: 5, text: 'More power-ups and drops' },
     streak: { icon: '🔥', name: 'Hot Streak', max: 3, text: 'Streaks last longer' },
+    bombbag: { icon: '🎒', name: 'Bomb Bag', max: 3, text: '+1 smart bomb every round' },
+    zoom: { icon: '👟', name: 'Zoomies', max: 3, text: 'Follow the pointer faster' },
   };
   const PASSIVE_IDS = Object.keys(PASSIVES);
-  const MAX_PASSIVES = 4;
+  const MAX_PASSIVES = 5;
 
   // Heroes: who you play. Each starts with its own weapon, has its own hearts, and has a special ability
   // (right-click, or E) that recharges.
@@ -106,6 +135,8 @@
     angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 28, text: 'Heal a heart and gain a shield' } },
     vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 4, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
     super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 4, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
+    robo: { icon: '🤖', name: 'Robo', weapon: 'wingmen', hearts: 4, special: { icon: '🔆', name: 'Wave Cannon', cd: 16, text: 'A giant beam melts everything above you' } },
+    alien: { icon: '👽', name: 'Alien', weapon: 'rockets', hearts: 4, special: { icon: '🌀', name: 'Time Warp', cd: 22, text: 'Everything but you slows right down for 4 s' } },
   };
   const HERO_IDS = Object.keys(HEROES);
 
@@ -134,12 +165,13 @@
     heal: { icon: '❤️', desc: "Gives back one heart", name: 'Heal', attack: false },
     overdrive: { icon: '🚀', desc: "Shoot 60% faster for 10 s", name: 'Overdrive', attack: false, dur: 10 },
     magnet: { icon: '🧲', desc: 'Pulls in every gem and coin for 15 s', name: 'Super Magnet', attack: false, dur: 15 },
+    smart: { icon: '🎇', desc: 'One more smart bomb (press X): clears every bullet and blasts everything', name: 'Smart Bomb', attack: false },
   };
   const POWER_IDS = Object.keys(POWERS);
   const ATTACK_IDS = POWER_IDS.filter((k) => POWERS[k].attack);
 
   // The shop strip: three things for you, three to throw at somebody else (the ones on sale change every round)
-  const SHOP_SELF = { shield: 5, heal: 6, overdrive: 6, magnet: 4, nuke: 10 };
+  const SHOP_SELF = { shield: 5, heal: 6, overdrive: 6, smart: 6, magnet: 4, nuke: 10 };
   const SHOP_ATTACK = { poos: 4, swarm: 5, bombs: 6, slow: 7, fog: 7, aub: 9, mirror: 9 };
 
   // What a streak sends at your target, all by itself (like clearing lines in a falling-block battle)
@@ -159,7 +191,8 @@
     [52, 4],
     [70, 5],
   ];
-  const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000 };
+  const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000, graze: 4, bombBullet: 10 };
+  const BOMBS = 2; // smart bombs you get every round (more with the Bomb Bag)
 
   // is `k` really one of this table's own entries? (not something every object has, like "constructor" or "__proto__")
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
@@ -168,12 +201,12 @@
   const xpFor = (level) => 4 + level * 4 + Math.max(0, level - 4) ** 2 * 2; // XP needed to go from this level to the next (cheap at first)
 
   // The shop items on sale in a round (the same for everybody in that round)
-  function shopFor(round) {
+  function shopFor(round, tier = round) {
     const self = Object.keys(SHOP_SELF);
     const att = Object.keys(SHOP_ATTACK);
     const pick = (list, k) => [list[(round * 2) % list.length], list[(round * 2 + 1) % list.length], list[(round * 2 + 3) % list.length]].slice(0, k);
     const items = [...new Set(pick(self, 3))].concat([...new Set(pick(att, 3))]);
-    return items.map((id) => ({ id, price: Math.round((SHOP_SELF[id] ?? SHOP_ATTACK[id]) * (1 + round * 0.12)) }));
+    return items.map((id) => ({ id, price: Math.round((SHOP_SELF[id] ?? SHOP_ATTACK[id]) * (1 + tier * 0.12)) }));
   }
 
   // ---------------------------------------------------------------------------
@@ -193,6 +226,7 @@
     reset() {
       this.phase = 'idle'; // idle | wave | boss | cleared | break | dead | ascended
       this.round = 0;
+      this.tier = 0; // how hard this round is (see tierFor)
       this.t = 0;
       this.phaseT = 0;
       this.player = { x: FIELD.w / 2, y: FIELD.h * 0.8, tx: FIELD.w / 2, ty: FIELD.h * 0.8, squash: 0, inv: 0, tilt: 0 };
@@ -235,6 +269,14 @@
       this.orbitA = 0;
       this.garlicT = 0;
       this.zaps = []; // lightning to draw: { pts, life }
+      this.beams = []; // boss lasers and tractor beams: { kind, x0, y0, ang, w, warn, dur, t }
+      this.bombs = BOMBS; // smart bombs (X)
+      this.grazes = 0;
+      this.ptrail = []; // where you have been lately (the Wingmen follow it)
+      this.trailT = 0;
+      this.warpT = 0; // the Alien's Time Warp
+      this.rainbowOn = false;
+      this.tractorPull = false;
       this.handT = 3;
       this.boxT = 16;
       this.docked = false;
@@ -261,15 +303,18 @@
 
     // ---- the rhythm of a match (the server tells everybody when) ----
 
-    startRound(i) {
+    startRound(i, tier = i) {
       if (!this.alive) return;
       this.round = i;
+      this.tier = tier;
+      this.beams = [];
+      this.bombs = Math.max(this.bombs, BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
       this.phase = 'wave';
       this.phaseT = 0;
       this.cards = null;
       this.cardHold = null;
       this.spawnT = {};
-      this.shop = shopFor(i);
+      this.shop = shopFor(i, tier);
       this.handT = 2;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
       this.emit({ type: 'sfx', name: 'level' });
@@ -283,8 +328,12 @@
       // the small fry flee; the boss swoops in from the top
       for (const e of this.enemies) if (e.kind !== 'bomb') this.burst(e, 6);
       this.enemies = this.enemies.filter((e) => e.kind === 'bomb');
+      this.beams = [];
+      // a boss met later than usual (Extended) is tougher, as you will be too
+      const nominal = ROUNDS[this.round].tier ?? this.round;
+      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (this.mutator === 'giants' ? 1.5 : 1));
       this.boss = {
-        id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp: def.hp * (this.mutator === 'giants' ? 1.5 : 1), maxHp: def.hp * (this.mutator === 'giants' ? 1.5 : 1),
+        id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r, t: 0, cd: def.attacks.map(([, every]) => every * 0.6), rcd: (def.rage || []).map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
       };
       this.emit({ type: 'boss', boss: this.boss.id });
@@ -296,13 +345,15 @@
       if (!this.alive) return;
       if (this.phase === 'wave' || this.phase === 'boss' || this.phase === 'cleared') {
         this.survived += 1;
-        this.addScore(SCORE.survive * (this.round + 1));
+        this.addScore(SCORE.survive * (this.tier + 1));
         this.picks += 1; // a pick for surviving the round
       }
       if (this.boss) this.boss = null;
       for (const e of this.enemies) this.burst(e, 5);
       this.enemies = [];
       this.foes = [];
+      this.beams = [];
+      this.warpT = 0;
       this.incoming = [];
       this.phase = 'break';
       this.phaseT = 0;
@@ -325,7 +376,7 @@
         const lv = this.weapons[id] || 0;
         if (lv >= WEAPONS[id].max) continue;
         if (!lv && nWeapons >= MAX_WEAPONS) continue;
-        opts.push({ kind: 'weapon', id, level: lv + 1, w: (lv ? 3 : 2) * (this.round <= 2 ? 1.6 : 1) });
+        opts.push({ kind: 'weapon', id, level: lv + 1, w: (lv ? 3 : 2) * (this.tier <= 2 ? 1.6 : 1) });
       }
       const nPass = Object.keys(this.passives).length;
       for (const id of PASSIVE_IDS) {
@@ -506,12 +557,55 @@
         this.foes = this.foes.filter((f) => !(hitCol(f.x, 95) && f.y < p.y + 40));
         this.emit({ type: 'punch', x: p.x, y: p.y });
         this.emit({ type: 'shake', n: 12 });
+      } else if (this.hero === 'robo') {
+        // the Wave Cannon: a giant beam straight up for a moment
+        this.specialFx = 1.6;
+        this.waveT = 0;
+        this.emit({ type: 'wavecannon', x: p.x, y: p.y });
+        this.emit({ type: 'shake', n: 10 });
+      } else if (this.hero === 'alien') {
+        // Time Warp: everything but you slows right down
+        this.warpT = 4;
+        this.emit({ type: 'warp', x: p.x, y: p.y });
       }
+      return true;
+    }
+
+    // The smart bomb (X): every bullet on screen vanishes (and pays out), everything takes a blast, and you are
+    // untouchable for a moment. A few every round.
+    useBomb() {
+      if (this.bombs <= 0 || !this.alive || !['wave', 'boss', 'cleared'].includes(this.phase)) return false;
+      this.bombs -= 1;
+      const p = this.player;
+      const cleared = this.foes.slice(0, 40).map((f) => [Math.round(f.x), Math.round(f.y)]);
+      this.addScore(this.foes.length * SCORE.bombBullet);
+      this.foes = [];
+      this.beams = [];
+      this.noPop = true; // (a mine blown up by a bomb does not burst into bullets)
+      for (const e of this.enemies) this.damage(e, 12 * this.might(), true);
+      this.noPop = false;
+      if (this.boss) this.hurtBoss(25 * this.might());
+      p.inv = Math.max(p.inv, 1.5);
+      this.emit({ type: 'smartbomb', x: p.x, y: p.y, cleared });
+      this.emit({ type: 'shake', n: 18 });
+      this.emit({ type: 'sfx', name: 'smartbomb', x: p.x });
       return true;
     }
 
     tickSpecial(dt) {
       this.specialFx = Math.max(0, this.specialFx - dt);
+      if (this.hero === 'robo') {
+        this.waveT -= dt;
+        if (this.waveT <= 0) {
+          this.waveT = 0.08;
+          const p = this.player;
+          const inBeam = (x, r) => Math.abs(x - p.x) < 70 + r;
+          for (const e of this.enemies) if (inBeam(e.x, e.r) && e.y < p.y + 20) this.damage(e, 2.5 * this.might(), true);
+          const b = this.boss;
+          if (b && !b.entering && inBeam(b.x, b.r) && b.y < p.y) this.hurtBoss(3 * this.might());
+          this.foes = this.foes.filter((f) => !(inBeam(f.x, 4) && f.y < p.y));
+        }
+      }
       if (this.hero === 'archer') {
         this.volleyT -= dt;
         if (this.volleyT <= 0) {
@@ -544,8 +638,11 @@
       if (kind === 'heal') this.hearts = Math.min(this.maxHearts, this.hearts + 1);
       if (kind === 'overdrive') this.effects.overdrive = POWERS.overdrive.dur;
       if (kind === 'magnet') this.effects.magnet = POWERS.magnet.dur;
+      if (kind === 'smart') this.bombs = Math.min(6, this.bombs + 1);
       if (kind === 'nuke') {
+        this.noPop = true;
         for (const e of this.enemies) this.damage(e, 30);
+        this.noPop = false;
         if (this.boss) this.hurtBoss(25);
         this.foes = [];
         this.emit({ type: 'flash' });
@@ -592,9 +689,13 @@
       }
       this.zaps = this.zaps.filter((z) => (z.life -= dt) > 0);
       if (!this.alive || this.phase === 'idle') return;
+      // the Alien's Time Warp: the world runs at a third of the speed (you and your weapons do not)
+      const slow = this.warpT > 0 ? 0.3 : 1;
+      this.warpT = Math.max(0, this.warpT - dt);
 
       this.movePlayer(dt, input);
       if (input.fire) this.usePower();
+      if (input.bomb) this.useBomb();
       if (input.buy != null) this.buySlot(input.buy);
       if (input.pick != null) this.pickCard(input.pick);
       this.specialCd = Math.max(0, this.specialCd - dt);
@@ -615,9 +716,9 @@
       }
 
       if (this.phase === 'wave') {
-        this.spawner(dt);
+        this.spawner(dt * slow);
         if (this.mutator === 'poo') {
-          this.pooT = (this.pooT ?? 1.4) - dt;
+          this.pooT = (this.pooT ?? 1.4) - dt * slow;
           if (this.pooT <= 0) {
             this.pooT = 1.4;
             if (this.enemies.filter((e) => e.kind === 'poo').length < 10) this.spawn('poo');
@@ -625,11 +726,13 @@
         }
       }
       this.spawnExtras(dt);
+      this.trailTick(dt);
       this.fire(dt);
       this.updateShots(dt);
-      this.updateEnemies(dt);
-      if (this.boss) this.updateBoss(dt);
-      this.updateFoes(dt);
+      this.updateEnemies(dt * slow);
+      if (this.boss) this.updateBoss(dt * slow);
+      this.updateBeams(dt * slow);
+      this.updateFoes(dt * slow);
       this.updatePickups(dt);
       this.updateShop(dt);
       this.updateCards(dt);
@@ -668,10 +771,15 @@
         this.dockBan -= dt;
         p.ty = Math.min(p.ty, FIELD.h - PLAYER.r - 4);
       }
-      const k = 1 - Math.pow(this.effects.slow ? 0.9 : 0.45, dt * 60);
+      const base = this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06;
+      const k = 1 - Math.pow(base, dt * 60);
       const ox = p.x;
       p.x += (p.tx - p.x) * k;
-      p.y += (p.ty - p.y) * k;
+      if (this.tractorPull) {
+        // caught in a tractor beam: it hauls you up, and you cannot pull back down (slide sideways out of the light)
+        p.y = Math.max(PLAYER.r, p.y - 210 * dt);
+        if (p.ty < p.y) p.y += (p.ty - p.y) * k;
+      } else p.y += (p.ty - p.y) * k;
       p.tilt += ((clamp((p.x - ox) / Math.max(dt, 0.001) / 900, -0.35, 0.35)) - p.tilt) * Math.min(1, dt * 10);
       const docked = p.y > FIELD.h - 2;
       if (docked && !this.docked) this.emit({ type: 'sfx', name: 'dock' });
@@ -699,7 +807,8 @@
         const have = this.enemies.filter((e) => e.kind === kind && !e.sent).length;
         if (have >= max) continue;
         const n = Math.min(group, max - have);
-        if (kind === 'invader') {
+        if (kind === 'butterfly') this.spawnFormation(n);
+        else if (kind === 'invader') {
           const y = -30;
           const span = Math.min(FIELD.w - 120, n * 70);
           for (let i = 0; i < n; i++) this.spawn('invader', { x: FIELD.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2), y, row: this.rand(110, 300) });
@@ -731,15 +840,34 @@
       }
     }
 
+    // Galaga: a squadron swoops in from one side, loops through the middle and takes its place in formation
+    spawnFormation(n) {
+      const side = this.random() < 0.5 ? -1 : 1;
+      const slotY = this.rand(110, 220);
+      const span = Math.min(FIELD.w - 120, n * 74);
+      for (let i = 0; i < n; i++) {
+        const e = this.spawn('butterfly', { x: side < 0 ? -30 : FIELD.w + 30, y: 40 });
+        e.side = side;
+        e.delay = i * 0.22;
+        e.k = 0;
+        e.sx0 = e.x;
+        e.sy0 = 40;
+        e.slotX = FIELD.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
+        e.slotY = slotY + (i % 2) * 34;
+        e.stage = 'enter';
+      }
+    }
+
     spawn(kind, o = {}) {
       const def = ENEMIES[kind];
-      const hpScale = 1 + this.round * 0.36;
+      const hpScale = 1 + this.tier * 0.36;
+      const spT = Math.min(this.tier, 6); // (speeds stop climbing after a while; health keeps going)
       const e = {
         id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
         r: def.r, t: 0, flash: 0, sent: !!o.sent, life: o.life || 0, hitT: {},
       };
       // now and then a golden elite: tougher, bigger, and it drops a lot more
-      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && this.round >= 1 && this.random() < 0.025 + this.round * 0.012) {
+      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && this.tier >= 1 && this.random() < 0.025 + spT * 0.012) {
         e.elite = true;
         e.hp *= 3;
         e.r = Math.round(e.r * 1.25);
@@ -757,11 +885,11 @@
         e.from = { x: e.x, y: e.y };
         e.to = { x: this.rand(40, FIELD.w - 40), y: this.rand(60, FIELD.h * 0.72) };
         e.k = 0;
-        e.dur = Math.max(1.1, 3.2 - this.round * 0.35);
+        e.dur = Math.max(1.1, 3.2 - spT * 0.35);
         e.wob = this.rand(0, 6);
       }
       if (kind === 'germ') {
-        e.vy = this.rand(150, 210) + this.round * 12;
+        e.vy = this.rand(150, 210) + spT * 12;
         e.wob = this.rand(0, 6);
       }
       if (kind === 'invader') {
@@ -785,6 +913,32 @@
         e.timer = 2.4;
       }
       if (kind === 'aub' || kind === 'ghost') e.y = o.y ?? -40;
+      if (kind === 'mine') {
+        e.vy = 40 + spT * 4;
+        e.wob = this.rand(0, 6);
+      }
+      if (kind === 'rock') {
+        e.small = !!o.small;
+        if (e.small) {
+          e.r = 17;
+          e.hp = e.maxHp = Math.ceil(2 * hpScale);
+        }
+        e.vx = this.rand(-40, 40);
+        e.vy = this.rand(60, 110) + spT * 6;
+        e.spin = this.rand(-2, 2);
+        e.rot = 0;
+      }
+      if (kind === 'butterfly') {
+        // (spawnFormation sets the real swoop; these defaults just keep a lone butterfly sensible)
+        e.stage = 'enter';
+        e.side = 1;
+        e.delay = 0;
+        e.k = 0;
+        e.sx0 = e.x;
+        e.sy0 = e.y;
+        e.slotX = e.x;
+        e.slotY = this.rand(110, 220);
+      }
       if (o.minion) e.minion = true;
       this.enemies.push(e);
       return e;
@@ -800,9 +954,31 @@
       return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1);
     }
 
+    // remember where you have been (the Wingmen fly along it, like options in the old shooters)
+    trailTick(dt) {
+      this.trailT -= dt;
+      if (this.trailT > 0) return;
+      this.trailT = 0.03;
+      this.ptrail.unshift({ x: this.player.x, y: this.player.y });
+      if (this.ptrail.length > 48) this.ptrail.length = 48;
+    }
+
+    wingmen() {
+      const L = this.weapons.wingmen || 0;
+      if (!L) return [];
+      const n = this.evolved.wingmen ? 5 : [1, 2, 2, 3, 4][L - 1];
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        const q = this.ptrail[Math.min(this.ptrail.length - 1, (i + 1) * 8)] || this.player;
+        out.push({ x: q.x, y: q.y });
+      }
+      return out;
+    }
+
     fire(dt) {
       const p = this.player;
       const docked = this.docked;
+      this.rainbowOn = false;
       const rate = this.fireRate();
       const dmg = this.might();
       const cd = (id, every) => {
@@ -843,7 +1019,7 @@
         const lanes = E.beam ? [-32, -16, 0, 16, 32] : W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
         p.recoil = 1;
         for (const o of lanes) shot(p.x + o, p.y - 26, 0, -1000, E.beam ? 1.6 : 1, E.beam ? { pierce: 5, kind: 'mega', r: 9 } : { pierce: W.beam >= 5 ? 2 : 0 });
-        this.emit({ type: 'sfx', name: 'pew', quiet: true });
+        this.emit({ type: 'sfx', name: 'pew', quiet: true, x: p.x });
       }
       if (W.spread && cd('spread', E.spread ? 0.32 : W.spread >= 4 ? 0.42 : W.spread >= 2 ? 0.5 : 0.6)) {
         const n = E.spread ? 9 : W.spread >= 5 ? 7 : W.spread >= 3 ? 5 : 3;
@@ -852,7 +1028,7 @@
           p.recoil = 1;
           shot(p.x, p.y - 20, Math.cos(a) * (E.spread ? 820 : 720), Math.sin(a) * (E.spread ? 820 : 720), E.spread ? 1.4 : 1, { kind: 'star', r: E.spread ? 10 : 8, pierce: E.spread ? 1 : 0 });
         }
-        this.emit({ type: 'sfx', name: 'twinkle', quiet: true });
+        this.emit({ type: 'sfx', name: 'twinkle', quiet: true, x: p.x });
       }
       if (W.zap && cd('zap', E.zap ? 0.55 : W.zap >= 3 ? 1.0 : 1.3)) {
         const jumps = E.zap ? 9 : 1 + W.zap;
@@ -884,14 +1060,65 @@
         }
         if (pts.length > 1) {
           this.zaps.push({ pts, life: 0.25 });
-          this.emit({ type: 'sfx', name: 'zap', quiet: true });
+          this.emit({ type: 'sfx', name: 'zap', quiet: true, x: p.x });
         }
       }
       if (W.hearts && cd('hearts', E.hearts ? 0.6 : W.hearts >= 4 ? 0.7 : W.hearts >= 2 ? 0.85 : 1.0)) {
         const n = E.hearts ? 5 : W.hearts >= 5 ? 3 : W.hearts >= 3 ? 2 : 1;
         for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? 4 : 3, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3 });
-        this.emit({ type: 'sfx', name: 'boing', quiet: true });
+        this.emit({ type: 'sfx', name: 'boing', quiet: true, x: p.x });
       }
+      if (W.wingmen && cd('wingmen', E.wingmen ? 0.2 : W.wingmen >= 3 ? 0.26 : 0.34)) {
+        for (const o of this.wingmen()) {
+          shot(o.x, o.y - 12, 0, -900, E.wingmen ? 1.1 : 0.7, { kind: 'option', r: 5 });
+          if (E.wingmen) {
+            shot(o.x - 6, o.y - 12, -170, -880, 0.8, { kind: 'option', r: 5 });
+            shot(o.x + 6, o.y - 12, 170, -880, 0.8, { kind: 'option', r: 5 });
+          }
+        }
+        this.emit({ type: 'sfx', name: 'option', quiet: true, x: p.x });
+      }
+      if (W.rainbow) {
+        // a laser straight up: it hurts everything in its column, a few times a second
+        this.rainbowOn = true;
+        if (cd('rainbow', 0.1)) {
+          const lanes = E.rainbow ? [-22, 22] : [0];
+          const half = E.rainbow ? 26 : 6 + W.rainbow * 3;
+          const d = (E.rainbow ? 1.3 : 0.35 + W.rainbow * 0.12) * dmg;
+          for (const off of lanes) {
+            const lx = p.x + off;
+            for (const e of this.enemies) if (Math.abs(e.x - lx) < half + e.r && e.y < p.y) this.damage(e, d, true);
+            const b = this.boss;
+            if (b && !b.entering && Math.abs(b.x - lx) < half + b.r && b.y < p.y) this.hurtBoss(d);
+          }
+        }
+      }
+      if (W.rockets && cd('rockets', E.rockets ? 0.7 : W.rockets >= 4 ? 0.9 : W.rockets >= 2 ? 1.05 : 1.25)) {
+        const n = E.rockets ? 4 : [1, 1, 2, 2, 3][W.rockets - 1];
+        for (let i = 0; i < n; i++) {
+          this.shots.push({
+            x: p.x + (i - (n - 1) / 2) * 22, y: p.y - 20, vx: (i - (n - 1) / 2) * 60, vy: -160, dmg: (2.4 + W.rockets * 0.6) * dmg * (E.rockets ? 1.4 : 1),
+            r: 10, pierce: 0, kind: 'rocket', hit: new Set(), life: 0.95, blast: E.rockets ? 86 : 46 + W.rockets * 8, cluster: !!E.rockets,
+          });
+        }
+        this.emit({ type: 'sfx', name: 'rocket', quiet: true, x: p.x });
+      }
+    }
+
+    // a rocket goes off: everything near it takes the blast (the Fireworks Show adds a shower of sparks)
+    explodeRocket(s) {
+      s.life = 0;
+      for (const e of this.enemies) if (Math.hypot(e.x - s.x, e.y - s.y) < s.blast + e.r) this.damage(e, s.dmg, true);
+      const b = this.boss;
+      if (b && !b.entering && Math.hypot(b.x - s.x, b.y - s.y) < s.blast + b.r) this.hurtBoss(s.dmg);
+      if (s.cluster) {
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          this.shots.push({ x: s.x, y: s.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, dmg: this.might(), r: 6, pierce: 0, kind: 'spark', hit: new Set(), life: 0.45 });
+        }
+      }
+      this.emit({ type: 'rocketBoom', x: s.x, y: s.y, r: s.blast });
+      this.emit({ type: 'sfx', name: 'rocketboom', quiet: true, x: s.x });
     }
 
     garlicRadius() {
@@ -914,6 +1141,19 @@
 
     updateShots(dt) {
       for (const s of this.shots) {
+        if (s.kind === 'rocket') {
+          // rockets speed up as they climb, and go off on the first thing they touch (or at the end of their fuse)
+          s.vy -= 900 * dt;
+          s.x += s.vx * dt;
+          s.y += s.vy * dt;
+          s.life -= dt;
+          let boom = s.life <= 0 || s.y < 10;
+          if (!boom) for (const e of this.enemies) if (Math.hypot(e.x - s.x, e.y - s.y) < e.r + s.r) boom = true;
+          const bb = this.boss;
+          if (!boom && bb && !bb.entering && Math.hypot(bb.x - s.x, bb.y - s.y) < bb.r + s.r) boom = true;
+          if (boom) this.explodeRocket(s);
+          continue;
+        }
         if (s.kind === 'heart' || s.kind === 'bat') {
           // homing: steer towards the nearest enemy (or the boss)
           let best = this.boss;
@@ -995,8 +1235,26 @@
       this.chain += 1;
       this.chainT = CHAIN_WINDOW + (this.passives.streak || 0) * 0.5;
       this.bestChain = Math.max(this.bestChain, this.chain);
-      const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1);
+      const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1) * (e.small ? 0.4 : 1);
       this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1));
+      if (e.kind === 'mine' && !this.noPop) {
+        // a mine bursts into a ring of bullets (shoot it from afar)
+        const off = this.rand(0, Math.PI);
+        const spd = 160 + Math.min(this.tier, 6) * 6;
+        for (let i = 0; i < 8; i++) {
+          const a = off + (i / 8) * Math.PI * 2;
+          this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, life: 4 });
+        }
+        this.emit({ type: 'sfx', name: 'minepop', x: e.x });
+      }
+      if (e.kind === 'rock' && !e.small) {
+        // a big rock splits in two
+        for (const side of [-1, 1]) {
+          const bit = this.spawn('rock', { x: e.x + side * 12, y: e.y, small: true, minion: true });
+          bit.vx = side * this.rand(90, 150);
+          bit.vy = Math.max(60, e.vy * 0.8);
+        }
+      }
       const steal = HEROES[this.hero].lifesteal;
       if (steal && this.kills % steal === 0 && this.hearts < this.maxHearts) {
         this.hearts += 1;
@@ -1010,10 +1268,10 @@
       // a defused bomb: no blast
       if (e.kind === 'bomb' && e.stage === 'fuse') this.emit({ type: 'text', text: 'DEFUSED!', x: e.x, y: e.y - 30, color: '#7dffb0' });
       this.burst(e, 14);
-      this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true });
+      this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true, x: e.x });
       // drops: XP always, sometimes a coin, now and then a gift
       const luck = this.passives.luck || 0;
-      this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
+      this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: e.small ? 1 : def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
       if (this.random() < 0.32 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
       if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
       // streaks send things at your target all by themselves
@@ -1046,7 +1304,7 @@
     bossDown() {
       const b = this.boss;
       this.bosses += 1;
-      this.addScore(SCORE.boss * (this.round + 1) * (this.mutator === 'giants' ? 2 : 1));
+      this.addScore(SCORE.boss * (this.tier + 1) * (this.mutator === 'giants' ? 2 : 1));
       this.burst(b, 60, true);
       this.emit({ type: 'bossDown', boss: b.id });
       this.emit({ type: 'sfx', name: 'bossdown' });
@@ -1055,6 +1313,7 @@
       for (let i = 0; i < 14; i++) this.pickups.push({ id: this.nextId++, kind: i % 3 ? 'gem5' : 'coin', value: i % 3 ? 5 : 3, x: b.x + this.rand(-60, 60), y: b.y + this.rand(-40, 40), vx: this.rand(-160, 160), vy: this.rand(-200, 0), t: 0, life: 14 });
       this.boss = null;
       this.foes = [];
+      this.beams = [];
       if (b.def.final) {
         this.addScore(SCORE.ascend);
         this.ascended = true;
@@ -1090,7 +1349,8 @@
           case 'ghost':
           case 'aub': {
             const a = Math.atan2(p.y - e.y, p.x - e.x);
-            const sp = e.kind === 'aub' ? (e.sent ? 96 + this.round * 10 : 120 + this.round * 14) : 70 + this.round * 8;
+            const spT = Math.min(this.tier, 6);
+            const sp = e.kind === 'aub' ? (e.sent ? 96 + spT * 10 : 120 + spT * 14) : 70 + spT * 8;
             e.x += Math.cos(a) * sp * dt;
             e.y += Math.sin(a) * sp * dt;
             e.ang = a;
@@ -1110,7 +1370,7 @@
               e.x += Math.sin(e.t * 30) * 40 * dt;
               e.ang = Math.atan2(p.y - e.y, p.x - e.x);
               if (e.aimT <= 0) {
-                const sp = 430 + this.round * 20;
+                const sp = 430 + Math.min(this.tier, 6) * 20;
                 e.vx = Math.cos(e.ang) * sp;
                 e.vy = Math.sin(e.ang) * sp;
                 e.stage = 'dive';
@@ -1119,6 +1379,22 @@
               e.x += e.vx * dt;
               e.y += e.vy * dt;
               if (e.x < -60 || e.x > FIELD.w + 60 || e.y < -80) e.gone = true;
+            }
+            break;
+          case 'butterfly':
+            this.moveButterfly(e, dt);
+            break;
+          case 'mine':
+            e.y += e.vy * dt;
+            e.x += Math.sin(e.t * 1.5 + e.wob) * 22 * dt;
+            break;
+          case 'rock':
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+            e.rot += e.spin * dt;
+            if (e.x < e.r || e.x > FIELD.w - e.r) {
+              e.vx *= -1;
+              e.x = clamp(e.x, e.r, FIELD.w - e.r);
             }
             break;
           case 'invader':
@@ -1151,7 +1427,7 @@
               if (e.stage === 'fuse') {
                 e.stage = 'boom';
                 e.timer = 0.9;
-                this.emit({ type: 'sfx', name: 'boom' });
+                this.emit({ type: 'sfx', name: 'boom', x: e.x });
                 this.emit({ type: 'shake', n: 10 });
                 this.burst(e, 30);
               } else if (e.stage === 'boom') {
@@ -1170,6 +1446,60 @@
       this.enemies = this.enemies.filter((e) => e.hp > 0 && !e.gone && e.y < FIELD.h + 60);
     }
 
+    moveButterfly(e, dt) {
+      const p = this.player;
+      if (e.stage === 'enter') {
+        if (e.t < e.delay) return;
+        e.k = Math.min(1, e.k + dt / 2.2);
+        const k = e.k;
+        // a swoop: in from the side, down through the middle, and up into its place
+        const cx = FIELD.w / 2 - e.side * 140;
+        const cy = 560;
+        e.x = (1 - k) * (1 - k) * e.sx0 + 2 * (1 - k) * k * cx + k * k * e.slotX;
+        e.y = (1 - k) * (1 - k) * e.sy0 + 2 * (1 - k) * k * cy + k * k * e.slotY;
+        if (k >= 1) {
+          e.stage = 'hold';
+          e.diveT = this.rand(3, 8);
+          e.shootT = this.rand(1.5, 4);
+        }
+      } else if (e.stage === 'hold') {
+        e.x = e.slotX + Math.sin(e.t * 1.6 + e.id) * 18;
+        e.y = e.slotY + Math.sin(e.t * 2.3 + e.id) * 6;
+        e.shootT -= dt;
+        if (e.shootT <= 0) {
+          e.shootT = this.rand(2.5, 4.5);
+          const a = Math.atan2(p.y - e.y, p.x - e.x);
+          this.foes.push({ x: e.x, y: e.y + 14, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, r: 7, life: 5 });
+        }
+        e.diveT -= dt;
+        if (e.diveT <= 0) {
+          e.stage = 'dive';
+          e.vx = 0;
+          e.vy = 60;
+        }
+      } else if (e.stage === 'dive') {
+        // a curving dive at you; off the bottom, it comes back in at the top and returns to its place
+        const want = clamp((p.x - e.x) * 2.2, -500, 500);
+        e.vx += (want - e.vx) * Math.min(1, dt * 2);
+        e.vy = Math.min(e.vy + 700 * dt, 300 + Math.min(this.tier, 6) * 15);
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.ang = Math.atan2(e.vy, e.vx);
+        if (e.y > FIELD.h + 40) {
+          e.y = -40;
+          e.stage = 'return';
+        }
+      } else if (e.stage === 'return') {
+        const a = Math.atan2(e.slotY - e.y, e.slotX - e.x);
+        e.x += Math.cos(a) * 220 * dt;
+        e.y += Math.sin(a) * 220 * dt;
+        if (Math.hypot(e.slotX - e.x, e.slotY - e.y) < 8) {
+          e.stage = 'hold';
+          e.diveT = this.rand(4, 9);
+        }
+      }
+    }
+
     updateBoss(dt) {
       const b = this.boss;
       const p = this.player;
@@ -1181,7 +1511,9 @@
         return;
       }
       const speed = b.enraged ? 1.4 : 1;
-      if (b.def.move === 'sway') {
+      if (b.hold) {
+        // holding still (a tractor beam)
+      } else if (b.def.move === 'sway') {
         b.x = FIELD.w / 2 + Math.sin(b.t * 0.7 * speed) * (FIELD.w / 2 - b.r - 20);
         b.y = b.ty + Math.sin(b.t * 1.3) * 26;
       } else if (b.def.move === 'hop') {
@@ -1248,6 +1580,28 @@
           if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
           this.foes.push({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 });
         }
+      } else if (kind === 'laser') {
+        // a laser: a red line shows where (fixed when it starts), then it fires along it
+        const n = o.n || 1;
+        const aim = Math.atan2(p.y - b.y, p.x - b.x);
+        for (let i = 0; i < n; i++) this.beams.push({ kind: 'laser', x0: b.x, y0: b.y, ang: aim + (i - (n - 1) / 2) * (o.spread || 0), w: o.w || 30, warn: o.warn || 0.9, dur: o.dur || 0.45, t: 0 });
+        this.emit({ type: 'sfx', name: 'laserwarn', x: b.x });
+      } else if (kind === 'tractor') {
+        // Galaga's tractor beam: a cone of light under the boss that hauls you up towards it
+        if (!this.beams.some((bm) => bm.kind === 'tractor')) this.beams.push({ kind: 'tractor', x0: b.x, y0: b.y, w: 0, warn: 0.7, dur: o.dur || 2.4, t: 0 });
+        this.emit({ type: 'sfx', name: 'tractor', x: b.x });
+      } else if (kind === 'sweep') {
+        // a flamethrower: one shot after another, sweeping across
+        const dir = this.random() < 0.5 ? -1 : 1;
+        const arc = o.arc || 1.4;
+        for (let i = 0; i < o.n; i++) {
+          setTimeoutLike(this, i * 0.06, () => {
+            if (this.boss !== b) return;
+            bullet(Math.PI / 2 + dir * (i / (o.n - 1) - 0.5) * arc, o.spd);
+          });
+        }
+      } else if (kind === 'summon' && o.kind === 'butterfly') {
+        this.spawnFormation(o.n);
       } else if (kind === 'summon') {
         for (let i = 0; i < o.n; i++) {
           const e = this.spawn(o.kind, { x: b.x + (i - (o.n - 1) / 2) * 60, y: b.y + 30, minion: true, life: o.life });
@@ -1256,7 +1610,44 @@
       } else if (kind === 'bombs') {
         for (let i = 0; i < o.n; i++) this.spawn('bomb');
       }
-      if (kind !== 'spiral') this.emit({ type: 'sfx', name: 'bossfire', quiet: true });
+      if (kind !== 'spiral') this.emit({ type: 'sfx', name: 'bossfire', quiet: true, x: b.x });
+    }
+
+    updateBeams(dt) {
+      const p = this.player;
+      this.tractorPull = false;
+      for (const bm of this.beams) {
+        bm.t += dt;
+        const live = bm.t >= bm.warn && bm.t < bm.warn + bm.dur;
+        if (bm.kind === 'laser') {
+          if (!bm.fired && bm.t >= bm.warn) {
+            bm.fired = true;
+            this.emit({ type: 'sfx', name: 'laserfire', x: bm.x0 });
+            this.emit({ type: 'shake', n: 6 });
+          }
+          if (live) {
+            const dx = p.x - bm.x0;
+            const dy = p.y - bm.y0;
+            const along = dx * Math.cos(bm.ang) + dy * Math.sin(bm.ang);
+            const across = Math.abs(-dx * Math.sin(bm.ang) + dy * Math.cos(bm.ang));
+            if (along > 0 && across < bm.w / 2 + PLAYER.r - 6) this.hurtPlayer('laser');
+          }
+        } else if (bm.kind === 'tractor') {
+          const b = this.boss;
+          if (!b) {
+            bm.t = 99;
+            continue;
+          }
+          bm.x0 = b.x;
+          bm.y0 = b.y + b.r * 0.6;
+          if (live) {
+            const depth = p.y - bm.y0;
+            if (depth > 0 && Math.abs(p.x - bm.x0) < 46 + depth * 0.32) this.tractorPull = true;
+          }
+        }
+      }
+      this.beams = this.beams.filter((bm) => bm.t < bm.warn + bm.dur);
+      if (this.boss) this.boss.hold = this.beams.some((bm) => bm.kind === 'tractor');
     }
 
     updateFoes(dt) {
@@ -1273,9 +1664,19 @@
         f.life -= dt;
         // the shop strip is out of reach of enemy fire
         if (f.y > FIELD.h - 4) f.life = 0;
-        if (f.life > 0 && Math.hypot(f.x - p.x, f.y - p.y) < f.r + PLAYER.r - 3) {
+        const d = Math.hypot(f.x - p.x, f.y - p.y);
+        if (f.life > 0 && d < f.r + PLAYER.r - 3) {
           f.life = 0;
           this.hurtPlayer('bullet');
+        } else if (f.life > 0 && !f.grazed && d < f.r + PLAYER.r + 18 && p.inv <= 0 && !this.docked) {
+          f.grazed = true;
+          this.grazes += 1;
+          this.addScore(SCORE.graze);
+          this.specialCd = Math.max(0, this.specialCd - 0.2);
+          if (this.t - (this.lastGraze || 0) > 0.06) {
+            this.lastGraze = this.t;
+            this.emit({ type: 'graze', x: (f.x + p.x) / 2, y: (f.y + p.y) / 2 });
+          }
         }
       }
       this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -150);
@@ -1296,6 +1697,8 @@
         if (e.from) e.from = { x: e.x, y: e.y };
         if (e.kind === 'bee' && e.stage === 'dive') e.gone = true;
       }
+      // a laser about to fire right at you is called off too
+      this.beams = this.beams.filter((bm) => bm.kind !== 'laser' || bm.t >= bm.warn + 0.05);
     }
 
     hurtPlayer(by) {
@@ -1306,7 +1709,7 @@
         p.inv = 1.2;
         this.breathingRoom(110);
         this.emit({ type: 'shieldPop' });
-        this.emit({ type: 'sfx', name: 'shield' });
+        this.emit({ type: 'sfx', name: 'shield', x: p.x });
         return;
       }
       this.hearts -= 1;
@@ -1319,7 +1722,7 @@
       this.streakSent = 0;
       this.emit({ type: 'hurt', by, hearts: this.hearts });
       this.emit({ type: 'shake', n: 16 });
-      this.emit({ type: 'sfx', name: 'hurt' });
+      this.emit({ type: 'sfx', name: 'hurt', x: p.x });
       if (this.hearts <= 0) {
         this.alive = false;
         this.phase = 'dead';
@@ -1364,11 +1767,11 @@
       k.gone = true;
       if (k.kind === 'gem' || k.kind === 'gem5') {
         this.gainXp(k.value || 1);
-        this.emit({ type: 'sfx', name: 'gem', quiet: true });
+        this.emit({ type: 'sfx', name: 'gem', quiet: true, x: k.x });
       } else if (k.kind === 'coin') {
         const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25) * (this.mutator === 'gold' ? 2 : 1));
         this.coins += v;
-        this.emit({ type: 'sfx', name: 'coin', quiet: true });
+        this.emit({ type: 'sfx', name: 'coin', quiet: true, x: k.x });
       } else if (k.kind === 'hand') {
         // the original game: high-five the hand
         this.chain += 1;
@@ -1386,7 +1789,7 @@
           } else this.emit({ type: 'halfHeal', x: k.x, y: k.y });
         }
         this.emit({ type: 'highfive', x: k.x, y: k.y });
-        this.emit({ type: 'sfx', name: 'pop' });
+        this.emit({ type: 'sfx', name: 'pop', x: k.x });
       } else if (k.kind === 'box') {
         const pool = this.random() < 0.6 ? ATTACK_IDS : POWER_IDS.filter((x) => !POWERS[x].attack);
         this.power = pool[Math.floor(this.random() * pool.length)];
@@ -1482,7 +1885,7 @@
         x: Math.round(p.x), y: Math.round(p.y), h: this.hearts, mh: this.maxHearts, s: this.shield, sc: this.score, c: this.coins, lv: this.level,
         al: this.alive ? 1 : 0, ph: this.phase, ch: this.chain, pw: this.power, fx: Object.keys(this.effects), e, f,
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
-        w: this.weapons, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
+        w: this.weapons, bb: this.bombs, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
       };
     }
   }
@@ -1493,7 +1896,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW,
+    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, tierFor,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
   };

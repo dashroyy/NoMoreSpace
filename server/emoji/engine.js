@@ -8,7 +8,8 @@ const { newBrain, botInput, botPick } = require('./brain');
 
 const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 1;
-const LENGTHS = { quick: [0, 2, 5], full: [0, 1, 2, 3, 4, 5] }; // which rounds are played
+// which rounds are played, in order (Extended slips its three arcade stages in between, the Aubergine still last)
+const LENGTHS = { quick: [0, 2, 5], full: [0, 1, 2, 3, 4, 5], extended: [0, 1, 6, 2, 7, 3, 8, 4, 5] };
 const TIMES = { countdown: 4, bossMax: 45, cleared: 2.5, break: 14 }; // seconds
 const TARGET_MODES = ['random', 'leader', 'revenge', 'weakest'];
 const KO_CREDIT_MS = 12_000; // an attack this recent earns the knockout
@@ -56,6 +57,11 @@ class EmojiGame {
 
   rounds() {
     return LENGTHS[this.settings.length] || LENGTHS.full;
+  }
+
+  // how hard the current round is (see R.tierFor)
+  tier() {
+    return R.tierFor(this.rounds(), this.roundIdx);
   }
 
   changed() {
@@ -180,7 +186,7 @@ class EmojiGame {
     for (const p of this.players) {
       const a = p.arena;
       if (!p.isBot || !a || !p.alive) continue;
-      if (phase === 'wave') a.startRound(this.round);
+      if (phase === 'wave') a.startRound(this.round, this.tier());
       if (phase === 'boss') a.startBoss();
       if (phase === 'break') a.startBreak();
     }
@@ -362,6 +368,7 @@ class EmojiGame {
       round: this.round,
       roundIdx: this.roundIdx,
       rounds: this.rounds(),
+      tier: this.tier(),
       endsAt: this.endsAt,
       hostId: this.hostId,
       settings: this.settings,

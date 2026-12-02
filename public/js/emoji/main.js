@@ -10,7 +10,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#screen-game'), results: $('#screen-results') };
 let hero = R.HEROES[saved.get('hero')] ? saved.get('hero') : 'classic';
-let length = saved.get('length') === 'quick' ? 'quick' : 'full';
+let length = ['quick', 'full', 'extended'].includes(saved.get('length')) ? saved.get('length') : 'full';
+const LENGTH_LABELS = { quick: '⚡ Quick · 3', full: '🏆 Full · 6', extended: '🌌 Extended · 9' };
 let shown = null;
 
 function show(name) {
@@ -103,8 +104,7 @@ function renderHome() {
         <div class="heroes">${R.HERO_IDS.map((id) => heroCard(id)).join('')}</div>
         <div class="hero-info">${heroInfo(hero)}</div>
         <div class="len">
-          <button data-len="quick" class="${length === 'quick' ? 'on' : ''}">⚡ Quick · 3 rounds</button>
-          <button data-len="full" class="${length === 'full' ? 'on' : ''}">🏆 Full · 6 rounds</button>
+          ${['quick', 'full', 'extended'].map((l) => `<button data-len="${l}" class="${length === l ? 'on' : ''}">${LENGTH_LABELS[l]}</button>`).join('')}
         </div>
         <div class="actions">
           <button id="practice" class="btn big yellow">▶ Play vs robots</button>
@@ -191,12 +191,16 @@ function wikiPage(tab) {
     return `<p class="wnote">Q W E R T Y buy from anywhere · 🎁 gifts give you one free, use it with Space</p>` + Object.entries(R.SHOP_SELF).map(([id, p]) => item(id, p)).join('') + Object.entries(R.SHOP_ATTACK).map(([id, p]) => item(id, p)).join('');
   }
   if (tab === 'enemies')
-    return R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, k === 'aub' ? 'Aubergine' : k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
+    return R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, { aub: 'Aubergine', ufo: 'UFO' }[k] || k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts${['butterfly', 'mine', 'rock'].includes(k) ? ' · 🌌 Extended' : ''}</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
   if (tab === 'bosses')
-    return R.ROUNDS.map((r, i) => {
-      const b = R.BOSSES[r.boss];
-      return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">Round ${i + 1} · ${esc(r.name)} · ❤️ ${b.hp}</span>`);
-    }).join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack');
+    // in the order the Extended game meets them; the three arcade bosses only come up in Extended
+    return [0, 1, 6, 2, 7, 3, 8, 4, 5]
+      .map((i, n) => {
+        const r = R.ROUNDS[i];
+        const b = R.BOSSES[r.boss];
+        return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">${esc(r.name)} · ❤️ ${b.hp}${i >= 6 ? ' · 🌌 Extended' : ''}</span>`);
+      })
+      .join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack') + card('🔆', 'Lasers', 'A red line shows where a laser will fire: get out of it');
   if (tab === 'effects')
     return [
       card('🛡️', 'Shield', 'Blocks one hit and keeps your multiplier'),
@@ -211,6 +215,10 @@ function wikiPage(tab) {
       card('🔥', 'Streak', 'Kills in a row send attacks at your target'),
       card('⭐', 'Knockout badge', 'Finish someone off: +300 and bigger attacks'),
       card('🕊️', 'Grace round', 'No sabotage in round 1 of a full game'),
+      card('💣', 'Smart bomb (X)', `${R.BOMBS} every round: every bullet vanishes, everything takes a blast`),
+      card('✨', 'Graze', 'A bullet that only just misses you: points, and your special charges faster'),
+      card('🌀', 'Time Warp', 'The Alien slows everything but itself right down'),
+      card('🛸', 'Tractor beam', 'Lady Bugzilla hauls you up: slide sideways out of the light'),
     ].join('');
   if (tab === 'twists')
     return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
@@ -225,6 +233,8 @@ function wikiPage(tab) {
     card('🗿', 'Ascend', `+${R.SCORE.ascend}: you have become stone`),
     card('✖️', 'No-hit multiplier', "Don't lose a heart and every point multiplies", `<span class="wtiers">${tiers}</span>`),
     card('🔥', 'Streak attacks', R.STREAK_ATTACKS.map(([n, k]) => `${n} kills: ${R.POWERS[k].icon}`).join(' · ')),
+    card('✨', 'Graze', `+${R.SCORE.graze} for every bullet that only just misses`),
+    card('💣', 'Bomb', `+${R.SCORE.bombBullet} for every bullet a smart bomb wipes out`),
   ].join('');
 }
 
@@ -262,7 +272,7 @@ function howTo() {
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
-      <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability.</span></div>
+      <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability. X fires a smart bomb.</span></div>
       <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Don't get hit: points multiply up to ×5.</span></div>
     </div>
     <h3>Aim your attacks</h3>
@@ -272,7 +282,7 @@ function howTo() {
       <div><span class="big">😤</span><b>Revenge</b><span>whoever hit you</span></div>
       <div><span class="big">🩹</span><b>Weakest</b><span>fewest hearts</span></div>
     </div>
-    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
+    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
   $('.x', m).addEventListener('click', close);
@@ -309,8 +319,8 @@ function renderLobby(st) {
         </div>
         <img class="qr" src="/qr.svg?code=${esc(st.code)}&game=emoji" alt="QR code to join" width="150" height="150" />
         <div class="lobby-len">
-          ${['quick', 'full']
-            .map((l) => `<button data-len="${l}" class="${st.settings.length === l ? 'on' : ''}" ${isHost ? '' : 'disabled'}>${l === 'quick' ? '⚡ Quick · 3' : '🏆 Full · 6'}</button>`)
+          ${['quick', 'full', 'extended']
+            .map((l) => `<button data-len="${l}" class="${st.settings.length === l ? 'on' : ''}" ${isHost ? '' : 'disabled'}>${LENGTH_LABELS[l]}</button>`)
             .join('')}
         </div>
       </div>

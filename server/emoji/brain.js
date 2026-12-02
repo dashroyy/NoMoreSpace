@@ -37,6 +37,20 @@ function danger(a, x, y, ahead) {
     const dist = Math.hypot(a.boss.x - x, a.boss.y - y);
     if (dist < a.boss.r + 90) d += (a.boss.r + 90 - dist) * 4;
   }
+  // a laser's red line (stay out of it), and the cone under a tractor beam
+  for (const bm of a.beams || []) {
+    if (bm.t >= bm.warn + bm.dur) continue;
+    if (bm.kind === 'laser') {
+      const dx = x - bm.x0;
+      const dy = y - bm.y0;
+      const along = dx * Math.cos(bm.ang) + dy * Math.sin(bm.ang);
+      const across = Math.abs(-dx * Math.sin(bm.ang) + dy * Math.cos(bm.ang));
+      if (along > 0 && across < bm.w / 2 + 44) d += (bm.w / 2 + 44 - across) * 12;
+    } else if (bm.kind === 'tractor') {
+      const depth = y - bm.y0;
+      if (depth > 0 && Math.abs(x - bm.x0) < 70 + depth * 0.32) d += 260;
+    }
+  }
   return d;
 }
 
@@ -46,6 +60,12 @@ function botInput(a, brain, dt) {
   const input = { x: brain.goal.x, y: brain.goal.y };
   if (a.power) input.fire = brain.random() < dt * 0.8; // uses a power-up soon after picking it up
   if (a.specialCd <= 0 && (a.boss || a.enemies.length > 7 || a.hearts <= 1)) input.special = brain.random() < dt * 2;
+  // a smart bomb when it gets thick around it (sooner on its last heart)
+  if (a.bombs > 0 && (a.phase === 'wave' || a.phase === 'boss')) {
+    let near = 0;
+    for (const f of a.foes) if (Math.hypot(f.x - p.x, f.y - p.y) < 110) near++;
+    if (near >= 5 + Math.round((1 - brain.skill) * 4) || (a.hearts <= 1 && near >= 3)) input.bomb = brain.random() < 0.5;
+  }
   brain.think -= dt;
   if (brain.think > 0) return input;
   brain.think = 0.28 - brain.skill * 0.2 + brain.random() * 0.05;

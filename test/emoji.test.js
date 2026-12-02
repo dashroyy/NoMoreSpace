@@ -7,7 +7,7 @@ const path = require('path');
 const http = require('http');
 
 const R = require('../public/js/emoji/rules.js');
-const { EmojiGame, sanitizeSnap } = require('../server/emoji/engine');
+const { EmojiGame, sanitizeSnap, LENGTHS } = require('../server/emoji/engine');
 const { newBrain, botInput, botPick } = require('../server/emoji/brain');
 
 const ROOT = path.join(__dirname, '..');
@@ -21,14 +21,14 @@ function seeded(a) {
   };
 }
 
-test('the cast: eight heroes with specials, six bosses (Meownicide first, the sweaty aubergine last), six rounds', () => {
-  assert.strictEqual(R.HERO_IDS.length, 8);
+test('the cast: ten heroes with specials, nine bosses (Meownicide first, the sweaty aubergine last), nine rounds', () => {
+  assert.strictEqual(R.HERO_IDS.length, 10);
   for (const id of R.HERO_IDS) {
     const h = R.HEROES[id];
     assert.ok(R.WEAPONS[h.weapon], id);
     assert.ok(h.special && h.special.cd > 0, id);
   }
-  assert.strictEqual(R.ROUNDS.length, 6);
+  assert.strictEqual(R.ROUNDS.length, 9);
   assert.strictEqual(R.ROUNDS[0].boss, 'meownicide');
   assert.strictEqual(R.BOSSES.meownicide.name, 'MEOWNICIDE');
   for (const r of R.ROUNDS) assert.ok(R.BOSSES[r.boss], r.name);
@@ -36,7 +36,8 @@ test('the cast: eight heroes with specials, six bosses (Meownicide first, the sw
   assert.ok(last.final && last.sweat && last.icon === '🍆');
   assert.ok(last.attacks.some(([, , o]) => o.icon === '💦'), 'the final boss throws sweat drops');
   for (const id of Object.keys(R.EVOLUTIONS)) assert.ok(R.WEAPONS[id] && R.PASSIVES[R.EVOLUTIONS[id].with], id);
-  for (let i = 0; i < 6; i++) assert.strictEqual(R.shopFor(i).length, 6);
+  for (let i = 0; i < 9; i++) assert.strictEqual(R.shopFor(i).length, 6);
+  for (const id of Object.keys(R.BOSSES)) assert.match(R.BOSSES[id].color, /^#[0-9a-f]{6}$/, `${id} has its own colour`);
 });
 
 test('an arena plays out: a robot flies a round, levels up, meets the boss, picks upgrades in the break', () => {
@@ -396,6 +397,193 @@ test('every effect has a description, and the wiki has a tab for each kind of th
   const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
   for (const tab of ['heroes', 'weapons', 'upgrades', 'shop', 'enemies', 'bosses', 'effects', 'twists', 'scoring']) assert.ok(main.includes(`['${tab}',`), tab);
   assert.ok(main.includes('id="wiki"') && main.includes('id="lobby-wiki"'));
+});
+
+test('Extended: nine rounds, the three arcade stages in between, the Aubergine still last, and it keeps getting harder', () => {
+  assert.deepStrictEqual(LENGTHS.full, [0, 1, 2, 3, 4, 5]);
+  assert.strictEqual(LENGTHS.extended.length, 9);
+  assert.strictEqual(LENGTHS.extended.at(-1), 5, 'the Sweaty Aubergine is the final boss');
+  for (const i of [6, 7, 8]) assert.ok(LENGTHS.extended.includes(i));
+  // Quick and Full go by the round (as before); Extended climbs one step per round
+  assert.deepStrictEqual([0, 1, 2].map((i) => R.tierFor(LENGTHS.quick, i)), [0, 2, 5]);
+  assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map((i) => R.tierFor(LENGTHS.full, i)), [0, 1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(LENGTHS.extended.map((_, i) => R.tierFor(LENGTHS.extended, i)), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  // a boss met later is tougher: Octo-Doom as the eighth round of nine
+  const a = new R.Arena({ random: seeded(1) });
+  a.startRound(4, 7);
+  a.startBoss();
+  assert.strictEqual(a.boss.maxHp, Math.round(R.BOSSES.octo.hp * 8 / 5));
+  // ...and the same boss in Full is as it always was
+  const b = new R.Arena({ random: seeded(1) });
+  b.startRound(4, 4);
+  b.startBoss();
+  assert.strictEqual(b.boss.maxHp, R.BOSSES.octo.hp);
+  // the server plays them in that order and hands every arena its difficulty
+  const g = new EmojiGame('TEST', { random: seeded(2) });
+  const h = g.addPlayer('Host');
+  g.setSettings(h.id, { length: 'extended' });
+  g.start(h.id, 0);
+  g.tick(5000);
+  assert.strictEqual(g.viewFor(h.id).rounds.length, 9);
+  assert.strictEqual(g.viewFor(h.id).tier, 0);
+});
+
+test('the smart bomb (X): clears every bullet (they pay out), blasts everything, a fresh stock every round', () => {
+  const a = new R.Arena({ random: seeded(3), hero: 'classic' });
+  a.startRound(1, 1);
+  assert.strictEqual(a.bombs, R.BOMBS);
+  for (let i = 0; i < 20; i++) a.foes.push({ x: 50 + i * 25, y: 200, vx: 0, vy: 100, r: 8, life: 5 });
+  const poo = a.spawn('poo', { x: 300, y: 300 });
+  const before = a.score;
+  a.update(0.016, { x: 320, y: 700, bomb: true });
+  assert.strictEqual(a.foes.length, 0);
+  assert.strictEqual(a.bombs, R.BOMBS - 1);
+  assert.ok(a.score - before >= 20 * R.SCORE.bombBullet);
+  assert.ok(poo.hp < poo.maxHp);
+  assert.ok(a.drain().some((e) => e.type === 'smartbomb'));
+  a.bombs = 0;
+  assert.strictEqual(a.useBomb(), false, 'none left');
+  a.startRound(2, 2);
+  assert.strictEqual(a.bombs, R.BOMBS, 'restocked');
+  a.passives.bombbag = 2;
+  a.startRound(3, 3);
+  assert.strictEqual(a.bombs, R.BOMBS + 2, 'the Bomb Bag adds more');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  assert.ok(game.includes("e.code === 'KeyX'") && game.includes('e.button === 1'), 'X and the middle mouse button');
+});
+
+test('grazing: a bullet that only just misses pays out and charges your special', () => {
+  const a = new R.Arena({ random: seeded(4), hero: 'classic' });
+  a.startRound(0, 0);
+  a.enemies = [];
+  a.specialCd = 10;
+  const p = a.player;
+  a.foes.push({ x: p.x + PLAYER_R() + 20, y: p.y - 60, vx: 0, vy: 600, r: 7, life: 3 });
+  const before = a.score;
+  for (let i = 0; i < 12; i++) a.update(0.016, { x: p.x, y: p.y });
+  assert.strictEqual(a.hearts, R.HEROES.classic.hearts, 'not hit');
+  assert.strictEqual(a.grazes, 1);
+  assert.ok(a.score > before);
+  assert.ok(a.specialCd < 10 - 0.19);
+});
+function PLAYER_R() {
+  return R.PLAYER.r;
+}
+
+test('the arcade gang: butterflies swoop into formation then dive, mines burst into bullets, rocks split', () => {
+  const a = new R.Arena({ random: seeded(5) });
+  a.startRound(6, 2);
+  a.hurtPlayer = () => {};
+  a.spawnFormation(4);
+  const flies = a.enemies.filter((e) => e.kind === 'butterfly');
+  assert.strictEqual(flies.length, 4);
+  for (let i = 0; i < 200; i++) a.updateEnemies(0.016);
+  assert.ok(flies.every((e) => e.stage !== 'enter'), 'all in formation');
+  for (let i = 0; i < 600; i++) a.updateEnemies(0.016);
+  assert.ok(flies.some((e) => e.stage === 'dive' || e.stage === 'return' || e.hp <= 0) || a.foes.length > 0, 'they dive or shoot');
+  // a mine bursts into a ring of eight
+  const b = new R.Arena({ random: seeded(6) });
+  b.startRound(7, 4);
+  const mine = b.spawn('mine', { x: 320, y: 200 });
+  b.damage(mine, 99, true);
+  assert.strictEqual(b.foes.length, 8);
+  // ...but not when a smart bomb takes it out
+  const c = new R.Arena({ random: seeded(6) });
+  c.startRound(7, 4);
+  c.spawn('mine', { x: 320, y: 200 });
+  c.useBomb();
+  assert.strictEqual(c.foes.length, 0);
+  // a rock splits in two small ones, which do not split again
+  const d = new R.Arena({ random: seeded(7) });
+  d.startRound(7, 4);
+  const rock = d.spawn('rock', { x: 320, y: 200 });
+  d.damage(rock, 99, true);
+  const bits = d.enemies.filter((e) => e.kind === 'rock' && e.small);
+  assert.strictEqual(bits.length, 2);
+  for (const bit of bits) d.damage(bit, 99, true);
+  assert.strictEqual(d.enemies.filter((e) => e.kind === 'rock' && e.hp > 0).length, 0);
+});
+
+test('boss lasers warn first (a red line, harmless) and then fire; a tractor beam hauls you up', () => {
+  const a = new R.Arena({ random: seeded(8) });
+  a.startRound(7, 4);
+  a.startBoss();
+  a.boss.entering = false;
+  a.enemies = [];
+  const p = a.player;
+  a.bossAttack(a.boss, 'laser', { n: 1 });
+  const bm = a.beams[0];
+  assert.ok(bm && bm.kind === 'laser');
+  for (let i = 0; i < 40; i++) a.updateBeams(0.016); // 0.64 s: still the warning
+  assert.strictEqual(a.hearts, a.maxHearts, 'the red line does not hurt');
+  for (let i = 0; i < 20; i++) a.updateBeams(0.016); // now it fires, and you are still in its path
+  assert.strictEqual(a.hearts, a.maxHearts - 1, 'the beam does');
+  // Galaga's tractor beam
+  const b = new R.Arena({ random: seeded(9) });
+  b.startRound(6, 2);
+  b.startBoss();
+  b.boss.entering = false;
+  b.enemies = [];
+  b.boss.x = b.player.x;
+  b.bossAttack(b.boss, 'tractor', { dur: 2 });
+  const y0 = b.player.y;
+  for (let i = 0; i < 70; i++) b.update(0.016, { x: b.player.x, y: y0 });
+  assert.ok(b.player.y < y0 - 40, `pulled up (${y0} -> ${Math.round(b.player.y)})`);
+  assert.ok(b.boss.hold, 'the boss holds still while it pulls');
+});
+
+test('new guns and heroes: wingmen trail you and shoot, the rainbow laser burns a column, rockets blow up, Wave Cannon, Time Warp', () => {
+  const a = new R.Arena({ random: seeded(10), hero: 'robo' });
+  a.startRound(2, 2);
+  a.enemies = [];
+  for (let i = 0; i < 30; i++) a.update(0.016, { x: 200 + i * 5, y: 700 });
+  assert.strictEqual(a.wingmen().length, 1);
+  assert.ok(a.shots.some((s) => s.kind === 'option'), 'the wingman shoots');
+  // the rainbow laser hurts what is straight above you, not to the side
+  a.weapons.rainbow = 3;
+  const above = a.spawn('poo', { x: a.player.x, y: 200 });
+  const aside = a.spawn('poo', { x: a.player.x + 200, y: 200 });
+  above.from = above.to = { x: above.x, y: above.y };
+  aside.from = aside.to = { x: aside.x, y: aside.y };
+  a.cool.rainbow = 0;
+  a.fire(0.016);
+  assert.ok(above.hp < above.maxHp && aside.hp === aside.maxHp);
+  // rockets go off in an area
+  const r = new R.Arena({ random: seeded(11), hero: 'alien' });
+  r.startRound(2, 2);
+  r.enemies = [];
+  const near1 = r.spawn('ghost', { x: r.player.x - 20, y: 400 });
+  const near2 = r.spawn('ghost', { x: r.player.x + 20, y: 400 });
+  r.explodeRocket({ x: r.player.x, y: 400, dmg: 50, blast: 60, life: 1 });
+  assert.ok(near1.hp <= 0 && near2.hp <= 0, 'both caught in the blast');
+  // the Robo's Wave Cannon, the Alien's Time Warp
+  a.specialCd = 0;
+  a.useSpecial({});
+  assert.ok(a.specialFx > 0);
+  const ghost = a.spawn('ghost', { x: a.player.x, y: 300 });
+  for (let i = 0; i < 20; i++) a.tickSpecial(0.016);
+  assert.ok(ghost.hp < ghost.maxHp, 'the beam hurts what is above');
+  r.specialCd = 0;
+  r.useSpecial({});
+  assert.ok(r.warpT > 0);
+  const g1 = r.spawn('germ', { x: 100, y: 0 });
+  const y1 = g1.y;
+  r.update(0.1, { x: r.player.x, y: r.player.y });
+  const slowDy = g1.y - y1;
+  r.warpT = 0;
+  const y2 = g1.y;
+  r.update(0.1, { x: r.player.x, y: r.player.y });
+  assert.ok(slowDy < (g1.y - y2) * 0.5, 'Time Warp slows the world down');
+});
+
+test('the soundtrack: a style for every stage, a theme for every boss, and every boss has a voice', () => {
+  const score = fs.readFileSync(path.join(ROOT, 'public/js/emoji/score.js'), 'utf8');
+  for (const r of R.ROUNDS) assert.ok(score.includes(`  ${r.music}: { bpm`), `${r.name}: ${r.music}`);
+  for (const id of Object.keys(R.BOSSES)) if (!R.BOSSES[id].final) assert.ok(score.includes(`  ${id}: { bpm`), `${id} theme`);
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  for (const id of Object.keys(R.BOSSES)) assert.ok(sound.includes(`voice_${id}:`), `${id} voice`);
+  for (const k of ['graze', 'smartbomb', 'laserwarn', 'laserfire', 'tractor', 'rocket', 'wavecannon', 'warp']) assert.ok(sound.includes(`  ${k}: `), k);
+  assert.ok(sound.includes('createStereoPanner'), 'sounds come from where they happen');
 });
 
 test.after(() => server.close());

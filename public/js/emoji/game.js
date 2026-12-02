@@ -3,7 +3,7 @@
 /* global EmojiRules */
 import { store, socket, send, serverNow, player } from './net.js';
 import * as S from './sound.js';
-import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT } from './render.js';
+import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, THEMES } from './render.js';
 
 const R = EmojiRules;
 const { FIELD, AREA } = R;
@@ -38,6 +38,7 @@ let banner = null;
 let warn = null;
 let rings = [];
 let warpT = 0;
+let stageWipe = null; // a sweep of light in the stage's colour when a stage starts
 let redFlash = 0; // the screen flashes red when you are hit // seconds of warp speed left (a new round)
 const hud = { score: 0, coins: 0, coinBump: 0, scoreBump: 0, broken: [], multPop: 0, multLost: 0 };
 const MULT_COLORS = { 1: '#9a92c4', 1.5: '#7dffb0', 2: '#5ee6ff', 3: '#ffe14d', 4: '#ff9f4a', 5: '#ff5ab4' }; // the panel's own animations
@@ -55,6 +56,7 @@ let wantFire = false;
 let wantSpecial = false;
 let wantBuy = null; // a shop slot bought with Q W E R T Y
 let wantPick = null; // an upgrade card taken with 1 2 3
+let wantBomb = false; // a smart bomb (X, or the middle mouse button)
 const SHOP_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'];
 let lastSnap = 0;
 let lastT = 0;
@@ -168,19 +170,22 @@ export function sync() {
   } else if (ph === 'wave') {
     if (a.alive) {
       if (a.cards) a.autoPick();
-      a.startRound(st.round);
+      a.startRound(st.round, st.tier ?? st.round);
     }
     const grace = st.roundIdx === 0 && st.rounds.length > 3;
-    showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
-    S.score({ style: st.round >= 3 ? 'dark' : 'wave', round: st.round, roundIdx: st.roundIdx });
+    const th = THEMES[st.round] || THEMES[0];
+    // a stage card in the stage's own colours (and its own music)
+    showBanner({ text: `STAGE ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: th.decor[0], life: 2.8, color: th.accent });
+    stageWipe = { t: 0, color: th.accent };
+    S.score({ style: round.music || 'wave', round: st.round, roundIdx: st.roundIdx });
     S.stinger('round');
     warpT = 1.1;
   } else if (ph === 'boss') {
     if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
-      if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round);
+      if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round, st.tier ?? st.round);
       a.startBoss();
     }
-    S.score({ style: st.round === 5 ? 'final' : 'boss', round: st.round, roundIdx: st.roundIdx, urgent: true });
+    S.score({ style: R.BOSSES[round.boss].final ? 'final' : 'boss', boss: round.boss, round: st.round, roundIdx: st.roundIdx, urgent: true });
   } else if (ph === 'cleared') {
     /* the moment between the boss and the break */
   } else if (ph === 'break') {
@@ -226,6 +231,11 @@ function onDown(e) {
     wantSpecial = true;
     return;
   }
+  if (e.button === 1) {
+    wantBomb = true;
+    e.preventDefault();
+    return;
+  }
   for (const h of hits) {
     if (v.x >= h.x && v.x <= h.x + h.w && v.y >= h.y && v.y <= h.y + h.h) {
       h.fn();
@@ -243,6 +253,7 @@ function onKey(e) {
   }
   if (e.repeat) return; // holding a key down must not buy twice
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF') wantSpecial = true;
+  if (e.code === 'KeyX') wantBomb = true;
   const card = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
   if (card >= 0) wantPick = card % 3;
   const slot = SHOP_KEYS.indexOf(e.code);
@@ -272,7 +283,7 @@ function handle(e) {
   const a = arena;
   switch (e.type) {
     case 'sfx':
-      S.sfx(e.name);
+      S.sfx(e.name, e.x, e.name === 'kill' ? a.chain : 0);
       break;
     case 'attack':
       send('attack', { kind: e.kind, n: e.n, dur: e.dur, via: e.via }).catch(() => {});
@@ -307,10 +318,12 @@ function handle(e) {
       break;
     case 'boss': {
       const def = R.BOSSES[e.boss];
-      showBanner({ text: def.name, sub: '⚠️ BOSS INCOMING ⚠️', icon: def.icon, color: '#ff7ab6', life: 3, size: 58 });
-      warn = { text: '⚠  WARNING  ⚠', life: 2.6 };
+      // the old arcade warning: a huge something is approaching fast
+      showBanner({ text: def.name, sub: 'IS APPROACHING FAST!', icon: def.icon, color: def.color || '#ff7ab6', life: 3.2, size: 58 });
+      warn = { text: '⚠  WARNING  ⚠', life: 2.8 };
       if (e.boss === 'aubergine') S.sfx('laugh');
       S.stinger('boss');
+      S.sfx(`voice_${e.boss}`);
       break;
     }
     case 'hurt': {
@@ -411,6 +424,36 @@ function handle(e) {
       fx.burst(e.x, e.y, e.big ? 30 : 8, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
       if (!e.big && Math.random() < 0.35) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#fff', s: 16, e: '💥', r: 0, layer: 'arena' });
       break;
+    case 'smartbomb': {
+      // every bullet on screen turns into a sparkle, and a ring of light rolls out
+      screenFx.flash = 1;
+      punch = 1.2;
+      slowmo = Math.max(slowmo, 0.25);
+      for (const [d, c] of [[0, '255,240,200'], [0.1, '255,180,80'], [0.2, '255,90,140']]) rings.push({ x: e.x, y: e.y, r0: 30, r1: 900, life: 0.7 + d, max: 0.7 + d, color: c });
+      for (const [x, y] of e.cleared || []) fx.burst(x, y, 3, ['#ffe14d', '#ffffff'], { speed: 120, size: 4, life: 0.5 });
+      fx.float('💣 BOMB!', e.x, e.y - 80, { color: '#ffe14d', size: 36, life: 1 });
+      S.duck(0.8);
+      break;
+    }
+    case 'graze':
+      fx.burst(e.x, e.y, 3, ['#ffffff', '#bfe8ff'], { speed: 160, size: 3, life: 0.25 });
+      S.sfx('graze', e.x);
+      break;
+    case 'rocketBoom':
+      rings.push({ x: e.x, y: e.y, r0: 6, r1: e.r, life: 0.3, max: 0.3, color: '255,170,60' });
+      fx.burst(e.x, e.y, 10, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: 260, size: 5, life: 0.45 });
+      break;
+    case 'wavecannon':
+      screenFx.flash = 0.5;
+      punch = 0.9;
+      S.sfx('wavecannon', e.x);
+      S.duck(0.6);
+      break;
+    case 'warp':
+      for (const d of [0, 0.15, 0.3]) rings.push({ x: e.x, y: e.y, r0: 900, r1: 20, life: 0.6 + d, max: 0.6 + d, color: '120,200,255' });
+      S.sfx('warp', e.x);
+      S.warp(4);
+      break;
     case 'multUp': {
       const col = MULT_COLORS[e.mult] || '#ffe14d';
       fx.float(`×${e.mult} NO-HIT BONUS!`, a.player.x, a.player.y - 90, { color: col, size: e.mult >= 3 ? 36 : 30, life: 1.4 });
@@ -484,7 +527,7 @@ function frameOnce(now) {
 
   const a = arena;
   if (a) {
-    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial, buy: wantBuy, pick: wantPick };
+    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial, buy: wantBuy, pick: wantPick, bomb: wantBomb };
     if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
     if (a.boss) {
       a.lastBossX = a.boss.x;
@@ -501,6 +544,7 @@ function frameOnce(now) {
   }
   wantFire = false;
   wantBuy = null;
+  wantBomb = false;
   wantPick = null;
   wantSpecial = false;
   fx.update(dt);
@@ -509,6 +553,7 @@ function frameOnce(now) {
   if (warn && (warn.life -= realDt) <= 0) warn = null;
   rings = rings.filter((r) => (r.life -= dt) > 0);
   warpT = Math.max(0, warpT - realDt);
+  if (stageWipe && (stageWipe.t += realDt) > 1.1) stageWipe = null;
   redFlash = Math.max(0, redFlash - realDt * 1.6);
   if (a) {
     // the panel's numbers count up, and bump when they change
@@ -592,7 +637,8 @@ function drawMultiplier(a, cx, cy, t, k) {
 function hitIcon(by, a) {
   if (R.ENEMIES[by]) return R.ENEMIES[by].icon;
   if (by === 'boss') return R.BOSSES[a.boss?.id || R.ROUNDS[a.round].boss]?.icon || '💥';
-  if (by === 'bullet') return a.round === 5 ? '💦' : '🔴';
+  if (by === 'laser') return '🔆';
+  if (by === 'bullet') return a.boss?.def.sweat ? '💦' : '🔴';
   return '💥';
 }
 
@@ -627,6 +673,21 @@ function draw(t) {
   const ka = k * A.s;
   if (!out || (a && a.phase === 'dead' && !watchTarget())) {
     drawArena(ctx, ka, a, fx, t, { warn, warp: Math.min(1, warpT / 0.6) });
+    if (stageWipe) {
+      // a band of light in the stage's colour sweeps down the field
+      const f = stageWipe.t / 1.1;
+      const yy = -200 + f * (AREA.h + 400);
+      const g = ctx.createLinearGradient(0, yy - 140, 0, yy + 140);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, stageWipe.color);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.save();
+      ctx.globalAlpha = 0.35 * (1 - f * 0.5);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.fillRect(0, yy - 140, FIELD.w, 280);
+      ctx.restore();
+    }
     for (const r of rings) {
       const f = 1 - r.life / r.max;
       ctx.strokeStyle = `rgba(${r.color},${1 - f})`;
@@ -939,7 +1000,7 @@ function drawHud(t, k) {
   emo(ctx, k, '🔥', x + 34, y + 42, 40, { alpha: a.chain ? 1 : 0.4, sx: 1 + (a.chain ? Math.sin(t * 12) * 0.08 : 0) });
   text(ctx, `${a.chain}`, x + 64, y + 44, 34, { align: 'left', color: a.chain ? '#ffb347' : '#8f86b5' });
   const bx = x + 130;
-  const bwid = w - 200;
+  const bwid = w - 330;
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
   ctx.roundRect(bx, y + 34, bwid, 18, 9);
@@ -948,7 +1009,14 @@ function drawHud(t, k) {
   ctx.beginPath();
   ctx.roundRect(bx, y + 34, Math.max(6, bwid * f), 18, 9);
   ctx.fill();
-  emo(ctx, k, R.POWERS[next[1]].icon, x + w - 36, y + 42, 38, { alpha: 0.5 + f * 0.5 });
+  emo(ctx, k, R.POWERS[next[1]].icon, x + w - 176, y + 42, 34, { alpha: 0.5 + f * 0.5 });
+  // smart bombs (X): one 💣 for each, and the key
+  const bombsX = x + w - 140;
+  for (let i = 0; i < Math.min(a.bombs, 4); i++) emo(ctx, k, '💣', bombsX + 14 + i * 22, y + 42, 30, { alpha: a.bombs ? 1 : 0.3 });
+  if (!a.bombs) emo(ctx, k, '💣', bombsX + 14, y + 42, 30, { alpha: 0.25 });
+  if (a.bombs > 4) text(ctx, `+${a.bombs - 4}`, bombsX + 110, y + 44, 20, { color: '#ffe14d' });
+  text(ctx, pointer.touch ? 'TAP' : 'X', x + w - 24, y + 72, 16, { align: 'right', color: a.bombs ? '#ffe14d' : '#8f86b5' });
+  hits.push({ x: bombsX, y, w: 140, h: 84, fn: () => (wantBomb = true) });
 }
 
 function drawHudPortrait(t, k) {

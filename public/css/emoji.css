@@ -298,7 +298,7 @@ input:focus {
 }
 .heroes {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 10px;
 }
 .hero {
@@ -547,7 +547,7 @@ input:focus {
 }
 .lobby-heroes {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(10, 1fr);
   gap: 10px;
 }
 .lobby-go {
@@ -839,7 +839,7 @@ input:focus {
 @media (max-width: 760px) {
   .heroes,
   .lobby-heroes {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
   .seats {
     grid-template-columns: repeat(3, 1fr);
