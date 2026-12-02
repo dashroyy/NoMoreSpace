@@ -1242,22 +1242,41 @@
       this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -150);
     }
 
+    // After a hit: the bullets around you vanish and the enemies touching you are knocked away, so one mistake
+    // does not turn into two or three hits in a row.
+    breathingRoom(radius) {
+      const p = this.player;
+      this.foes = this.foes.filter((f) => Math.hypot(f.x - p.x, f.y - p.y) > radius);
+      for (const e of this.enemies) {
+        if (e.kind === 'bomb') continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        if (d > radius * 0.9 || d < 1) continue;
+        const push = (radius * 0.9 - d + 40) / d;
+        e.x = clamp(e.x + (e.x - p.x) * push, 20, FIELD.w - 20);
+        e.y = clamp(e.y + (e.y - p.y) * push, -20, FIELD.h - 20);
+        if (e.from) e.from = { x: e.x, y: e.y };
+        if (e.kind === 'bee' && e.stage === 'dive') e.gone = true;
+      }
+    }
+
     hurtPlayer(by) {
       const p = this.player;
       if (p.inv > 0 || !this.alive || this.docked) return;
       if (this.shield > 0) {
         this.shield -= 1;
-        p.inv = 1;
+        p.inv = 1.2;
+        this.breathingRoom(110);
         this.emit({ type: 'shieldPop' });
         this.emit({ type: 'sfx', name: 'shield' });
         return;
       }
       this.hearts -= 1;
-      p.inv = 1.6;
+      p.inv = 2;
+      this.breathingRoom(150);
       p.squash = 1;
       this.chain = 0;
       this.streakSent = 0;
-      this.emit({ type: 'hurt', by });
+      this.emit({ type: 'hurt', by, hearts: this.hearts });
       this.emit({ type: 'shake', n: 16 });
       this.emit({ type: 'sfx', name: 'hurt' });
       if (this.hearts <= 0) {

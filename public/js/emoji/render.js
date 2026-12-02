@@ -613,6 +613,19 @@ function drawPlayer(ctx, k, a, t) {
   const face = !a.alive ? '😵' : a.hero === 'classic' && mood ? { hurt: '😖', worried: '😰', cool: '😎' }[mood] : hero.icon;
   emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
   ctx.restore();
+  if (a.alive) {
+    // your hearts, right under you (no need to look at the panel), and any sabotage messing with your controls
+    if (a.hearts < a.maxHearts || p.inv > 0) {
+      const n = a.maxHearts;
+      const w = 21;
+      for (let i = 0; i < n; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', p.x - ((n - 1) * w) / 2 + i * w, p.y + 46, 20, { alpha: i < a.hearts ? 1 : 0.5, sx: a.hearts === 1 && i === 0 ? 1 + Math.sin(t * 10) * 0.2 : 1 });
+    }
+    const jams = ['mirror', 'slow', 'fog'].filter((x) => a.effects[x] > 0);
+    jams.forEach((x, i) => {
+      const lab = { mirror: '🔄 MIRRORED', slow: '🐢 STICKY', fog: '☁️ FOG' }[x];
+      text(ctx, `${lab} ${Math.ceil(a.effects[x])}`, p.x, p.y - 58 - i * 24, 18, { color: '#ffb3d9' });
+    });
+  }
   if (a.hero !== 'classic' && mood && a.alive) emo(ctx, k, { hurt: '💢', worried: '💦', cool: '🔥' }[mood], p.x + 24, p.y - 30 + Math.sin(t * 6) * 3, 24);
   if (rc > 0.4) {
     // the muzzle flash

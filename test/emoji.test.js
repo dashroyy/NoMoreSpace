@@ -342,4 +342,20 @@ test('keyboard shortcuts: buy any shop item from anywhere, take an upgrade card 
   for (const k of ["'KeyQ'", "'KeyY'", "'Digit1'", "'Tab'", "'ShiftLeft'"]) assert.ok(game.includes(k), k);
 });
 
+test('a hit gives you room: bullets around you vanish, enemies touching you are knocked away, 2 s of safety', () => {
+  const a = new R.Arena({ random: seeded(5), hero: 'classic' });
+  a.startRound(2);
+  const p = a.player;
+  for (let i = 0; i < 6; i++) a.foes.push({ x: p.x + 20 * i - 50, y: p.y - 30, vx: 0, vy: 100, r: 8, life: 5 });
+  a.foes.push({ x: p.x, y: p.y - 400, vx: 0, vy: 100, r: 8, life: 5 });
+  const poo = a.spawn('poo', { x: p.x + 10, y: p.y });
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.foes.length, 1, 'only the far bullet is left');
+  assert.ok(Math.hypot(poo.x - p.x, poo.y - p.y) > 100, 'the poo was knocked away');
+  assert.ok(p.inv >= 2);
+  assert.ok(a.drain().some((e) => e.type === 'hurt' && e.by === 'poo' && e.hearts === a.hearts));
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  assert.ok(main.includes('you have become stone'), 'the ascended ending');
+});
+
 test.after(() => server.close());

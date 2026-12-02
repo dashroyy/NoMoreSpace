@@ -259,6 +259,7 @@ function renderResults(st) {
   screens.results.innerHTML = `
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
+      ${mine && mine.ascended ? `<div class="stone"><span class="stone-face">🗿</span><span class="stone-text">You have ascended,<br>you have become stone</span></div>` : ''}
       ${newBest ? `<div class="new-best">🎉 NEW BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
       <div class="podium">
         ${podium

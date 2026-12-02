@@ -24,6 +24,11 @@ purple-and-blue party look, its two tunes and its laugh).
 - **Upgrades sooner:** early levels need little XP, weapon cards come up more in the first rounds, and a level-up
   mid-fight deals a strip of quick-pick cards at the top: fly into one to take it (or they wait for the break).
 - **Quick shop:** hovering an item buys it in 0.2 s; prices are lower and coins drop more often.
+- **Health you can see:** your hearts sit under your face; a hit flashes the screen red and says what hit you
+  (🐝 OUCH!); low health glows red at the screen edges, and on the last heart the arena border throbs red. After a
+  hit you get 2 s of safety, the bullets around you vanish and enemies touching you are knocked away. Mirror,
+  Sticky and Fog show a label with a countdown over you. A knockout says what got you.
+- **Ascending:** beating the Sweaty Aubergine ends with "You have ascended, you have become stone" 🗿.
 - **Keyboard:** 1 2 3 take an upgrade card; Q W E R T Y buy the six shop items from anywhere; Space uses the
   power-up; Shift (or F, or right-click) the special; Tab cycles the target. Keys are shown on the cards and slots.
 - **Mutators:** one twist per match, chosen by the host or a surprise: 💰 Gold Rush, 🎁 Gift Party, 🩸 Glass Cannon,

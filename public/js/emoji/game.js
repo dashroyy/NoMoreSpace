@@ -37,7 +37,8 @@ let screenFx = new Fx();
 let banner = null;
 let warn = null;
 let rings = [];
-let warpT = 0; // seconds of warp speed left (a new round)
+let warpT = 0;
+let redFlash = 0; // the screen flashes red when you are hit // seconds of warp speed left (a new round)
 const hud = { score: 0, coins: 0, coinBump: 0, scoreBump: 0, broken: [] }; // the panel's own animations
 let slashes = []; // the Ninja's dash cut
 let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
@@ -142,6 +143,7 @@ export function sync() {
     hud.coins = 0;
     hud.broken = [];
     warpT = 0;
+    redFlash = 0;
     slowmo = 0;
     hitStop = 0;
     punch = 0;
@@ -278,7 +280,7 @@ function handle(e) {
     case 'ko':
       send('ko').catch(() => {});
       fx.burst(a.player.x, a.player.y, 30, BURST_COLORS.you, { speed: 420, emoji: '💫' });
-      showBanner({ text: 'KNOCKED OUT', sub: `Score ${a.score.toLocaleString('en-US')}`, icon: '😵', color: '#ff8a8a', life: 3.5 });
+      showBanner({ text: 'KNOCKED OUT', sub: `by ${hitIcon(e.by, a)} · score ${a.score.toLocaleString('en-US')}`, icon: '😵', color: '#ff8a8a', life: 3.5 });
       S.sfx('laugh');
       S.stinger('ko');
       S.score({ style: 'break', round: a.round, roundIdx: store.state.roundIdx }); // quiet music while you watch
@@ -310,11 +312,16 @@ function handle(e) {
       S.stinger('boss');
       break;
     }
-    case 'hurt':
+    case 'hurt': {
+      redFlash = 1;
+      // say what hit you, so a hit never feels random
+      const icon = hitIcon(e.by, a);
+      fx.float(`${icon} OUCH!`, a.player.x, a.player.y - 70, { color: '#ff6b81', size: 32, life: 1.1 });
+      if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
       hud.broken.push({ i: a.hearts, t: 0 }); // the heart you lost breaks in the panel
-      screenFx.flash = Math.max(screenFx.flash, 0.6);
       fx.burst(a.player.x, a.player.y, 14, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
       break;
+    }
     case 'shake':
       fx.shake = Math.max(fx.shake, e.n);
       break;
@@ -426,7 +433,7 @@ function handle(e) {
       S.sfx('heal');
       break;
     case 'ascended':
-      showBanner({ text: 'ASCENDED', sub: `+${R.SCORE.ascend.toLocaleString('en-US')} · the Aubergine is no more`, icon: '🗿', color: '#ffe14d', life: 4 });
+      showBanner({ text: 'YOU HAVE ASCENDED', sub: `You have become stone · +${R.SCORE.ascend.toLocaleString('en-US')}`, icon: '🗿', color: '#ffe14d', life: 4.5, size: 44 });
       S.sfx('chime');
       S.stinger('ascend');
       break;
@@ -489,6 +496,7 @@ function frameOnce(now) {
   if (warn && (warn.life -= realDt) <= 0) warn = null;
   rings = rings.filter((r) => (r.life -= dt) > 0);
   warpT = Math.max(0, warpT - realDt);
+  redFlash = Math.max(0, redFlash - realDt * 1.6);
   if (a) {
     // the panel's numbers count up, and bump when they change
     if (a.score > hud.score + 0.5) hud.scoreBump = 1;
@@ -527,6 +535,14 @@ function musicIntensity(a, st) {
   v += Math.min(1, (a.enemies.length + a.foes.length / 4) / 18) * 0.2;
   v += Math.min(1, a.chain / 25) * 0.15;
   return v;
+}
+
+// the picture of whatever just hit you
+function hitIcon(by, a) {
+  if (R.ENEMIES[by]) return R.ENEMIES[by].icon;
+  if (by === 'boss') return R.BOSSES[a.boss?.id || R.ROUNDS[a.round].boss]?.icon || '💥';
+  if (by === 'bullet') return a.round === 5 ? '💦' : '🔴';
+  return '💥';
 }
 
 function draw(t) {
@@ -647,6 +663,44 @@ function draw(t) {
   }
   screenFx.draw(ctx, k, 'screen');
 
+  // health you cannot miss: a red flash when hit, red edges when low (pulsing on the last heart), and the arena's
+  // border throbs red on your last heart. The middle of the screen stays clear.
+  const low = a && a.alive ? (a.hearts === 1 ? 0.6 + Math.sin(t * 6) * 0.25 : a.hearts === 2 ? 0.25 : 0) : 0;
+  const red = Math.max(redFlash, low);
+  if (red > 0.01) {
+    const x0 = -L.ox / L.scale;
+    const y0 = -L.oy / L.scale;
+    const W = L.vw + (2 * L.ox) / L.scale;
+    const Hh = L.vh + (2 * L.oy) / L.scale;
+    const band = 150 + redFlash * 80;
+    const edge = (gx0, gy0, gx1, gy1, rx, ry, rw, rh) => {
+      const g = ctx.createLinearGradient(gx0, gy0, gx1, gy1);
+      g.addColorStop(0, `rgba(255,20,50,${0.7 * red})`);
+      g.addColorStop(1, 'rgba(255,20,50,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+    edge(x0, 0, x0 + band, 0, x0, y0, band, Hh);
+    edge(x0 + W, 0, x0 + W - band, 0, x0 + W - band, y0, band, Hh);
+    edge(0, y0, 0, y0 + band, x0, y0, W, band);
+    edge(0, y0 + Hh, 0, y0 + Hh - band, x0, y0 + Hh - band, W, band);
+    if (redFlash > 0.6) {
+      ctx.fillStyle = `rgba(255,40,60,${(redFlash - 0.6) * 0.25})`;
+      ctx.fillRect(x0, y0, W, Hh);
+    }
+    if (a && a.alive && a.hearts === 1) {
+      const A2 = L.arena;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,40,70,${0.5 + Math.sin(t * 6) * 0.35})`;
+      ctx.lineWidth = 8;
+      ctx.shadowColor = '#ff2846';
+      ctx.shadowBlur = 30;
+      ctx.beginPath();
+      ctx.roundRect(A2.x, A2.y, A2.w, A2.h, 26 * A2.s);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   // flashes
   if (screenFx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${screenFx.flash * 0.35})`;
