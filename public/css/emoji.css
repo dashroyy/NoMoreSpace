@@ -974,3 +974,136 @@ body[data-screen='game'] .mute {
   paint-order: stroke fill;
   -webkit-text-stroke: 0.14em rgba(18, 6, 40, 0.85);
 }
+
+/* the wiki: tabs of big emoji cards, one short line each */
+.help-row {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.wiki-btn {
+  position: absolute;
+  top: 16px;
+  right: 80px;
+  z-index: 5;
+  font-size: 20px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(45, 143, 224, 0.6);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+.sheet.wiki {
+  width: min(1100px, 100%);
+}
+.wtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.wtabs button {
+  display: grid;
+  justify-items: center;
+  min-width: 92px;
+  padding: 6px 10px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--soft);
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.wtabs button .big {
+  font-size: 32px;
+}
+.wtabs button.on {
+  color: #fff;
+  border-color: var(--yellow);
+  background: rgba(255, 225, 77, 0.18);
+}
+.wgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.wnote {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--yellow);
+}
+.wcard {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  text-align: center;
+  padding: 14px 12px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid var(--line);
+  animation: pop 0.3s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.wcard b {
+  font-size: 22px;
+}
+.wicon {
+  font-family: var(--emoji);
+  font-size: 58px;
+  line-height: 1.1;
+}
+.wline {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f3efff;
+}
+.wmeta {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--soft);
+}
+.wevo {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(255, 122, 217, 0.16);
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd6f2;
+}
+.wtiers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.tier {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 225, 77, 0.18);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--yellow);
+}
+@media (max-width: 760px) {
+  .wtabs button {
+    min-width: 70px;
+    font-size: 14px;
+  }
+  .wiki-btn {
+    top: 70px;
+    right: 14px;
+  }
+}
+.wevo b {
+  font-size: 17px;
+  color: #fff;
+}

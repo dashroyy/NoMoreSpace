@@ -28,26 +28,26 @@
   // The cast
   // ---------------------------------------------------------------------------
   const ENEMIES = {
-    poo: { icon: '💩', hp: 3, r: 21, size: 50, pts: 10, xp: 1 },
-    germ: { icon: '🦠', hp: 1, r: 15, size: 36, pts: 5, xp: 1 },
-    ghost: { icon: '👻', hp: 4, r: 19, size: 46, pts: 15, xp: 2 },
-    invader: { icon: '👾', hp: 3, r: 19, size: 44, pts: 20, xp: 2 },
-    ufo: { icon: '🛸', hp: 10, r: 27, size: 62, pts: 60, xp: 5 },
-    aub: { icon: '🍆', hp: 14, r: 25, size: 66, pts: 80, xp: 5 },
-    bomb: { icon: '💣', hp: 2, r: 26, size: 62, pts: 25, xp: 2 },
-    bee: { icon: '🐝', hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
+    poo: { icon: '💩', desc: "Wanders around the field. Bump into it and it hurts", hp: 3, r: 21, size: 50, pts: 10, xp: 1 },
+    germ: { icon: '🦠', desc: "Tiny and fast, falls in wiggly lines", hp: 1, r: 15, size: 36, pts: 5, xp: 1 },
+    ghost: { icon: '👻', desc: "Slowly floats after you, through everything", hp: 4, r: 19, size: 46, pts: 15, xp: 2 },
+    invader: { icon: '👾', desc: "Marches in rows and drops shots", hp: 3, r: 19, size: 44, pts: 20, xp: 2 },
+    ufo: { icon: '🛸', desc: "Flies across and aims shots at you", hp: 10, r: 27, size: 62, pts: 60, xp: 5 },
+    aub: { icon: '🍆', desc: 'Tough, and chases you around', hp: 14, r: 25, size: 66, pts: 80, xp: 5 },
+    bomb: { icon: '💣', desc: "Ticks, then explodes and leaves fire. Shoot it to defuse it", hp: 2, r: 26, size: 62, pts: 25, xp: 2 },
+    bee: { icon: '🐝', desc: "Hovers, shows a red line, then dives along it", hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
   };
   const ENEMY_KINDS = Object.keys(ENEMIES);
 
   const BOSSES = {
     // `rage`: the extra attacks a boss adds once it is down to half its health (ENRAGED!)
-    meownicide: { icon: '😼', hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
-    megabomb: { icon: '💣', name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
-    clown: { icon: '🤡', name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
-    mothership: { icon: '🛸', name: 'The Mothership', hp: 280, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
-    octo: { icon: '🐙', name: 'Octo-Doom', hp: 370, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
+    meownicide: { icon: '😼', desc: "Throws yarn, pounces with paws, sends poos. Fish rings when enraged", hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
+    megabomb: { icon: '💣', desc: "Hops about firing rings and dropping bombs", name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
+    clown: { icon: '🤡', desc: "Pies at you, balloon rings, and bees when enraged", name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
+    mothership: { icon: '🛸', desc: "Sprays shots and beams down invaders", name: 'The Mothership', hp: 280, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
+    octo: { icon: '🐙', desc: "Spins spirals of ink, then germ swarms", name: 'Octo-Doom', hp: 370, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
     // the final boss: a giant aubergine, sweating buckets. It rains 💦 on you and spits out sweaty little aubergines.
-    aubergine: { icon: '🍆', name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
+    aubergine: { icon: '🍆', desc: "Dashes, rains sweat, spits sweaty mini aubergines. Beat it to ascend", name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
   };
 
   // Six rounds; each ends with its boss. `spawns`: kind -> [seconds between, how many at most at once, group size]
@@ -122,18 +122,18 @@
 
   // Power-ups (🎁): one held at a time, used with a click or Space. Attacks land in someone else's arena.
   const POWERS = {
-    poos: { icon: '💩', name: 'Poo Squad', attack: true, n: 3 },
-    bombs: { icon: '💣', name: 'Bomb Rain', attack: true, n: 2 },
-    aub: { icon: '🍆', name: 'Aubergine', attack: true, n: 1 },
-    swarm: { icon: '🦠', name: 'Germ Swarm', attack: true, n: 6 },
-    fog: { icon: '☁️', name: 'Fog', attack: true, dur: 8 },
-    mirror: { icon: '🔄', name: 'Mirror', attack: true, dur: 6 },
-    slow: { icon: '🐢', name: 'Sticky', attack: true, dur: 7 },
-    nuke: { icon: '☢️', name: 'Nuke', attack: false },
-    shield: { icon: '🛡️', name: 'Shield', attack: false },
-    heal: { icon: '❤️', name: 'Heal', attack: false },
-    overdrive: { icon: '🚀', name: 'Overdrive', attack: false, dur: 10 },
-    magnet: { icon: '🧲', name: 'Super Magnet', attack: false, dur: 15 },
+    poos: { icon: '💩', desc: "Sends 3 poos into your target's arena", name: 'Poo Squad', attack: true, n: 3 },
+    bombs: { icon: '💣', desc: "Drops 2 bombs into your target's arena", name: 'Bomb Rain', attack: true, n: 2 },
+    aub: { icon: '🍆', desc: 'Sends a chasing aubergine at your target', name: 'Aubergine', attack: true, n: 1 },
+    swarm: { icon: '🦠', desc: "Sends a rain of 6 germs at your target", name: 'Germ Swarm', attack: true, n: 6 },
+    fog: { icon: '☁️', desc: "Your target can only see near themselves for 8 s", name: 'Fog', attack: true, dur: 8 },
+    mirror: { icon: '🔄', desc: "Your target's left and right swap for 6 s", name: 'Mirror', attack: true, dur: 6 },
+    slow: { icon: '🐢', desc: "Your target moves slowly for 7 s", name: 'Sticky', attack: true, dur: 7 },
+    nuke: { icon: '☢️', desc: "Blasts every enemy and bullet on your screen", name: 'Nuke', attack: false },
+    shield: { icon: '🛡️', desc: "Blocks the next hit (and keeps your multiplier)", name: 'Shield', attack: false },
+    heal: { icon: '❤️', desc: "Gives back one heart", name: 'Heal', attack: false },
+    overdrive: { icon: '🚀', desc: "Shoot 60% faster for 10 s", name: 'Overdrive', attack: false, dur: 10 },
+    magnet: { icon: '🧲', desc: 'Pulls in every gem and coin for 15 s', name: 'Super Magnet', attack: false, dur: 15 },
   };
   const POWER_IDS = Object.keys(POWERS);
   const ATTACK_IDS = POWER_IDS.filter((k) => POWERS[k].attack);

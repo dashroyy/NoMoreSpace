@@ -24,6 +24,9 @@ purple-and-blue party look, its two tunes and its laugh).
 - **Upgrades sooner:** early levels need little XP, weapon cards come up more in the first rounds, and a level-up
   mid-fight deals a strip of quick-pick cards at the top: fly into one to take it (or they wait for the break).
 - **Quick shop:** hovering an item buys it in 0.2 s; prices are lower and coins drop more often.
+- **Wiki:** 📖 on the home screen and in the lobby: tabs of big emoji cards (heroes, weapons and evolutions,
+  upgrades, shop, enemies, bosses, effects, twists, scoring), one short line each, read from the same descriptions
+  the game uses (`desc` / `text` in rules.js). In a match, standing on a shop item or a level-up card shows its line.
 - **No-hit multiplier:** every point is multiplied the longer you fight without losing a heart: ×1.5 after 10 s,
   ×2 at 22 s, ×3 at 36 s, ×4 at 52 s, ×5 at 70 s. A lost heart resets it (a shield taking the hit saves it); the
   clock runs only in waves and boss fights. A badge by your score shows it, with a ring filling to the next step.

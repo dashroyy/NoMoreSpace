@@ -114,7 +114,10 @@ function renderHome() {
           <input id="code" maxlength="4" placeholder="CODE" value="${esc(joinCode)}" autocomplete="off" spellcheck="false" />
           <button class="btn blue">Join</button>
         </form>
-        <button id="howto" class="link">❓ How to play</button>
+        <div class="help-row">
+          <button id="wiki" class="btn blue">📖 Wiki</button>
+          <button id="howto" class="btn ghost">❓ How to play</button>
+        </div>
       </div>
     </div>`;
   bindHeroes(screens.home);
@@ -145,7 +148,104 @@ function renderHome() {
     attempt(() => send('join', { code, name: name(), hero, token: saved.get('token.' + code) }));
   });
   $('#howto').addEventListener('click', howTo);
+  $('#wiki').addEventListener('click', () => wiki());
   if (joinCode) $('#name').focus();
+}
+
+// ---------------------------------------------------------------------------
+// The wiki: everything in the game, as big emoji cards with one short line each (the same words the game uses)
+// ---------------------------------------------------------------------------
+const WIKI_TABS = [
+  ['heroes', '🦸', 'Heroes'],
+  ['weapons', '✨', 'Weapons'],
+  ['upgrades', '💪', 'Upgrades'],
+  ['shop', '🛒', 'Shop'],
+  ['enemies', '💩', 'Enemies'],
+  ['bosses', '😼', 'Bosses'],
+  ['effects', '🌀', 'Effects'],
+  ['twists', '🎲', 'Twists'],
+  ['scoring', '🏆', 'Scoring'],
+];
+const card = (icon, name, line, extra = '') => `<div class="wcard"><span class="wicon">${icon}</span><b>${esc(name)}</b>${line ? `<span class="wline">${esc(line)}</span>` : ''}${extra}</div>`;
+
+function wikiPage(tab) {
+  if (tab === 'heroes')
+    return R.HERO_IDS.map((id) => {
+      const h = R.HEROES[id];
+      const kit = [h.weapon, h.also].filter(Boolean).map((w) => R.WEAPONS[w].icon).join(' ');
+      return card(h.icon, h.name, `${h.special.icon} ${h.special.name}: ${h.special.text}`, `<span class="wmeta">${'❤️'.repeat(h.hearts)} · ${kit}${h.lifesteal ? ' · 🩸 heals' : ''}${h.might ? ' · 💪 stronger' : ''}${h.rate ? ' · ⏩ faster' : ''}</span>`);
+    }).join('');
+  if (tab === 'weapons')
+    return R.WEAPON_IDS.map((id) => {
+      const w = R.WEAPONS[id];
+      const ev = R.EVOLUTIONS[id];
+      return card(w.icon, w.name, w.text[0], `<span class="wmeta">Lv 5: ${esc(w.text[4])}</span><span class="wevo">${w.icon} 5 + ${R.PASSIVES[ev.with].icon} → ${ev.icon} <b>${esc(ev.name)}</b>: ${esc(ev.text)}</span>`);
+    }).join('');
+  if (tab === 'upgrades')
+    return R.PASSIVE_IDS.map((id) => {
+      const p = R.PASSIVES[id];
+      return card(p.icon, p.name, p.text, `<span class="wmeta">up to level ${p.max}</span>`);
+    }).join('');
+  if (tab === 'shop') {
+    const item = (id, price) => card(R.POWERS[id].icon, R.POWERS[id].name, R.POWERS[id].desc, `<span class="wmeta">🪙 ${price}+${R.POWERS[id].attack ? ' · 🎯 sabotage' : ''}</span>`);
+    return `<p class="wnote">Q W E R T Y buy from anywhere · 🎁 gifts give you one free, use it with Space</p>` + Object.entries(R.SHOP_SELF).map(([id, p]) => item(id, p)).join('') + Object.entries(R.SHOP_ATTACK).map(([id, p]) => item(id, p)).join('');
+  }
+  if (tab === 'enemies')
+    return R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, k === 'aub' ? 'Aubergine' : k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
+  if (tab === 'bosses')
+    return R.ROUNDS.map((r, i) => {
+      const b = R.BOSSES[r.boss];
+      return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">Round ${i + 1} · ${esc(r.name)} · ❤️ ${b.hp}</span>`);
+    }).join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack');
+  if (tab === 'effects')
+    return [
+      card('🛡️', 'Shield', 'Blocks one hit and keeps your multiplier'),
+      card('😇', 'Safe moment', 'After a hit: 2 s untouchable, nearby bullets vanish'),
+      card('🚀', 'Overdrive', R.POWERS.overdrive.desc),
+      card('🧲', 'Super Magnet', R.POWERS.magnet.desc),
+      card('☁️', 'Fog', 'You only see near yourself'),
+      card('🔄', 'Mirrored', 'Your left and right are swapped'),
+      card('🐢', 'Sticky', 'You move slowly'),
+      card('💔', 'Last heart', 'The screen glows red. High-five 👋 or buy ❤️'),
+      card('👋', 'High five', 'Touch a hand: points, coins, and every 2nd heals ❤️'),
+      card('🔥', 'Streak', 'Kills in a row send attacks at your target'),
+      card('⭐', 'Knockout badge', 'Finish someone off: +300 and bigger attacks'),
+      card('🕊️', 'Grace round', 'No sabotage in round 1 of a full game'),
+    ].join('');
+  if (tab === 'twists')
+    return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
+  // scoring
+  const tiers = R.NO_HIT.slice(1).map(([s, m]) => `<span class="tier">${s}s → ×${m}</span>`).join('');
+  return [
+    card('💀', 'Kills', 'Points for every enemy, more on a streak'),
+    card('👋', 'High five', `+${R.SCORE.hand}`),
+    card('🏆', 'Boss down', `+${R.SCORE.boss} × the round`),
+    card('🛟', 'Survive a round', `+${R.SCORE.survive} × the round`),
+    card('⭐', 'Knockout', `+${R.SCORE.ko}`),
+    card('🗿', 'Ascend', `+${R.SCORE.ascend}: you have become stone`),
+    card('✖️', 'No-hit multiplier', "Don't lose a heart and every point multiplies", `<span class="wtiers">${tiers}</span>`),
+    card('🔥', 'Streak attacks', R.STREAK_ATTACKS.map(([n, k]) => `${n} kills: ${R.POWERS[k].icon}`).join(' · ')),
+  ].join('');
+}
+
+function wiki(tab = 'heroes') {
+  S.unlock();
+  const m = $('#modal');
+  m.hidden = false;
+  m.innerHTML = `<div class="sheet wiki" role="dialog" aria-label="Wiki">
+    <button class="x" aria-label="Close">✕</button>
+    <h2>📖 Wiki</h2>
+    <div class="wtabs" role="tablist">${WIKI_TABS.map(([id, icon, name]) => `<button role="tab" data-tab="${id}" class="${id === tab ? 'on' : ''}" aria-selected="${id === tab}"><span class="big">${icon}</span>${name}</button>`).join('')}</div>
+    <div class="wgrid">${wikiPage(tab)}</div>
+  </div>`;
+  $('.x', m).addEventListener('click', () => (m.hidden = true));
+  m.onclick = (e) => e.target === m && (m.hidden = true);
+  m.querySelectorAll('[data-tab]').forEach((b) =>
+    b.addEventListener('click', () => {
+      S.sfx('click');
+      wiki(b.dataset.tab);
+    }),
+  );
 }
 
 function howTo() {
@@ -199,6 +299,7 @@ function renderLobby(st) {
   for (let i = st.players.length; i < 12; i++) slots.push(`<div class="seat empty">${isHost && i === st.players.length ? '<button id="addbot" class="addbot">＋ 🤖</button>' : '<span class="seat-face dim">❔</span>'}</div>`);
   screens.lobby.innerHTML = `
     <button class="back" id="leave">← Leave</button>
+    <button class="wiki-btn" id="lobby-wiki">📖 Wiki</button>
     <div class="lobby">
       <div class="lobby-top">
         <div class="code-box">
@@ -234,6 +335,7 @@ function renderLobby(st) {
     bindHeroes(screens.lobby);
   }
   $('#leave').addEventListener('click', leave);
+  $('#lobby-wiki').addEventListener('click', () => wiki());
   $('#copy').addEventListener('click', () => {
     navigator.clipboard?.writeText(link).then(() => toast('Link copied!'), () => toast(link));
   });

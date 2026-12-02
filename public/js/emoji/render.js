@@ -693,6 +693,11 @@ function drawDock(ctx, k, a, t, hold) {
       ctx.stroke();
     }
   }
+  // what the item under you does
+  if (a.docked) {
+    const slot = a.shopRects().find((r) => a.player.x >= r.x && a.player.x < r.x + r.w);
+    if (slot) infoStrip(ctx, k, R.POWERS[slot.item.id].icon, R.POWERS[slot.item.id].name, R.POWERS[slot.item.id].desc, y - 64);
+  }
   // how long you may stay docked
   if (a.docked && a.phase !== 'break') {
     const f = 1 - a.dockT / R.DOCK_LIMIT;
@@ -771,9 +776,42 @@ function drawCards(ctx, k, a, t) {
 }
 
 // Level up mid-fight: three small cards across the top; fly up into one to take it (or they wait for the break)
+// one line about something, on a dark strip across the field
+function infoStrip(ctx, k, icon, name, line, y) {
+  ctx.save();
+  rrect(ctx, 16, y - 24, FIELD.w - 32, 48, 14);
+  ctx.fillStyle = 'rgba(12,6,30,0.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,225,77,0.5)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  emo(ctx, k, icon, 46, y, 32);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(70, y - 24, FIELD.w - 96, 48);
+  ctx.clip();
+  text(ctx, `${name}: ${line}`, 74, y + 1, 20, { align: 'left', weight: 800 });
+  ctx.restore();
+}
+
+// what a card does, in one line
+function cardLine(c) {
+  if (c.kind === 'evolve') return [R.EVOLUTIONS[c.id].icon, R.EVOLUTIONS[c.id].name, R.EVOLUTIONS[c.id].text];
+  if (c.kind === 'weapon') return [R.WEAPONS[c.id].icon, R.WEAPONS[c.id].name, R.WEAPONS[c.id].text[Math.max(0, c.level - 1)]];
+  if (c.kind === 'passive') return [R.PASSIVES[c.id].icon, R.PASSIVES[c.id].name, R.PASSIVES[c.id].text];
+  return c.kind === 'coins' ? ['🪙', '+10 coins', 'Ten coins for the shop'] : ['❤️', 'Full heal', 'All your hearts back'];
+}
+
 function drawQuickCards(ctx, k, a, t) {
   const rects = a.cardRects();
   if (!rects.length) return;
+  // the card you are on: what it does
+  const on = a.cardHold && rects.find((r) => r.card === a.cardHold.card);
+  if (on) {
+    const [ic, nm, ln] = cardLine(on.card);
+    infoStrip(ctx, k, ic, nm, ln, a.boss ? rects[0].y - 46 : rects[0].y + rects[0].h + 34);
+  }
   if (a.quickCards !== a.cards) {
     a.quickCards = a.cards; // a fresh hand of cards pops in
     a.quickT = 0;

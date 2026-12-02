@@ -388,4 +388,14 @@ test('the no-hit multiplier: points multiply the longer you go without losing a 
   assert.strictEqual(sanitizeSnap(a.snapshot()).bm, 2, 'the best multiplier reaches the results');
 });
 
+test('every effect has a description, and the wiki has a tab for each kind of thing', () => {
+  for (const [table, field] of [['ENEMIES', 'desc'], ['BOSSES', 'desc'], ['POWERS', 'desc'], ['PASSIVES', 'text'], ['EVOLUTIONS', 'text'], ['MUTATORS', 'text']])
+    for (const [id, v] of Object.entries(R[table])) assert.ok(typeof v[field] === 'string' && v[field].length > 3, `${table}.${id}`);
+  for (const [id, w] of Object.entries(R.WEAPONS)) assert.strictEqual(w.text.length, w.max, id);
+  for (const [id, h] of Object.entries(R.HEROES)) assert.ok(h.special.text, id);
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  for (const tab of ['heroes', 'weapons', 'upgrades', 'shop', 'enemies', 'bosses', 'effects', 'twists', 'scoring']) assert.ok(main.includes(`['${tab}',`), tab);
+  assert.ok(main.includes('id="wiki"') && main.includes('id="lobby-wiki"'));
+});
+
 test.after(() => server.close());
