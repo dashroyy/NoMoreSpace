@@ -1,4 +1,4 @@
-# The Emoji Game: Royale
+# The Emojii Game 2
 
 `/emoji` — a 1–12 player emoji shooter battle royale, grown out of *The Emoji Game: Remastered* (same emoji, the
 purple-and-blue party look, its two tunes and its laugh).
@@ -7,12 +7,20 @@ purple-and-blue party look, its two tunes and its laugh).
 - **Everybody plays their own arena** (like a falling-block battle royale). Your hero follows the mouse; weapons fire by
   themselves (a vertical shooter with a pinch of Vampire Survivors).
 - **Rounds:** wave → **boss** → 14 s break. Full = 6 rounds, Quick = rounds 1, 3 and 6.
-  Bosses: **Meownicide** 😼👑, Mega Bomb 💣, Bonkers 🤡, The Mothership 🛸, Octo-Doom 🐙, **The Aubergine** 🍆 (beat it to
-  *ascend* 🗿).
+  Bosses: **Meownicide** 😼👑, Mega Bomb 💣, Bonkers 🤡, The Mothership 🛸, Octo-Doom 🐙, and the final boss **THE SWEATY AUBERGINE** 🍆💦: it dashes about,
+  rains sweat drops (with a gap to slip through), spits out sweaty mini-aubergines and goes into SWEATY MODE at half
+  health. Beat it to *ascend* 🗿. Every boss adds extra attacks when it is ENRAGED (below half health).
 - **Roguelite:** gems give XP; each level and each round survived is an upgrade pick (cards in the break). 6 weapons
   (✨🌟🪐⚡🧄💘, up to 4, 5 levels) and 8 passives (up to 4).
 - **Heroes** (each with its own weapon, hearts and a right-click / E special): Smiley 👋, Wizard ☄️, Knight 🛡️,
-  Archer 🏹, Ninja 💨, Angel ✨.
+  Archer 🏹, Ninja 💨, Angel ✨, Vampire 🦇 (a heart back every 45 kills; bat swarm), Super 💥 (garlic + beam; a punch
+  straight up the screen).
+- **Evolutions:** a weapon at level 5 plus its partner upgrade can evolve: ✨+💪 Mega Grin 😁, 🌟+⏩ Supernova 💫,
+  🪐+🧲 Galaxy 🌌, ⚡+🍀 Thunder God 🌩️, 🧄+🛡️ Stink Cloud 🤢, 💘+❤️ Cupid Storm 💞.
+- **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a red line, then dive) and golden 👑 elites
+  (3× health, score and loot).
+- **Feel:** damage numbers and 8% crits (with a tiny hit-stop), knockback, muzzle flash and recoil, shot trails, death
+  pops, slow motion and a camera punch on specials and boss kills, a sound per weapon.
 - **Sabotage:** 🎁 power-ups (click / Space), kill streaks (15 / 30 / 50) and the shop send 💩💣🍆🦠☁️🔄🐢 to your
   target. Target modes 🎲 Random, 👑 Leader, 😤 Revenge, 🩹 Weakest, or click someone's tile. The warm-up wave of a full
   game is a grace period.

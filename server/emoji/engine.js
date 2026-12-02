@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. The match: who is in it, the clock (rounds, bosses, breaks), who attacks whom, who knocked
+// The Emojii Game 2. The match: who is in it, the clock (rounds, bosses, breaks), who attacks whom, who knocked
 // out whom, and the final scores. Each player's own arena runs in their browser (it has to react instantly to the
 // mouse); they send a small picture of it here several times a second, which everybody else sees as a little tile.
 // Robots' arenas run here, with the same rules (public/js/emoji/rules.js).

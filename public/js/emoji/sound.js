@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. Sound: the original game's two tunes and its laugh (files), and synth blips made on the
+// The Emojii Game 2. Sound: the original game's two tunes and its laugh (files), and synth blips made on the
 // fly for everything else, in the same spirit as the original's pops, booms and chimes.
 let ac = null;
 let master = null;
@@ -196,8 +196,19 @@ const SFX = {
     if (!playBuf('laugh', 1)) for (let i = 0; i < 5; i++) tone(220 - i * 10, 160 - i * 10, 0.12, 'sawtooth', 0.12, i * 0.16);
   },
   click: () => tone(900, 600, 0.05, 'triangle', 0.12),
+  // each weapon has its own voice
+  twinkle: () => [r(1800, 2100), r(2400, 2700)].forEach((f, i) => tone(f, f * 1.2, 0.08, 'sine', 0.035, i * 0.03)),
+  boing: () => tone(r(300, 340), 900, 0.16, 'sine', 0.08),
+  crit: () => {
+    tone(2200, 1200, 0.09, 'square', 0.07);
+    noise(0.06, 0.12, 6000);
+  },
+  slash: () => {
+    noise(0.18, 0.25, 7000);
+    tone(1600, 300, 0.18, 'sawtooth', 0.06);
+  },
 };
-const GAP = { pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 export function sfx(name) {
   if (!ac || vol.muted) return;

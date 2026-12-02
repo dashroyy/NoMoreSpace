@@ -1,4 +1,4 @@
-// The Emoji Game: Royale, the live connections. Its own Socket.IO namespace ("/emoji") and its own list of matches,
+// The Emojii Game 2, the live connections. Its own Socket.IO namespace ("/emoji") and its own list of matches,
 // next to the other games on the same server. The match is in engine.js; this file seats people and passes things on.
 const { EmojiGame, MAX_PLAYERS, LENGTHS } = require('./engine');
 const R = require('../../public/js/emoji/rules.js');

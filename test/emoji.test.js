@@ -1,4 +1,4 @@
-// The Emoji Game: Royale: the shared rules (an arena plays out), the robots, a whole match on the server's clock
+// The Emojii Game 2: the shared rules (an arena plays out), the robots, a whole match on the server's clock
 // (attacks, knockouts, scores), a live practice match over the socket, and the arcade page.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -21,8 +21,8 @@ function seeded(a) {
   };
 }
 
-test('the cast: six heroes with specials, six bosses (the first is Meownicide), six rounds', () => {
-  assert.strictEqual(R.HERO_IDS.length, 6);
+test('the cast: eight heroes with specials, six bosses (Meownicide first, the sweaty aubergine last), six rounds', () => {
+  assert.strictEqual(R.HERO_IDS.length, 8);
   for (const id of R.HERO_IDS) {
     const h = R.HEROES[id];
     assert.ok(R.WEAPONS[h.weapon], id);
@@ -32,7 +32,10 @@ test('the cast: six heroes with specials, six bosses (the first is Meownicide), 
   assert.strictEqual(R.ROUNDS[0].boss, 'meownicide');
   assert.strictEqual(R.BOSSES.meownicide.name, 'MEOWNICIDE');
   for (const r of R.ROUNDS) assert.ok(R.BOSSES[r.boss], r.name);
-  assert.ok(R.BOSSES[R.ROUNDS[5].boss].final);
+  const last = R.BOSSES[R.ROUNDS[5].boss];
+  assert.ok(last.final && last.sweat && last.icon === '🍆');
+  assert.ok(last.attacks.some(([, , o]) => o.icon === '💦'), 'the final boss throws sweat drops');
+  for (const id of Object.keys(R.EVOLUTIONS)) assert.ok(R.WEAPONS[id] && R.PASSIVES[R.EVOLUTIONS[id].with], id);
   for (let i = 0; i < 6; i++) assert.strictEqual(R.shopFor(i).length, 6);
 });
 
@@ -191,7 +194,7 @@ test('the page, the data, and a live practice match over the socket', async () =
   }
 });
 
-test('the arcade page lists The Emoji Game, counts its matches and takes you back to your seat', () => {
+test('the arcade page lists The Emojii Game 2, counts its matches and takes you back to your seat', () => {
   const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
   assert.match(html, /href="\/emoji"/);
   assert.match(html, /data-live="emoji"/);
@@ -201,6 +204,38 @@ test('the arcade page lists The Emoji Game, counts its matches and takes you bac
   const key = /SEAT_KEY = '([\w-]+)'/.exec(net)[1];
   assert.ok(hub.includes(`'${key}'`));
   for (const f of ['m1.wav', 'm2.wav', 'laugh.wav']) assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/emoji', f)), f);
+});
+
+test('evolutions: a maxed weapon plus its partner upgrade is offered as an evolution, and the final boss sweats', () => {
+  const a = new R.Arena({ random: seeded(9), hero: 'classic' });
+  a.startRound(5);
+  a.weapons.beam = 5;
+  assert.ok(!a.canEvolve('beam'));
+  a.passives.might = 1;
+  assert.ok(a.canEvolve('beam'));
+  a.picks = 1;
+  a.dealCards();
+  const evo = a.cards.find((c) => c.kind === 'evolve');
+  assert.ok(evo, 'the evolution card is dealt');
+  a.take(evo);
+  assert.ok(a.evolved.beam);
+  assert.ok(a.drain().some((e) => e.type === 'evolved'));
+  // the sweaty aubergine: rain and sweaty minions
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.hp = a.boss.maxHp = 1e6; // (the evolved laser would otherwise win before we look)
+  a.hurtPlayer = () => {};
+  let sweat = false;
+  let minion = false;
+  for (let i = 0; i < 400 && !(sweat && minion); i++) {
+    a.update(0.05, { x: 320, y: 760 });
+    sweat ||= a.foes.some((f) => f.icon === '💦');
+    minion ||= a.enemies.some((e) => e.minion);
+  }
+  assert.ok(sweat, 'it rains sweat drops');
+  assert.ok(minion, 'it spits out sweaty little aubergines');
+  a.hurtBoss(a.boss.hp - a.boss.maxHp / 2 + 1);
+  assert.ok(a.boss.enraged, 'SWEATY MODE at half health');
 });
 
 test.after(() => server.close());

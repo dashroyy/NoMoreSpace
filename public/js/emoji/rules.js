@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. The rules and the arena, shared: the browser runs your own arena with it, and the server
+// The Emojii Game 2. The rules and the arena, shared: the browser runs your own arena with it, and the server
 // runs the robots' arenas with the very same code. (A plain script, so both a <script> tag and Node's require load it.)
 //
 // Each player has their own arena (a tall playfield with a shop strip underneath). Your 😀 follows the pointer and its
@@ -33,26 +33,29 @@
     ufo: { icon: '🛸', hp: 10, r: 27, size: 62, pts: 60, xp: 5 },
     aub: { icon: '🍆', hp: 14, r: 25, size: 66, pts: 80, xp: 5 },
     bomb: { icon: '💣', hp: 2, r: 26, size: 62, pts: 25, xp: 2 },
+    bee: { icon: '🐝', hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
   };
   const ENEMY_KINDS = Object.keys(ENEMIES);
 
   const BOSSES = {
-    meownicide: { icon: '😼', hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]] },
-    megabomb: { icon: '💣', name: 'Mega Bomb', hp: 130, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]] },
-    clown: { icon: '🤡', name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]] },
-    mothership: { icon: '🛸', name: 'The Mothership', hp: 250, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]] },
-    octo: { icon: '🐙', name: 'Octo-Doom', hp: 320, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]] },
-    aubergine: { icon: '🍆', name: 'THE AUBERGINE', hp: 420, r: 60, size: 170, move: 'dash', final: true, attacks: [['ring', 2.5, { n: 16, spd: 210 }], ['spiral', 0.15, { arms: 3, spd: 230 }]] },
+    // `rage`: the extra attacks a boss adds once it is down to half its health (ENRAGED!)
+    meownicide: { icon: '😼', hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
+    megabomb: { icon: '💣', name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
+    clown: { icon: '🤡', name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
+    mothership: { icon: '🛸', name: 'The Mothership', hp: 250, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
+    octo: { icon: '🐙', name: 'Octo-Doom', hp: 320, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
+    // the final boss: a giant aubergine, sweating buckets. It rains 💦 on you and spits out sweaty little aubergines.
+    aubergine: { icon: '🍆', name: 'THE SWEATY AUBERGINE', hp: 440, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
   };
 
   // Six rounds; each ends with its boss. `spawns`: kind -> [seconds between, how many at most at once, group size]
   const ROUNDS = [
     { name: 'Warm-up', boss: 'meownicide', wave: 32, spawns: { poo: [2.4, 5, 1], germ: [1.5, 99, 2] } },
-    { name: 'Stinky Skies', boss: 'megabomb', wave: 34, spawns: { poo: [1.9, 6, 1], germ: [1.1, 99, 3], ghost: [4, 4, 1], bomb: [6, 2, 1] } },
-    { name: 'Invasion', boss: 'clown', wave: 36, spawns: { poo: [1.8, 6, 1], germ: [0.95, 99, 3], invader: [5.5, 10, 5], ghost: [3.2, 5, 1], bomb: [5, 2, 1] } },
-    { name: 'Aubergine Mode', boss: 'mothership', wave: 38, spawns: { poo: [1.6, 7, 1], germ: [0.85, 99, 4], invader: [4.6, 12, 6], ufo: [9, 1, 1], ghost: [2.7, 6, 1], aub: [14, 1, 1], bomb: [4.5, 3, 1] } },
-    { name: 'Maximum Chaos', boss: 'octo', wave: 38, spawns: { poo: [1.4, 8, 1], germ: [0.7, 99, 4], invader: [4, 14, 6], ufo: [7, 2, 1], ghost: [2.2, 8, 1], aub: [11, 2, 1], bomb: [3.8, 3, 1] } },
-    { name: 'The Final Aubergine', boss: 'aubergine', wave: 28, spawns: { poo: [1.5, 8, 1], germ: [0.7, 99, 4], ghost: [2.2, 8, 1], invader: [4.5, 12, 6], bomb: [3.6, 4, 1] } },
+    { name: 'Stinky Skies', boss: 'megabomb', wave: 34, spawns: { poo: [2, 6, 1], germ: [1.15, 99, 3], ghost: [4.5, 3, 1], bomb: [6.5, 2, 1] } },
+    { name: 'Invasion', boss: 'clown', wave: 36, spawns: { poo: [1.8, 6, 1], germ: [0.95, 99, 3], invader: [5.5, 10, 5], ghost: [3.2, 5, 1], bomb: [5, 2, 1], bee: [8, 2, 1] } },
+    { name: 'Aubergine Mode', boss: 'mothership', wave: 38, spawns: { poo: [1.6, 7, 1], germ: [0.85, 99, 4], invader: [4.6, 12, 6], ufo: [9, 1, 1], ghost: [2.7, 6, 1], aub: [14, 1, 1], bomb: [4.5, 3, 1], bee: [6, 4, 2] } },
+    { name: 'Maximum Chaos', boss: 'octo', wave: 38, spawns: { poo: [1.4, 8, 1], germ: [0.7, 99, 4], invader: [4, 14, 6], ufo: [7, 2, 1], ghost: [2.2, 8, 1], aub: [11, 2, 1], bomb: [3.8, 3, 1], bee: [5, 5, 3] } },
+    { name: 'The Final Aubergine', boss: 'aubergine', wave: 28, spawns: { poo: [1.5, 8, 1], germ: [0.7, 99, 4], ghost: [2.2, 8, 1], invader: [4.5, 12, 6], bomb: [3.6, 4, 1], bee: [5, 4, 2] } },
   ];
 
   // Weapons fire by themselves; you collect them and level them up (5 levels each, 4 weapons at most)
@@ -65,6 +68,16 @@
     hearts: { icon: '💘', name: 'Love Missiles', max: 5, text: ['A homing heart', 'Faster hearts', 'Two hearts', 'Faster again', 'Three hearts'] },
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
+
+  // Evolutions (like Vampire Survivors): a weapon at level 5 plus its partner upgrade turns into something much bigger.
+  const EVOLUTIONS = {
+    beam: { with: 'might', icon: '😁', name: 'Mega Grin', text: 'Five huge piercing smile lasers' },
+    spread: { with: 'rapid', icon: '💫', name: 'Supernova', text: 'Nine piercing stars, fast' },
+    orbit: { with: 'magnet', icon: '🌌', name: 'Galaxy', text: 'Eight big planets, double damage' },
+    zap: { with: 'luck', icon: '🌩️', name: 'Thunder God', text: 'Lightning everywhere, all the time' },
+    garlic: { with: 'armor', icon: '🤢', name: 'Stink Cloud', text: 'A huge aura that shoves enemies back' },
+    hearts: { with: 'heart', icon: '💞', name: 'Cupid Storm', text: 'Five big homing hearts' },
+  };
   const MAX_WEAPONS = 4;
 
   const PASSIVES = {
@@ -89,6 +102,8 @@
     archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 3, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
     ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 3, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
     angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 3, special: { icon: '✨', name: 'Blessing', cd: 28, text: 'Heal a heart and gain a shield' } },
+    vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 3, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
+    super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 3, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
   };
   const HERO_IDS = Object.keys(HEROES);
 
@@ -168,6 +183,7 @@
       this.picks = 0; // upgrade picks waiting for the break
       this.cards = null; // the three upgrade cards on offer
       this.cardHold = null;
+      this.evolved = {}; // weapon id -> true once it has evolved
       this.weapons = { [hero.weapon]: 1 };
       if (hero.also) this.weapons[hero.also] = 1;
       this.passives = {};
@@ -241,7 +257,7 @@
       this.enemies = this.enemies.filter((e) => e.kind === 'bomb');
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp: def.hp, maxHp: def.hp,
-        r: def.r, t: 0, cd: def.attacks.map(([, every]) => every * 0.6), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
+        r: def.r, t: 0, cd: def.attacks.map(([, every]) => every * 0.6), rcd: (def.rage || []).map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
       };
       this.emit({ type: 'boss', boss: this.boss.id });
       this.emit({ type: 'sfx', name: 'warning' });
@@ -290,8 +306,14 @@
         if (!lv && nPass >= MAX_PASSIVES) continue;
         opts.push({ kind: 'passive', id, level: lv + 1, w: id === 'heart' && this.hearts < 2 ? 4 : 1.5 });
       }
+      for (const id of Object.keys(EVOLUTIONS)) if (this.canEvolve(id)) opts.push({ kind: 'evolve', id, level: 0, w: 40 });
       if (!opts.length) opts.push({ kind: 'coins', id: 'coins', level: 0, w: 1 }, { kind: 'heal', id: 'heal', level: 0, w: 1 });
       return opts;
+    }
+
+    canEvolve(id) {
+      const ev = EVOLUTIONS[id];
+      return !!ev && !this.evolved[id] && (this.weapons[id] || 0) >= WEAPONS[id].max && (this.passives[ev.with] || 0) >= 1;
     }
 
     dealCards() {
@@ -322,6 +344,10 @@
     take(card) {
       if (!card) return;
       if (card.kind === 'weapon') this.weapons[card.id] = (this.weapons[card.id] || 0) + 1;
+      else if (card.kind === 'evolve') {
+        this.evolved[card.id] = true;
+        this.emit({ type: 'evolved', id: card.id });
+      }
       else if (card.kind === 'passive') {
         this.passives[card.id] = (this.passives[card.id] || 0) + 1;
         if (card.id === 'heart') {
@@ -371,8 +397,12 @@
       if (this.hero === 'classic') {
         for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, FIELD.w - 60), y: this.rand(260, FIELD.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
       } else if (this.hero === 'wizard') {
+        for (const e of this.enemies.slice(0, 24)) this.emit({ type: 'blast', x: e.x, y: e.y });
         for (const e of this.enemies) this.damage(e, 6 * this.might(), true);
-        if (this.boss) this.hurtBoss(18 * this.might());
+        if (this.boss) {
+          this.emit({ type: 'blast', x: this.boss.x, y: this.boss.y, big: true });
+          this.hurtBoss(18 * this.might());
+        }
         this.emit({ type: 'meteors' });
         this.emit({ type: 'shake', n: 14 });
       } else if (this.hero === 'knight') {
@@ -391,16 +421,36 @@
         this.specialFx = 1.5;
         this.volleyT = 0;
       } else if (this.hero === 'ninja') {
+        const fromX = p.x;
+        const fromY = p.y;
         if (input.x != null) {
           p.x = clamp(input.x, PLAYER.r, FIELD.w - PLAYER.r);
           p.y = clamp(input.y, PLAYER.r, FIELD.h - PLAYER.r - 4);
         }
         p.inv = Math.max(p.inv, 1);
         this.foes = this.foes.filter((f) => Math.hypot(f.x - p.x, f.y - p.y) > 170);
-        this.emit({ type: 'blink', x: p.x, y: p.y });
+        // the blade cuts everything on the way
+        for (const e of this.enemies) {
+          const t = clamp(((e.x - fromX) * (p.x - fromX) + (e.y - fromY) * (p.y - fromY)) / (Math.hypot(p.x - fromX, p.y - fromY) ** 2 || 1), 0, 1);
+          if (Math.hypot(e.x - (fromX + (p.x - fromX) * t), e.y - (fromY + (p.y - fromY) * t)) < e.r + 30) this.damage(e, 5 * this.might(), true);
+        }
+        this.emit({ type: 'blink', x: p.x, y: p.y, fromX, fromY });
       } else if (this.hero === 'angel') {
         this.hearts = Math.min(this.maxHearts, this.hearts + 1);
         this.shield = Math.min(3, this.shield + 1);
+      } else if (this.hero === 'vampire') {
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + (i - 4.5) * 0.32;
+          this.shots.push({ x: p.x, y: p.y - 10, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, dmg: 4 * this.might(), r: 12, pierce: 0, kind: 'bat', hit: new Set(), life: 3.5 });
+        }
+      } else if (this.hero === 'super') {
+        p.inv = Math.max(p.inv, 0.8);
+        const hitCol = (x, w = 85) => Math.abs(x - p.x) < w;
+        for (const e of this.enemies) if (hitCol(e.x, 85 + e.r) && e.y < p.y + 40) this.damage(e, 10 * this.might(), true);
+        if (this.boss && hitCol(this.boss.x, 85 + this.boss.r)) this.hurtBoss(30 * this.might());
+        this.foes = this.foes.filter((f) => !(hitCol(f.x, 95) && f.y < p.y + 40));
+        this.emit({ type: 'punch', x: p.x, y: p.y });
+        this.emit({ type: 'shake', n: 12 });
       }
       return true;
     }
@@ -519,6 +569,8 @@
       }
       this.player.inv = Math.max(0, this.player.inv - dt);
       this.player.squash = Math.max(0, this.player.squash - dt * 4);
+      this.player.recoil = Math.max(0, (this.player.recoil || 0) - dt * 12);
+      this.garlicPulse = Math.max(0, (this.garlicPulse || 0) - dt * 4);
     }
 
     movePlayer(dt, input) {
@@ -604,7 +656,20 @@
         id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
         r: def.r, t: 0, flash: 0, sent: !!o.sent, life: o.life || 0, hitT: {},
       };
+      // now and then a golden elite: tougher, bigger, and it drops a lot more
+      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && this.round >= 1 && this.random() < 0.025 + this.round * 0.012) {
+        e.elite = true;
+        e.hp *= 3;
+        e.r = Math.round(e.r * 1.25);
+      }
       e.maxHp = e.hp;
+      if (kind === 'bee') {
+        // bees hover in, take aim, then dive straight through
+        e.hoverY = this.rand(90, 280);
+        e.vy = 220;
+        e.stage = 'in';
+        e.wob = this.rand(0, 6);
+      }
       if (kind === 'poo') {
         // the original's poos: they wander from one spot to another, a little faster every round
         e.from = { x: e.x, y: e.y };
@@ -638,6 +703,7 @@
         e.timer = 2.4;
       }
       if (kind === 'aub' || kind === 'ghost') e.y = o.y ?? -40;
+      if (o.minion) e.minion = true;
       this.enemies.push(e);
       return e;
     }
@@ -666,38 +732,54 @@
       const shot = (x, y, vx, vy, d, extra = {}) => this.shots.push({ x, y, vx, vy, dmg: d * dmg, r: extra.r || 6, pierce: extra.pierce || 0, kind: extra.kind || 'beam', hit: new Set(), life: extra.life || 1.6 });
       // the orbiters and the garlic work even while docked (they are always around you)
       const W = this.weapons;
-      if (W.orbit) this.orbitA += dt * (2.8 + (W.orbit >= 5 ? 1.2 : 0));
+      const E = this.evolved;
+      if (W.orbit) this.orbitA += dt * (2.8 + (W.orbit >= 5 ? 1.2 : 0) + (E.orbit ? 1 : 0));
       if (W.garlic) {
         this.garlicT -= dt;
         if (this.garlicT <= 0) {
           this.garlicT = 0.5;
+          this.garlicPulse = 1; // the renderer throbs the aura on every tick
           const rad = this.garlicRadius();
-          const d = (W.garlic >= 3 ? 1.5 : 1) * (W.garlic >= 5 ? 1.5 : 1) * dmg;
-          for (const e of this.enemies) if (Math.hypot(e.x - p.x, e.y - p.y) < rad + e.r) this.damage(e, d, true);
+          const d = (W.garlic >= 3 ? 1.5 : 1) * (W.garlic >= 5 ? 1.5 : 1) * (E.garlic ? 2 : 1) * dmg;
+          for (const e of this.enemies) {
+            const dist = Math.hypot(e.x - p.x, e.y - p.y);
+            if (dist >= rad + e.r) continue;
+            this.damage(e, d, true);
+            // the Stink Cloud shoves things away (not bombs: they stay where they were dropped)
+            if (E.garlic && e.kind !== 'bomb' && dist > 1) {
+              const push = 26 / dist;
+              e.x += (e.x - p.x) * push;
+              e.y += (e.y - p.y) * push;
+              if (e.from) e.from = { x: e.x, y: e.y };
+            }
+          }
           if (this.boss && Math.hypot(this.boss.x - p.x, this.boss.y - p.y) < rad + this.boss.r) this.hurtBoss(d);
         }
       }
       if (docked || this.phase === 'cleared') return;
-      if (W.beam && cd('beam', W.beam >= 3 ? 0.18 : 0.24)) {
-        const lanes = W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
-        for (const o of lanes) shot(p.x + o, p.y - 26, 0, -950, 1, { pierce: W.beam >= 5 ? 2 : 0 });
+      if (W.beam && cd('beam', E.beam ? 0.15 : W.beam >= 3 ? 0.18 : 0.24)) {
+        const lanes = E.beam ? [-32, -16, 0, 16, 32] : W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
+        p.recoil = 1;
+        for (const o of lanes) shot(p.x + o, p.y - 26, 0, -1000, E.beam ? 1.6 : 1, E.beam ? { pierce: 5, kind: 'mega', r: 9 } : { pierce: W.beam >= 5 ? 2 : 0 });
         this.emit({ type: 'sfx', name: 'pew', quiet: true });
       }
-      if (W.spread && cd('spread', W.spread >= 4 ? 0.42 : W.spread >= 2 ? 0.5 : 0.6)) {
-        const n = W.spread >= 5 ? 7 : W.spread >= 3 ? 5 : 3;
+      if (W.spread && cd('spread', E.spread ? 0.32 : W.spread >= 4 ? 0.42 : W.spread >= 2 ? 0.5 : 0.6)) {
+        const n = E.spread ? 9 : W.spread >= 5 ? 7 : W.spread >= 3 ? 5 : 3;
         for (let i = 0; i < n; i++) {
-          const a = -Math.PI / 2 + (i - (n - 1) / 2) * 0.2;
-          shot(p.x, p.y - 20, Math.cos(a) * 720, Math.sin(a) * 720, 1, { kind: 'star', r: 8 });
+          const a = -Math.PI / 2 + (i - (n - 1) / 2) * (E.spread ? 0.17 : 0.2);
+          p.recoil = 1;
+          shot(p.x, p.y - 20, Math.cos(a) * (E.spread ? 820 : 720), Math.sin(a) * (E.spread ? 820 : 720), E.spread ? 1.4 : 1, { kind: 'star', r: E.spread ? 10 : 8, pierce: E.spread ? 1 : 0 });
         }
+        this.emit({ type: 'sfx', name: 'twinkle', quiet: true });
       }
-      if (W.zap && cd('zap', W.zap >= 3 ? 1.0 : 1.3)) {
-        const jumps = 1 + W.zap;
+      if (W.zap && cd('zap', E.zap ? 0.55 : W.zap >= 3 ? 1.0 : 1.3)) {
+        const jumps = E.zap ? 9 : 1 + W.zap;
         const pts = [{ x: p.x, y: p.y }];
         const hit = new Set();
         let from = p;
         for (let j = 0; j < jumps; j++) {
           let best = null;
-          let bd = 270;
+          let bd = E.zap ? 340 : 270;
           for (const e of this.enemies) {
             if (hit.has(e)) continue;
             const d = Math.hypot(e.x - from.x, e.y - from.y);
@@ -709,13 +791,13 @@
           if (this.boss && !hit.has(this.boss) && Math.hypot(this.boss.x - from.x, this.boss.y - from.y) < 300 && (!best || j === jumps - 1)) {
             hit.add(this.boss);
             pts.push({ x: this.boss.x, y: this.boss.y });
-            this.hurtBoss((W.zap >= 5 ? 3 : 2) * dmg);
+            this.hurtBoss((E.zap ? 4 : W.zap >= 5 ? 3 : 2) * dmg);
             break;
           }
           if (!best) break;
           hit.add(best);
           pts.push({ x: best.x, y: best.y });
-          this.damage(best, (W.zap >= 5 ? 3 : 2) * dmg);
+          this.damage(best, (E.zap ? 4 : W.zap >= 5 ? 3 : 2) * dmg);
           from = best;
         }
         if (pts.length > 1) {
@@ -723,22 +805,23 @@
           this.emit({ type: 'sfx', name: 'zap', quiet: true });
         }
       }
-      if (W.hearts && cd('hearts', W.hearts >= 4 ? 0.7 : W.hearts >= 2 ? 0.85 : 1.0)) {
-        const n = W.hearts >= 5 ? 3 : W.hearts >= 3 ? 2 : 1;
-        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, 3, { kind: 'heart', r: 10, life: 3 });
+      if (W.hearts && cd('hearts', E.hearts ? 0.6 : W.hearts >= 4 ? 0.7 : W.hearts >= 2 ? 0.85 : 1.0)) {
+        const n = E.hearts ? 5 : W.hearts >= 5 ? 3 : W.hearts >= 3 ? 2 : 1;
+        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? 4 : 3, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3 });
+        this.emit({ type: 'sfx', name: 'boing', quiet: true });
       }
     }
 
     garlicRadius() {
       const L = this.weapons.garlic || 0;
-      return L ? 58 + L * 13 : 0;
+      return L ? (58 + L * 13) * (this.evolved.garlic ? 1.6 : 1) : 0;
     }
 
     orbiters() {
       const L = this.weapons.orbit || 0;
       if (!L) return [];
-      const n = L + 1;
-      const rad = 62 + L * 7;
+      const n = this.evolved.orbit ? 8 : L + 1;
+      const rad = this.evolved.orbit ? 120 : 62 + L * 7;
       const out = [];
       for (let i = 0; i < n; i++) {
         const a = this.orbitA + (i / n) * Math.PI * 2;
@@ -749,7 +832,7 @@
 
     updateShots(dt) {
       for (const s of this.shots) {
-        if (s.kind === 'heart') {
+        if (s.kind === 'heart' || s.kind === 'bat') {
           // homing: steer towards the nearest enemy (or the boss)
           let best = this.boss;
           let bd = best ? Math.hypot(best.x - s.x, best.y - s.y) : 1e9;
@@ -762,7 +845,7 @@
           }
           if (best) {
             const a = Math.atan2(best.y - s.y, best.x - s.x);
-            const sp = 460;
+            const sp = s.kind === 'bat' ? 520 : 460;
             s.vx += (Math.cos(a) * sp - s.vx) * Math.min(1, dt * 5);
             s.vy += (Math.sin(a) * sp - s.vy) * Math.min(1, dt * 5);
           }
@@ -773,6 +856,9 @@
         for (const e of this.enemies) {
           if (s.hit.has(e.id)) continue;
           if (Math.hypot(e.x - s.x, e.y - s.y) < e.r + s.r) {
+            const v = Math.hypot(s.vx, s.vy) || 1;
+            e.kx = s.vx / v;
+            e.ky = s.vy / v;
             this.damage(e, s.dmg);
             s.hit.add(e.id);
             if (s.pierce-- <= 0) {
@@ -783,7 +869,9 @@
         }
         const b = this.boss;
         if (s.life > 0 && b && !b.entering && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) {
-          this.hurtBoss(s.dmg);
+          const crit = this.random() < 0.08;
+          this.hurtBoss(s.dmg * (crit ? 2 : 1));
+          this.emit({ type: 'dmg', x: s.x, y: s.y, n: s.dmg * (crit ? 2 : 1), crit, boss: true });
           s.life = 0;
         }
       }
@@ -791,7 +879,7 @@
       // orbiters: contact damage, once in a while per enemy
       const orbs = this.orbiters();
       if (orbs.length) {
-        const d = (this.weapons.orbit >= 3 ? 2 : 1.5) * this.might();
+        const d = (this.weapons.orbit >= 3 ? 2 : 1.5) * (this.evolved.orbit ? 2 : 1) * this.might();
         for (const o of orbs) {
           for (const e of this.enemies) {
             if (Math.hypot(e.x - o.x, e.y - o.y) < e.r + 14 && (e.hitT.orbit || 0) <= this.t) {
@@ -810,9 +898,11 @@
 
     damage(e, d, quiet = false) {
       if (e.hp <= 0) return;
+      const crit = !quiet && this.random() < 0.08; // now and then a critical hit: double damage, a big number
+      if (crit) d *= 2;
       e.hp -= d;
       e.flash = 0.12;
-      if (!quiet) this.emit({ type: 'hit', x: e.x, y: e.y });
+      if (!quiet) this.emit({ type: 'dmg', x: e.x, y: e.y - e.r, n: d, crit });
       if (e.hp <= 0) this.kill(e);
     }
 
@@ -823,15 +913,25 @@
       this.chain += 1;
       this.chainT = CHAIN_WINDOW + (this.passives.streak || 0) * 0.5;
       this.bestChain = Math.max(this.bestChain, this.chain);
-      const mult = 1 + Math.min(this.chain, 50) * 0.04;
+      const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1);
       this.addScore(def.pts * mult);
+      const steal = HEROES[this.hero].lifesteal;
+      if (steal && this.kills % steal === 0 && this.hearts < this.maxHearts) {
+        this.hearts += 1;
+        this.emit({ type: 'text', text: '🩸 +1 ❤️', x: this.player.x, y: this.player.y - 50, color: '#ff6b81' });
+      }
+      if (e.elite) {
+        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 2, x: e.x + this.rand(-30, 30), y: e.y, vx: this.rand(-120, 120), vy: this.rand(-200, -60), t: 0, life: 10 });
+        if (this.random() < 0.3) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+        this.emit({ type: 'text', text: 'ELITE!', x: e.x, y: e.y - 30, color: '#ffd23f', big: true });
+      }
       // a defused bomb: no blast
       if (e.kind === 'bomb' && e.stage === 'fuse') this.emit({ type: 'text', text: 'DEFUSED!', x: e.x, y: e.y - 30, color: '#7dffb0' });
       this.burst(e, 14);
       this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true });
       // drops: XP always, sometimes a coin, now and then a gift
       const luck = this.passives.luck || 0;
-      this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 ? 'gem5' : 'gem', value: def.xp, x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
+      this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
       if (this.random() < 0.22 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
       if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
       // streaks send things at your target all by themselves
@@ -855,7 +955,7 @@
       b.flash = 0.1;
       if (!b.enraged && b.hp < b.maxHp / 2) {
         b.enraged = true;
-        this.emit({ type: 'text', text: 'ENRAGED!', x: b.x, y: b.y - 90, color: '#ff5a5a', big: true });
+        this.emit({ type: 'text', text: b.def.sweat ? 'SWEATY MODE! 💦' : 'ENRAGED!', x: b.x, y: b.y - 90, color: b.def.sweat ? '#7fd8ff' : '#ff5a5a', big: true });
         this.emit({ type: 'sfx', name: 'roar' });
       }
       if (b.hp <= 0) this.bossDown();
@@ -915,6 +1015,30 @@
             if (e.life && e.t > e.life) e.gone = true;
             break;
           }
+          case 'bee':
+            if (e.stage === 'in') {
+              e.y += e.vy * dt;
+              e.x += Math.sin(e.t * 9 + e.wob) * 60 * dt;
+              if (e.y >= e.hoverY) {
+                e.stage = 'aim';
+                e.aimT = 0.9;
+              }
+            } else if (e.stage === 'aim') {
+              e.aimT -= dt;
+              e.x += Math.sin(e.t * 30) * 40 * dt;
+              e.ang = Math.atan2(p.y - e.y, p.x - e.x);
+              if (e.aimT <= 0) {
+                const sp = 430 + this.round * 20;
+                e.vx = Math.cos(e.ang) * sp;
+                e.vy = Math.sin(e.ang) * sp;
+                e.stage = 'dive';
+              }
+            } else {
+              e.x += e.vx * dt;
+              e.y += e.vy * dt;
+              if (e.x < -60 || e.x > FIELD.w + 60 || e.y < -80) e.gone = true;
+            }
+            break;
           case 'invader':
             if (e.y < e.row) e.y += e.vy * dt;
             else {
@@ -1007,13 +1131,21 @@
         b.cd[i] = every;
         this.bossAttack(b, kind, o);
       });
+      if (b.enraged && b.def.rage) {
+        b.def.rage.forEach(([kind, every, o], i) => {
+          b.rcd[i] -= dt;
+          if (b.rcd[i] > 0) return;
+          b.rcd[i] = every;
+          this.bossAttack(b, kind, o);
+        });
+      }
       if (Math.hypot(b.x - p.x, b.y - p.y) < b.r + PLAYER.r - 6) this.hurtPlayer('boss');
     }
 
     bossAttack(b, kind, o) {
       const p = this.player;
       const icon = o.icon || null;
-      const bullet = (a, spd) => this.foes.push({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: icon ? 13 : 8, icon, life: 7 });
+      const bullet = (a, spd) => this.foes.push({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: o.r || (icon ? 13 : 8), icon, life: 7 });
       if (kind === 'spread') {
         const aim = Math.atan2(p.y - b.y, p.x - b.x);
         for (let i = 0; i < o.n; i++) bullet(aim + (i - (o.n - 1) / 2) * 0.22, o.spd);
@@ -1026,9 +1158,17 @@
       } else if (kind === 'spiral') {
         b.spin += 0.32;
         for (let i = 0; i < o.arms; i++) bullet(b.spin + (i / o.arms) * Math.PI * 2, o.spd);
+      } else if (kind === 'rain') {
+        // drops fall from the top all across the field, with one gap to slip through
+        const gap = this.rand(80, FIELD.w - 80);
+        for (let i = 0; i < o.n; i++) {
+          let x = this.rand(20, FIELD.w - 20);
+          if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
+          this.foes.push({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 });
+        }
       } else if (kind === 'summon') {
         for (let i = 0; i < o.n; i++) {
-          const e = this.spawn(o.kind, { x: b.x + (i - (o.n - 1) / 2) * 60, y: b.y + 30 });
+          const e = this.spawn(o.kind, { x: b.x + (i - (o.n - 1) / 2) * 60, y: b.y + 30, minion: true, life: o.life });
           if (o.kind === 'invader') e.row = b.y + 90;
         }
       } else if (kind === 'bombs') {
@@ -1055,7 +1195,7 @@
           this.hurtPlayer('bullet');
         }
       }
-      this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -30);
+      this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -150);
     }
 
     hurtPlayer(by) {
@@ -1219,6 +1359,6 @@
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CHAIN_WINDOW,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
-    HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
+    EVOLUTIONS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
   };
 });

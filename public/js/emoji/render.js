@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. Everything drawn on the game screen: your arena (big, in the middle), your panel (left),
+// The Emojii Game 2. Everything drawn on the game screen: your arena (big, in the middle), your panel (left),
 // everybody else's arenas as live tiles (right), and the effects. One canvas, drawn in a 1920x1080 "virtual" space
 // (1080x1920 on a phone held upright) and scaled to fit the window.
 /* global EmojiRules */
@@ -229,6 +229,9 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       drawBomb(ctx, k, e, t);
       continue;
     }
+    const kb = (e.flash || 0) * 70;
+    ctx.save();
+    ctx.translate((e.kx || 0) * kb, (e.ky || 0) * kb);
     shadow(ctx, e.x, e.y, e.r);
     let rot = 0;
     let sx = 1;
@@ -242,20 +245,55 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     if (e.kind === 'germ') rot = t * 3 + e.id;
     if (e.kind === 'ghost') sy = 1 + Math.sin(t * 5 + e.id) * 0.05;
     if (e.kind === 'aub') sx = Math.cos(e.ang || 0) < 0 ? -1 : 1;
-    if (e.kind === 'aub' || e.sent) {
-      ctx.save();
-      ctx.shadowColor = e.sent ? '#ff4d6d' : '#c84dff';
-      ctx.shadowBlur = 20;
+    if (e.kind === 'bee') {
+      sx = Math.cos(e.ang ?? Math.PI / 2) < 0 ? -1 : 1;
+      if (e.stage === 'aim') {
+        // the bee is about to dive: a red line shows where
+        ctx.save();
+        ctx.strokeStyle = `rgba(255,80,80,${0.25 + 0.25 * Math.sin(t * 30)})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 10]);
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(e.ang) * 900, e.y + Math.sin(e.ang) * 900);
+        ctx.stroke();
+        ctx.restore();
+        rot = Math.sin(t * 40) * 0.12;
+      } else if (e.stage === 'dive') rot = (Math.atan2(e.vy, e.vx) - Math.PI / 2) * 0.4;
+      else sy = 1 + Math.sin(t * 20) * 0.06;
     }
-    emo(ctx, k, def.icon, e.x, e.y, def.size, { rot, sx, sy });
-    if (e.kind === 'aub' || e.sent) ctx.restore();
+    const size = def.size * (e.elite ? 1.3 : 1);
+    if (e.elite) {
+      // a golden elite: a spinning halo of light behind it
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const hg = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, size * 0.9);
+      hg.addColorStop(0, 'rgba(255,215,80,0.55)');
+      hg.addColorStop(1, 'rgba(255,215,80,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, size * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const glow = e.elite ? '#ffd23f' : e.sent ? '#ff4d6d' : e.kind === 'aub' ? '#c84dff' : null;
+    if (glow) {
+      ctx.save();
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = e.elite ? 30 : 20;
+    }
+    emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy });
+    if (glow) ctx.restore();
+    if (e.elite) emo(ctx, k, '👑', e.x, e.y - size * 0.55, size * 0.38, { rot: Math.sin(t * 4 + e.id) * 0.15 });
+    if (e.minion) emo(ctx, k, '💦', e.x + size * 0.38 * sx, e.y - size * 0.3 + ((t * 40 + e.id * 7) % 18), 20, { alpha: 0.9 });
     if (e.flash > 0) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      emo(ctx, k, def.icon, e.x, e.y, def.size, { rot, sx, sy, alpha: Math.min(1, e.flash * 8) });
+      emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy, alpha: Math.min(1, e.flash * 8) });
       ctx.restore();
     }
-    if (e.maxHp >= 8 && e.hp < e.maxHp) bar(ctx, e.x - 26, e.y - def.size / 2 - 10, 52, 6, e.hp / e.maxHp, '#ff5a7a');
+    if (e.maxHp >= 8 && e.hp < e.maxHp) bar(ctx, e.x - 26, e.y - size / 2 - 10, 52, 6, e.hp / e.maxHp, e.elite ? '#ffd23f' : '#ff5a7a');
+    ctx.restore();
   }
 
   // ---- the boss ----
@@ -271,8 +309,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     gg.addColorStop(1, 'rgba(190,255,150,0.32)');
     ctx.fillStyle = gg;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, gar * (1 + Math.sin(t * 6) * 0.03), 0, Math.PI * 2);
+    const pulse = a.garlicPulse || 0;
+    ctx.arc(p.x, p.y, gar * (1 + Math.sin(t * 6) * 0.03 + pulse * 0.08), 0, Math.PI * 2);
     ctx.fill();
+    if (pulse > 0) {
+      ctx.strokeStyle = `rgba(200,255,150,${pulse * 0.7})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
     ctx.restore();
   }
   for (const o of a.orbiters()) {
@@ -287,7 +331,25 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (const s of a.shots) {
-    if (s.kind === 'beam') {
+    if (s.kind === 'mega') {
+      // the Mega Grin: hot pink lasers with long fading tails
+      const tg = ctx.createLinearGradient(0, s.y - 20, 0, s.y + 90);
+      tg.addColorStop(0, 'rgba(255,120,220,0.55)');
+      tg.addColorStop(1, 'rgba(255,120,220,0)');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.roundRect(s.x - 5, s.y - 20, 10, 110, 5);
+      ctx.fill();
+      ctx.fillStyle = '#fff0fb';
+      ctx.beginPath();
+      ctx.roundRect(s.x - 2, s.y - 16, 4, 34, 2);
+      ctx.fill();
+    } else if (s.kind === 'beam') {
+      const tg = ctx.createLinearGradient(0, s.y, 0, s.y + 70);
+      tg.addColorStop(0, 'rgba(255,220,100,0.35)');
+      tg.addColorStop(1, 'rgba(255,220,100,0)');
+      ctx.fillStyle = tg;
+      ctx.fillRect(s.x - 3, s.y, 6, 70);
       ctx.fillStyle = 'rgba(255,230,120,0.35)';
       ctx.fillRect(s.x - 5, s.y - 14, 10, 28);
       ctx.fillStyle = '#fff6c8';
@@ -303,8 +365,12 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   }
   ctx.restore();
   for (const s of a.shots) {
-    if (s.kind === 'star') emo(ctx, k, '🌟', s.x, s.y, 20, { rot: t * 10 });
-    else if (s.kind === 'heart') emo(ctx, k, '💘', s.x, s.y, 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
+    if (s.kind === 'star') {
+      for (let i = 1; i <= 3; i++) emo(ctx, k, '✨', s.x - s.vx * 0.018 * i, s.y - s.vy * 0.018 * i, 16 - i * 3, { alpha: 0.5 - i * 0.12 });
+      emo(ctx, k, '🌟', s.x, s.y, 20, { rot: t * 10 });
+    }
+    else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
+    else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
   }
   // lightning
   ctx.save();
@@ -443,6 +509,17 @@ function drawBoss(ctx, k, b, t) {
   emo(ctx, k, def.icon, b.x + (b.enraged ? (Math.random() - 0.5) * 4 : 0), b.y, def.size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
   ctx.restore();
   if (def.hat) emo(ctx, k, def.hat, b.x, b.y - def.size * 0.52, def.size * 0.42, { rot: wob * 2 });
+  if (def.sweat) {
+    // sweat drops fly off it (faster when it is in its sweaty mode)
+    const n = b.enraged ? 8 : 5;
+    for (let i = 0; i < n; i++) {
+      const f = (t * (b.enraged ? 1.6 : 1) + i / n) % 1;
+      const side = i % 2 ? 1 : -1;
+      const a0 = -Math.PI / 2 + side * (0.5 + (i % 3) * 0.35);
+      const dist = def.size * (0.35 + f * 0.55);
+      emo(ctx, k, '💦', b.x + Math.cos(a0) * dist, b.y + Math.sin(a0) * dist + f * f * 60, 30 * (1 - f * 0.4), { alpha: 1 - f, rot: side * 0.4 });
+    }
+  }
   if (b.flash > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -460,8 +537,22 @@ function drawPlayer(ctx, k, a, t) {
   ctx.shadowColor = '#ffe680';
   ctx.shadowBlur = 22;
   const sq = p.squash;
-  emo(ctx, k, a.alive ? hero.icon : '😵', p.x, p.y, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22, sy: 1 - sq * 0.18 });
+  const rc = p.recoil || 0;
+  emo(ctx, k, a.alive ? hero.icon : '😵', p.x, p.y + rc * 5, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05, sy: 1 - sq * 0.18 - rc * 0.05 });
   ctx.restore();
+  if (rc > 0.4) {
+    // the muzzle flash
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const mg = ctx.createRadialGradient(p.x, p.y - 34, 0, p.x, p.y - 34, 26);
+    mg.addColorStop(0, `rgba(255,250,210,${rc * 0.9})`);
+    mg.addColorStop(1, 'rgba(255,200,80,0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 34, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   if (a.shield > 0 || (a.hero === 'knight' && a.specialFx > 0)) {
     ctx.save();
     const gold = a.hero === 'knight' && a.specialFx > 0;
@@ -534,8 +625,9 @@ function drawCards(ctx, k, a, t) {
   for (const r of a.cardRects()) {
     const c = r.card;
     const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / (R.BUY_HOLD + 0.15)) : 0;
-    const isW = c.kind === 'weapon';
-    const def = isW ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal', text: '' };
+    const evo = c.kind === 'evolve';
+    const isW = c.kind === 'weapon' || evo;
+    const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal', text: '' };
     const lift = held * -12 + Math.sin(t * 2 + r.x) * 3;
     ctx.save();
     ctx.translate(0, lift);
@@ -543,8 +635,8 @@ function drawCards(ctx, k, a, t) {
     ctx.shadowBlur = 20 + held * 30;
     rrect(ctx, r.x, r.y, r.w, r.h, 20);
     const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-    g.addColorStop(0, isW ? '#5a2f9a' : '#1f4f8a');
-    g.addColorStop(1, isW ? '#2c1458' : '#122a55');
+    g.addColorStop(0, evo ? '#b8336a' : isW ? '#5a2f9a' : '#1f4f8a');
+    g.addColorStop(1, evo ? '#5a1240' : isW ? '#2c1458' : '#122a55');
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
@@ -561,10 +653,11 @@ function drawCards(ctx, k, a, t) {
     }
     ctx.restore();
     const cy = r.y + lift;
-    text(ctx, c.level > 1 ? 'LEVEL UP' : isW ? 'NEW WEAPON' : c.kind === 'passive' ? 'NEW' : 'BONUS', r.x + r.w / 2, cy + 26, 16, { color: isW ? '#ffd23f' : '#9be7ff', weight: 800 });
+    if (evo) emo(ctx, k, R.WEAPONS[c.id].icon, r.x + 28, cy + 58, 30);
+    text(ctx, evo ? 'EVOLVE!' : c.level > 1 ? 'LEVEL UP' : isW ? 'NEW WEAPON' : c.kind === 'passive' ? 'NEW' : 'BONUS', r.x + r.w / 2, cy + 26, 16, { color: isW ? '#ffd23f' : '#9be7ff', weight: 800 });
     emo(ctx, k, def.icon, r.x + r.w / 2, cy + 92, 78, { rot: Math.sin(t * 3 + r.x) * 0.08 });
     text(ctx, def.name, r.x + r.w / 2, cy + 156, 22, { weight: 800 });
-    const line = isW ? def.text[Math.max(0, c.level - 1)] : def.text;
+    const line = c.kind === 'weapon' ? def.text[Math.max(0, c.level - 1)] : def.text;
     wrapText(ctx, line || '', r.x + r.w / 2, cy + 186, r.w - 20, 16, '#d8d0ff');
     if (c.level) for (let i = 0; i < (def.max || 0); i++) {
       ctx.fillStyle = i < c.level ? '#ffe14d' : 'rgba(255,255,255,0.18)';
@@ -757,7 +850,7 @@ export class Fx {
       p.life -= dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 500 * dt;
+      if (!p.ghost) p.vy += 500 * dt;
       p.vx *= Math.pow(0.3, dt);
     }
     this.parts = this.parts.filter((p) => p.life > 0);

@@ -108,7 +108,7 @@ function botInput(a, brain, dt) {
 // a robot's upgrade taste: weapons it has first, then new weapons, then passives
 function botPick(a) {
   if (!a.cards) return;
-  const score = (c) => (c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
+  const score = (c) => (c.kind === 'evolve' ? 9 : c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
   const best = [...a.cards].sort((x, y) => score(y) - score(x))[0];
   a.take(best);
 }

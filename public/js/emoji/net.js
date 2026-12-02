@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. The connection to the server, and the one copy of "what is going on".
+// The Emojii Game 2. The connection to the server, and the one copy of "what is going on".
 /* global io */
 
 export const socket = io('/emoji', { transports: ['websocket', 'polling'] });

@@ -280,7 +280,7 @@ const phaseGame = phase.attach(io, { isCodeTaken: (code) => rooms.has(code) || r
 const rulerGame = ruler.attach(io, { isCodeTaken: (code) => rooms.has(code) || phase.rooms.has(code) || bonanza.rooms.has(code) || charters.rooms.has(code) || emoji.rooms.has(code) }); // Ruler of the Galaxy, likewise
 const bonanzaGame = bonanza.attach(io, { isCodeTaken: (code) => rooms.has(code) || phase.rooms.has(code) || ruler.rooms.has(code) || charters.rooms.has(code) || emoji.rooms.has(code) }); // Star Bonanza, likewise
 const chartersGame = charters.attach(io, { isCodeTaken: (code) => rooms.has(code) || phase.rooms.has(code) || ruler.rooms.has(code) || bonanza.rooms.has(code) || emoji.rooms.has(code) }); // Star Charters, likewise
-const emojiGame = emoji.attach(io, { isCodeTaken: (code) => rooms.has(code) || phase.rooms.has(code) || ruler.rooms.has(code) || bonanza.rooms.has(code) || charters.rooms.has(code) }); // The Emoji Game: Royale, likewise
+const emojiGame = emoji.attach(io, { isCodeTaken: (code) => rooms.has(code) || phase.rooms.has(code) || ruler.rooms.has(code) || bonanza.rooms.has(code) || charters.rooms.has(code) }); // The Emojii Game 2, likewise
 const rooms = new Map(); // code -> { game, sockets: Map(socketId -> personId), positions, captainLeftAt, emptySince }
 
 function newRoomCode() {

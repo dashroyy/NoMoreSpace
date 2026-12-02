@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. The screens around the match: home (pick a hero, play), the lobby, and the results.
+// The Emojii Game 2. The screens around the match: home (pick a hero, play), the lobby, and the results.
 /* global EmojiRules */
 import { store, socket, send, onState, saved, player } from './net.js';
 import * as S from './sound.js';
@@ -88,10 +88,10 @@ function renderHome() {
   screens.home.innerHTML = `
     <a class="back" href="/">← Arcade</a>
     <div class="home">
-      <header class="logo" aria-label="The Emoji Game: Royale">
+      <header class="logo" aria-label="The Emojii Game 2">
         <div class="orbit" aria-hidden="true"><span>💩</span><span>👋</span><span>🍆</span><span>💣</span><span>👾</span><span>😼</span></div>
         <div class="logo-face" aria-hidden="true">😀</div>
-        <h1><span class="t1">THE EMOJI GAME</span><span class="t2">ROYALE</span></h1>
+        <h1><span class="t1">THE EMOJII GAME</span><span class="t2">2</span></h1>
       </header>
       <div class="home-card">
         <label class="name"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" value="${esc(saved.get('name', ''))}" placeholder="Smiley" /></label>

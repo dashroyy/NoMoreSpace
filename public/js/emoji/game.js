@@ -1,4 +1,4 @@
-// The Emoji Game: Royale. The match screen: runs your own arena (it reacts to the mouse instantly), keeps it in step
+// The Emojii Game 2. The match screen: runs your own arena (it reacts to the mouse instantly), keeps it in step
 // with the server's clock, sends attacks and a little picture of it to everybody else, and draws the whole screen.
 /* global EmojiRules */
 import { store, socket, send, serverNow, player } from './net.js';
@@ -37,6 +37,11 @@ let screenFx = new Fx();
 let banner = null;
 let warn = null;
 let rings = [];
+let slashes = []; // the Ninja's dash cut
+let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
+let slowmo = 0; // seconds of slow motion left (specials, a boss going down)
+let punch = 0; // the camera punches in, then settles
+let beamsUp = []; // the Super Punch: a column of light straight up
 let beams = [];
 let emotes = [];
 let hits = []; // clickable places this frame: { x, y, w, h, fn }
@@ -251,6 +256,8 @@ function handle(e) {
       S.music(null);
       break;
     case 'bossDown':
+      slowmo = 0.8;
+      punch = 1.4;
       send('boss-down').catch(() => {});
       showBanner({ text: 'BOSS DOWN!', sub: `+${(R.SCORE.boss * (a.round + 1)).toLocaleString('en-US')}`, icon: '🏆', color: '#ffe14d', life: 2.6 });
       screenFx.flash = 1;
@@ -299,6 +306,7 @@ function handle(e) {
       break;
     }
     case 'burst':
+      if (e.n >= 10 && !e.big) rings.push({ x: e.x, y: e.y, r0: 8, r1: 48, life: 0.22, max: 0.22, color: '255,255,255' }); // a death pop
       fx.burst(e.x, e.y, Math.min(e.n, 40), BURST_COLORS[e.kind] || BURST_COLORS.boss, { speed: e.big ? 520 : 300, size: e.big ? 9 : 6, emoji: e.big ? '⭐' : null });
       break;
     case 'text':
@@ -310,6 +318,8 @@ function handle(e) {
       break;
     case 'special': {
       const sp = R.HEROES[e.hero].special;
+      slowmo = 0.35; // a beat of slow motion and a punch of the camera
+      punch = 1;
       fx.float(`${sp.icon} ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 32, life: 1.4 });
       break;
     }
@@ -324,6 +334,42 @@ function handle(e) {
       break;
     case 'blink':
       fx.burst(e.x, e.y, 20, ['#2b2140', '#6b5a8e', '#ffffff'], { speed: 260, emoji: '💨' });
+      if (e.fromX != null) {
+        // afterimages along the dash, and a slash through everything on the way
+        for (let i = 1; i <= 6; i++) {
+          const f = i / 7;
+          fx.parts.push({ x: e.fromX + (e.x - e.fromX) * f, y: e.fromY + (e.y - e.fromY) * f, vx: 0, vy: 0, life: 0.35 + f * 0.2, max: 0.55, c: '#fff', s: 10, e: R.HEROES[a.hero].icon, r: 0, layer: 'arena', ghost: true });
+        }
+        slashes.push({ x0: e.fromX, y0: e.fromY, x1: e.x, y1: e.y, life: 0.3, max: 0.3 });
+        S.sfx('slash');
+      }
+      break;
+    case 'dmg': {
+      // damage numbers (not too many at once); a critical hit is big, yellow and loud
+      if (e.crit) {
+        fx.float(`${Math.max(1, Math.round(e.n))}!`, e.x + (Math.random() - 0.5) * 20, e.y - 10, { color: '#ffe14d', size: 34, life: 0.8 });
+        fx.burst(e.x, e.y, 8, ['#ffe14d', '#ffffff'], { speed: 260, size: 5 });
+        S.sfx('crit');
+        hitStop = Math.max(hitStop, 0.035);
+      } else if (fx.texts.length < 34) fx.float(String(Math.max(1, Math.round(e.n))), e.x + (Math.random() - 0.5) * 24, e.y, { color: e.boss ? '#ffb3d9' : '#ffffff', size: 20, life: 0.55 });
+      break;
+    }
+    case 'blast':
+      fx.burst(e.x, e.y, e.big ? 30 : 8, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
+      if (!e.big && Math.random() < 0.35) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#fff', s: 16, e: '💥', r: 0, layer: 'arena' });
+      break;
+    case 'evolved': {
+      const ev = R.EVOLUTIONS[e.id];
+      showBanner({ text: `${ev.name.toUpperCase()}!`, sub: 'EVOLVED', icon: ev.icon, color: '#ff9ad9', life: 2.4 });
+      fx.burst(a.player.x, a.player.y, 30, ['#ff7ad9', '#ffe14d', '#ffffff'], { speed: 460, emoji: ev.icon });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 260, life: 0.8, max: 0.8, color: '255,122,217' });
+      S.sfx('chime');
+      break;
+    }
+    case 'punch':
+      fx.burst(e.x, e.y - 60, 24, ['#ffe14d', '#ff9f1c', '#ffffff'], { speed: 520, emoji: '💥' });
+      beamsUp.push({ x: e.x, life: 0.45, max: 0.45 });
+      S.sfx('boom');
       break;
     case 'ascended':
       showBanner({ text: 'ASCENDED', sub: `+${R.SCORE.ascend.toLocaleString('en-US')} · the Aubergine is no more`, icon: '🗿', color: '#ffe14d', life: 4 });
@@ -343,7 +389,18 @@ function frame(now) {
 }
 
 function frameOnce(now) {
-  const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
+  const realDt = Math.min(0.05, (now - lastT) / 1000 || 0);
+  // hit-stop and slow motion bend time for your own arena only (the match clock is the server's)
+  let dt = realDt;
+  if (hitStop > 0) {
+    hitStop -= realDt;
+    dt = 0;
+  } else if (slowmo > 0) {
+    slowmo -= realDt;
+    dt = realDt * 0.35;
+  }
+  punch = Math.max(0, punch - realDt * 3.5);
+  slashes = slashes.filter((s) => (s.life -= realDt) > 0);
   lastT = now;
   const t = now / 1000;
   const st = store.state;
@@ -364,12 +421,13 @@ function frameOnce(now) {
   wantFire = false;
   wantSpecial = false;
   fx.update(dt);
-  screenFx.update(dt);
-  if (banner && (banner.life -= dt) <= 0) banner = null;
-  if (warn && (warn.life -= dt) <= 0) warn = null;
+  screenFx.update(realDt);
+  if (banner && (banner.life -= realDt) <= 0) banner = null;
+  if (warn && (warn.life -= realDt) <= 0) warn = null;
   rings = rings.filter((r) => (r.life -= dt) > 0);
-  beams = beams.filter((b) => (b.t += dt) < 0.9);
-  emotes = emotes.filter((m) => (m.t += dt) < 2);
+  beamsUp = beamsUp.filter((b) => (b.life -= dt) > 0);
+  beams = beams.filter((b) => (b.t += realDt) < 0.9);
+  emotes = emotes.filter((m) => (m.t += realDt) < 2);
 
   // the countdown beeps
   if (st.phase === 'countdown' && st.endsAt) {
@@ -402,6 +460,15 @@ function draw(t) {
   ctx.save();
   ctx.translate(A.x + (Math.random() - 0.5) * shake * 0.6, A.y + (Math.random() - 0.5) * shake * 0.6);
   ctx.scale(A.s, A.s);
+  if (punch > 0) {
+    // zoom in a touch on yourself
+    const z = 1 + Math.sin(Math.min(punch, 1) * Math.PI) * 0.035;
+    const px = a ? a.player.x : AREA.w / 2;
+    const py = a ? a.player.y : AREA.h / 2;
+    ctx.translate(px, py);
+    ctx.scale(z, z);
+    ctx.translate(-px, -py);
+  }
   const ka = k * A.s;
   if (!out || (a && a.phase === 'dead' && !watchTarget())) {
     drawArena(ctx, ka, a, fx, t, { warn });
@@ -412,6 +479,29 @@ function draw(t) {
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * f, 0, Math.PI * 2);
       ctx.stroke();
+    }
+    for (const b of beamsUp) {
+      const f = b.life / b.max;
+      const g = ctx.createLinearGradient(b.x - 90, 0, b.x + 90, 0);
+      g.addColorStop(0, 'rgba(255,225,77,0)');
+      g.addColorStop(0.5, `rgba(255,245,200,${0.85 * f})`);
+      g.addColorStop(1, 'rgba(255,225,77,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x - 90, 0, 180, a.player.y);
+    }
+    for (const s of slashes) {
+      ctx.save();
+      ctx.globalAlpha = s.life / s.max;
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = '#b9a6ff';
+      ctx.shadowBlur = 20;
+      ctx.lineWidth = 10 * (s.life / s.max) + 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s.x0, s.y0);
+      ctx.lineTo(s.x1, s.y1);
+      ctx.stroke();
+      ctx.restore();
     }
     // where the pointer is: a faint ring the face is chasing
     if (a.alive && pointer.inArena && !pointer.touch) {
@@ -516,8 +606,8 @@ function drawHud(t, k) {
   const x = H.x;
   const w = H.w;
   // the name of the game
-  text(ctx, 'THE EMOJI GAME', x + w / 2, y + 28, 44, { color: '#ffe14d' });
-  text(ctx, 'ROYALE', x + w / 2, y + 72, 34, { color: '#ff7ad9' });
+  text(ctx, 'THE EMOJII GAME', x + w / 2 - 22, y + 40, 44, { color: '#ffe14d' });
+  text(ctx, '2', x + w / 2 + 196, y + 40, 72, { color: '#ff7ad9' });
   y += 108;
 
   // the round and the clock
@@ -610,9 +700,16 @@ function drawHud(t, k) {
   panel(ctx, x, y, w, 150);
   let ix = x + 44;
   for (const [id, lv] of Object.entries(a.weapons)) {
-    emo(ctx, k, R.WEAPONS[id].icon, ix, y + 44, 48);
+    const evo = a.evolved?.[id];
+    if (evo) {
+      ctx.save();
+      ctx.shadowColor = '#ff7ad9';
+      ctx.shadowBlur = 18;
+    }
+    emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 44, evo ? 54 : 48, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
+    if (evo) ctx.restore();
     for (let i = 0; i < R.WEAPONS[id].max; i++) {
-      ctx.fillStyle = i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
+      ctx.fillStyle = evo ? '#ff7ad9' : i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
       ctx.fillRect(ix - 24 + i * 10, y + 76, 7, 7);
     }
     ix += 66;
