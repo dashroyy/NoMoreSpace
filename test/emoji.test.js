@@ -409,15 +409,17 @@ test('Extended: nine rounds, the three arcade stages in between, the Aubergine s
   assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map((i) => R.tierFor(LENGTHS.full, i)), [0, 1, 2, 3, 4, 5]);
   assert.deepStrictEqual(LENGTHS.extended.map((_, i) => R.tierFor(LENGTHS.extended, i)), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   // a boss met later is tougher: Octo-Doom as the eighth round of nine
+  // (and every boss a little tougher the further in you are, as you carry more relics by then)
   const a = new R.Arena({ random: seeded(1) });
   a.startRound(4, 7);
   a.startBoss();
-  assert.strictEqual(a.boss.maxHp, Math.round(R.BOSSES.octo.hp * 8 / 5));
-  // ...and the same boss in Full is as it always was
+  assert.strictEqual(a.boss.maxHp, Math.round(R.BOSSES.octo.hp * ((1 + 7) / (1 + 4)) * (1 + 7 * 0.07)));
+  // ...and the same boss in Full has its own round's strength
   const b = new R.Arena({ random: seeded(1) });
   b.startRound(4, 4);
   b.startBoss();
-  assert.strictEqual(b.boss.maxHp, R.BOSSES.octo.hp);
+  assert.strictEqual(b.boss.maxHp, Math.round(R.BOSSES.octo.hp * (1 + 4 * 0.07)));
+  assert.ok(a.boss.maxHp > b.boss.maxHp);
   // the server plays them in that order and hands every arena its difficulty
   const g = new EmojiGame('TEST', { random: seeded(2) });
   const h = g.addPlayer('Host');
@@ -712,6 +714,480 @@ test('every match on the server is a new game: a fresh seed, its own stage order
     g.toLobby(h.id);
   }
   assert.ok(seeds.size >= 4, 'a new seed every match');
+});
+
+// ---- roguelite treasures: relics, deals, synergies, shrines, the run summary, hats ----
+
+// an arena in round 2's wave with nothing on screen yet
+function quiet(seed = 30, hero = 'classic', round = 1, tier = round) {
+  const a = new R.Arena({ random: seeded(seed), hero });
+  a.startRound(round, tier);
+  a.enemies = [];
+  a.player.inv = 0;
+  a.drain();
+  return a;
+}
+
+test('treasure: a beaten boss drops a chest, flying into it deals three relics, the one you take lasts the game', () => {
+  for (const id of R.RELIC_IDS) {
+    const rl = R.RELICS[id];
+    assert.ok(R.RARITY[rl.rarity] && rl.icon && rl.name && rl.desc.length > 5, id);
+  }
+  for (const r of Object.keys(R.RARITY)) assert.ok(R.RELIC_IDS.filter((id) => R.RELICS[id].rarity === r).length >= 3, `enough ${r} relics`);
+  const a = quiet(21);
+  a.startBoss();
+  a.boss.entering = false;
+  a.hurtBoss(a.boss.hp + 1);
+  assert.strictEqual(a.phase, 'cleared');
+  const chest = a.pickups.find((k) => k.kind === 'chest');
+  assert.ok(chest && R.RARITY[chest.rarity], 'a chest dropped');
+  assert.ok(a.drain().some((e) => e.type === 'chestDrop'));
+  // it floats down and waits for you
+  a.pickups = [chest];
+  for (let i = 0; i < 40; i++) a.updatePickups(0.1);
+  assert.ok(!chest.gone && chest.y === 560);
+  const picks = a.picks;
+  a.player.x = chest.x;
+  a.player.y = chest.y;
+  a.updatePickups(0.016);
+  assert.ok(chest.gone && a.picks === picks + 1);
+  assert.ok(a.drain().some((e) => e.type === 'chest'));
+  assert.ok(a.pickups.filter((k) => k.kind === 'coin').length >= 6, 'coins spill out');
+  // three different relics: one as rare as the chest, none rarer
+  const order = ['common', 'rare', 'legendary'];
+  assert.strictEqual(a.cards.length, 3);
+  assert.ok(a.cards.every((c) => c.kind === 'relic' && c.chest && R.RELICS[c.id]));
+  assert.strictEqual(new Set(a.cards.map((c) => c.id)).size, 3);
+  assert.ok(a.cards.some((c) => c.rarity === chest.rarity));
+  assert.ok(a.cards.every((c) => order.indexOf(c.rarity) <= order.indexOf(chest.rarity)));
+  const pick = a.cards[1];
+  a.take(pick);
+  assert.ok(a.relics[pick.id] && a.relicPending.length === 0);
+  assert.ok(a.drain().some((e) => e.type === 'relic' && e.id === pick.id));
+  for (let i = 0; i < 30; i++) assert.ok(!a.relicCards('legendary').some((c) => c.id === pick.id), 'never offered twice');
+  // a chest nobody flew into opens by itself in the break, before the usual cards
+  const b = quiet(22, 'classic', 2);
+  b.pickups.push({ id: 999, kind: 'chest', rarity: 'legendary', x: 300, y: 200, vx: 0, vy: 0, t: 0, life: 999 });
+  b.startBreak();
+  assert.ok(!b.pickups.some((k) => k.kind === 'chest'));
+  assert.ok(b.cards.every((c) => c.chest) && b.cards.some((c) => c.rarity === 'legendary'));
+  assert.strictEqual(b.picks, 2, 'the relic, then the pick for surviving the round');
+  b.take(b.cards[0]);
+  assert.ok(b.cards && !b.cards.some((c) => c.chest));
+  // with every relic owned, a chest still gives something
+  const c = quiet(23);
+  for (const id of R.RELIC_IDS) c.relics[id] = true;
+  assert.deepStrictEqual(c.relicCards('rare').map((x) => x.kind), ['coins', 'heal']);
+  // the final boss gives the ending, not a chest
+  const f = quiet(24, 'classic', 5);
+  f.startBoss();
+  f.boss.entering = false;
+  f.hurtBoss(f.boss.hp + 1);
+  assert.ok(f.ascended && !f.pickups.some((k) => k.kind === 'chest'));
+});
+
+test('relics change the game: crown, clover, love, wish, teddy, the Phoenix Egg, hourglass, glove, piggy bank', () => {
+  const crown = quiet();
+  crown.gainRelic('crown');
+  crown.addScore(100);
+  assert.strictEqual(crown.score, 125);
+  const clover = quiet();
+  const crit = clover.critChance();
+  clover.gainRelic('clover');
+  assert.strictEqual(clover.critChance(), crit * 2);
+  const love = quiet();
+  love.hearts = 1;
+  const mh = love.maxHearts;
+  love.gainRelic('love');
+  assert.ok(love.maxHearts === Math.min(R.PLAYER.maxHearts, mh + 2) && love.hearts === love.maxHearts);
+  const wish = quiet();
+  wish.weapons = { beam: 2, spread: 1 };
+  wish.gainRelic('wish');
+  assert.deepStrictEqual(wish.weapons, { beam: 3, spread: 2 });
+  // the Teddy Bear shrugs off a hit now and then (1 in 7)
+  const teddy = quiet();
+  teddy.gainRelic('teddy');
+  const h = teddy.hearts;
+  teddy.random = () => 0;
+  teddy.hurtPlayer('bullet');
+  assert.strictEqual(teddy.hearts, h);
+  assert.ok(teddy.drain().some((e) => e.type === 'teddy'));
+  teddy.player.inv = 0;
+  teddy.random = () => 0.5;
+  teddy.hurtPlayer('bullet');
+  assert.strictEqual(teddy.hearts, h - 1);
+  // the Phoenix Egg: knocked out once, back with 2 hearts; the second time is for real
+  const egg = quiet();
+  egg.gainRelic('chick');
+  egg.hearts = 1;
+  egg.hurtPlayer('bullet');
+  assert.ok(egg.alive && egg.hearts === 2 && egg.player.inv >= 3);
+  assert.ok(egg.drain().some((e) => e.type === 'reborn'));
+  egg.hearts = 1;
+  egg.player.inv = 0;
+  egg.hurtPlayer('bullet');
+  assert.ok(!egg.alive);
+  // the Hourglass: losing a heart slows time
+  const glass = quiet();
+  glass.gainRelic('hourglass');
+  glass.hurtPlayer('bullet');
+  assert.ok(glass.warpT >= 3 && glass.drain().some((e) => e.type === 'warp' && e.relic));
+  // the Lucky Glove: every high five heals
+  const glove = quiet();
+  glove.gainRelic('glove');
+  glove.hearts = 1;
+  glove.collect({ kind: 'hand' });
+  assert.strictEqual(glove.hearts, 2);
+  // the Piggy Bank: coins every round
+  const pig = quiet();
+  pig.gainRelic('piggy');
+  const coins = pig.coins;
+  pig.startRound(2, 2);
+  assert.strictEqual(pig.coins, coins + 6);
+  // relics only come once
+  const twice = quiet();
+  twice.gainRelic('love');
+  const mh2 = twice.maxHearts;
+  twice.gainRelic('love');
+  twice.gainRelic('nonsense');
+  assert.ok(twice.maxHearts === mh2 && !twice.relics.nonsense);
+});
+
+test('relics against sabotage and for fighting: crystal ball, ping pong, storm cloud, volcano, lucky bone', () => {
+  // the Crystal Ball halves what is sent at you (amounts and times)
+  const crystal = quiet();
+  crystal.gainRelic('crystal');
+  crystal.applyAttack('poos', 6, 'x');
+  crystal.applyAttack('fog', 1, 'x', 8);
+  assert.strictEqual(crystal.incoming[0].n, 3);
+  assert.strictEqual(crystal.incoming[1].dur, 4);
+  // Ping Pong: a third of it bounces on to your own target (and never lands on you)
+  const pong = quiet();
+  pong.gainRelic('pong');
+  pong.random = () => 0.1;
+  pong.applyAttack('poos', 4, 'x');
+  assert.strictEqual(pong.incoming.length, 0);
+  const ev = pong.drain();
+  assert.ok(ev.some((e) => e.type === 'attack' && e.kind === 'poos' && e.n === 4 && e.via === 'bounce'));
+  assert.ok(ev.some((e) => e.type === 'pong'));
+  pong.random = () => 0.9;
+  pong.applyAttack('poos', 4, 'x');
+  assert.strictEqual(pong.incoming.length, 1);
+  // the Storm Cloud: lightning every second (its damage is the storm's in the summary)
+  const storm = quiet();
+  storm.gainRelic('storm');
+  storm.spawn('aub', { x: 300, y: 300 });
+  const hp = storm.enemies[0].hp;
+  storm.stormTick(0.5);
+  assert.strictEqual(storm.enemies[0].hp, hp, 'not yet');
+  storm.stormTick(0.6);
+  assert.ok(storm.enemies[0].hp < hp && storm.dmg.storm > 0);
+  assert.ok(storm.drain().some((e) => e.type === 'strike'));
+  storm.startBreak();
+  storm.stormTick(5);
+  assert.ok(!storm.drain().some((e) => e.type === 'strike'), 'no lightning in the break');
+  // the Volcano: a kill erupts and burns what is close (not what is far)
+  const vol = quiet();
+  vol.gainRelic('volcano');
+  for (const x of [300, 340, 600]) vol.spawn('aub', { x, y: 300 });
+  const [e1, e2, e3] = vol.enemies;
+  const hp2 = e2.hp;
+  const hp3 = e3.hp;
+  vol.damage(e1, 999, true);
+  assert.ok(e2.hp < hp2 && e3.hp === hp3 && vol.dmg.volcano > 0);
+  assert.ok(vol.drain().some((e) => e.type === 'erupt'));
+  // the Lucky Bone: now and then a heart drops (it heals, or pays when you are full)
+  const bone = quiet();
+  bone.gainRelic('bone');
+  bone.random = () => 0.005;
+  bone.spawn('germ', { x: 300, y: 300 });
+  bone.damage(bone.enemies[0], 99, true);
+  const heart = bone.pickups.find((k) => k.kind === 'heart');
+  assert.ok(heart);
+  bone.hearts = 1;
+  bone.collect(heart);
+  assert.strictEqual(bone.hearts, 2);
+  const c0 = bone.coins;
+  bone.hearts = bone.maxHearts;
+  bone.collect({ kind: 'heart' });
+  assert.strictEqual(bone.coins, c0 + 3);
+});
+
+test('deals: a break may offer one in place of the third card; never in round 1, never mid-fight, never picked for you', () => {
+  for (const id of R.PACT_IDS) assert.ok(R.PACTS[id].icon && R.PACTS[id].good && R.PACTS[id].bad, id);
+  let offered = 0;
+  for (let s = 1; s <= 80; s++) {
+    const a = quiet(s, 'classic', 2);
+    a.startBreak();
+    const deal = a.cards.findIndex((c) => c.kind === 'pact');
+    if (deal >= 0) {
+      offered += 1;
+      assert.strictEqual(deal, 2, 'always the third card');
+    }
+    // the first round (tier 0) never offers one, and nor does a level-up mid-fight
+    const first = quiet(s, 'classic', 0);
+    first.startBreak();
+    assert.ok(!first.cards.some((c) => c.kind === 'pact'));
+    const mid = quiet(s, 'classic', 3);
+    mid.gainXp(R.xpFor(1));
+    assert.ok(mid.cards && !mid.cards.some((c) => c.kind === 'pact'));
+  }
+  assert.ok(offered >= 10 && offered <= 45, `offered in ${offered} breaks out of 80`);
+  // at most three deals a game
+  const full = quiet(5, 'classic', 2);
+  for (const id of ['greed', 'chaos', 'fever']) full.makePact(id);
+  full.random = () => 0;
+  full.startBreak();
+  assert.ok(!full.cards.some((c) => c.kind === 'pact'));
+  // when time runs out, the card taken for you is never the deal
+  for (let s = 1; s <= 20; s++) {
+    const a = quiet(s, 'classic', 2);
+    a.startBreak();
+    a.cards[2] = { kind: 'pact', id: 'blood', level: 0 };
+    a.picks = 1;
+    a.autoPick();
+    assert.ok(!a.pacts.blood);
+  }
+});
+
+test('deals have a price: blood, greed, chaos, fever, zombie, void', () => {
+  const blood = quiet();
+  const m = blood.might();
+  const mh = blood.maxHearts;
+  blood.take({ kind: 'pact', id: 'blood', level: 0 });
+  assert.ok(Math.abs(blood.might() - m * 1.5) < 1e-9 && blood.maxHearts === mh - 1);
+  assert.ok(blood.drain().some((e) => e.type === 'pact' && e.id === 'blood'));
+  // greed: double coins, dearer shop
+  const greed = quiet();
+  greed.makePact('greed');
+  const item = greed.shop[0];
+  assert.strictEqual(greed.priceOf(item), Math.round(item.price * 1.5));
+  const c = greed.coins;
+  greed.collect({ kind: 'coin', value: 1 });
+  assert.strictEqual(greed.coins, c + 2);
+  greed.coins = greed.priceOf(item) - 1;
+  assert.ok(!greed.buySlot(0), 'the old price is not enough');
+  greed.coins += 1;
+  assert.ok(greed.buySlot(0) && greed.coins === 0);
+  // chaos: points ×1.3, tougher enemies
+  const chaos = quiet(31);
+  const calm = quiet(31);
+  chaos.makePact('chaos');
+  chaos.addScore(100);
+  assert.strictEqual(chaos.score, 130);
+  chaos.spawn('aub', { x: 300, y: 300 });
+  calm.spawn('aub', { x: 300, y: 300 });
+  assert.ok(Math.abs(chaos.enemies[0].hp / calm.enemies[0].hp - 1.3) < 0.08);
+  // fever: faster shooting
+  const fever = quiet();
+  const rate = fever.fireRate();
+  fever.makePact('fever');
+  assert.ok(Math.abs(fever.fireRate() - rate * 1.3) < 1e-9);
+  // zombie: +2 hearts, but high fives stop healing
+  const zombie = quiet();
+  const zh = zombie.maxHearts;
+  zombie.makePact('zombie');
+  assert.strictEqual(zombie.maxHearts, Math.min(R.PLAYER.maxHearts, zh + 2));
+  zombie.hearts = 1;
+  for (let i = 0; i < 4; i++) zombie.collect({ kind: 'hand' });
+  assert.strictEqual(zombie.hearts, 1);
+  // void: a legendary relic now, and the no-hit bonus stops at ×3
+  const voidDeal = quiet();
+  voidDeal.makePact('void');
+  assert.ok(Object.keys(voidDeal.relics).some((id) => R.RELICS[id].rarity === 'legendary'));
+  voidDeal.clean = 999;
+  assert.strictEqual(voidDeal.noHitMult(), 3);
+  voidDeal.clean = 40;
+  assert.strictEqual(voidDeal.noHitProgress().next, null, 'nothing more to aim for');
+  const plain = quiet();
+  plain.clean = 999;
+  assert.ok(plain.noHitMult() > 3);
+});
+
+test('synergies: two things that work together are found the moment you have both (once); planets eat bullets, love bombs explode', () => {
+  for (const id of R.SYNERGY_IDS) {
+    const s = R.SYNERGIES[id];
+    assert.ok(s.icons.length === 2 && s.name && s.desc && s.needs.length === 2, id);
+    for (const [t, k] of s.needs) assert.ok(t === 'w' ? R.WEAPONS[k] : R.PASSIVES[k], `${id} needs ${k}`);
+  }
+  const a = quiet(40);
+  a.take({ kind: 'weapon', id: 'garlic', level: 1 });
+  assert.ok(!a.syn.stinky);
+  a.take({ kind: 'weapon', id: 'orbit', level: 1 });
+  assert.ok(a.syn.stinky);
+  assert.strictEqual(a.drain().filter((e) => e.type === 'synergy' && e.id === 'stinky').length, 1);
+  a.take({ kind: 'weapon', id: 'orbit', level: 2 });
+  a.startRound(2, 2);
+  assert.ok(!a.drain().some((e) => e.type === 'synergy'), 'found once');
+  // Gravity Well: the planets eat enemy bullets
+  const g = quiet(41);
+  g.weapons.orbit = 1;
+  g.passives.magnet = 1;
+  g.checkSynergies();
+  assert.ok(g.syn.gravity);
+  g.t = 5;
+  const o = g.orbiters()[0];
+  g.foes.push({ x: o.x, y: o.y, vx: 0, vy: 0, r: 8, life: 2 }, { x: 20, y: 20, vx: 0, vy: 0, r: 8, life: 2 });
+  g.updateShots(0.001);
+  assert.strictEqual(g.foes.length, 1, 'the bullet on the planet is gone, the far one is not');
+  assert.ok(g.drain().some((e) => e.type === 'eat'));
+  // Love Bombs: love missiles carry a blast
+  const lb = quiet(42);
+  lb.weapons = { hearts: 1, rockets: 1 };
+  lb.checkSynergies();
+  assert.ok(lb.syn.lovebomb);
+  for (let i = 0; i < 40 && !lb.shots.some((s) => s.kind === 'heart'); i++) lb.fire(0.05);
+  assert.ok(lb.shots.filter((s) => s.kind === 'heart').every((s) => s.blast > 0));
+  // Air Strike: the wingmen launch rockets
+  const air = quiet(43);
+  air.weapons = { wingmen: 1, rockets: 1 };
+  air.checkSynergies();
+  assert.ok(air.syn.airstrike);
+  air.fire(0.05);
+  const wing = air.wingmen();
+  assert.ok(air.shots.some((s) => s.kind === 'rocket' && wing.some((w) => Math.abs(w.x - s.x) < 1)));
+});
+
+test('shrines: a surprise event in later rounds; hover over one with the coins to pray, without them it tells you the price', () => {
+  assert.ok(R.EVENTS.shrine && R.EVENTS.shrine.good && R.EVENTS.shrine.min >= 1);
+  let planned = false;
+  for (let s = 1; s <= 300 && !planned; s++) for (let i = 1; i < 6; i++) if (R.planRound(s, i, i, i).happenings.some((h) => h.id === 'shrine')) planned = true;
+  assert.ok(planned, 'shrines turn up in the plans');
+  for (let s = 1; s <= 60; s++) assert.ok(!R.planRound(s, 0, 0, 0).happenings.some((h) => h.id === 'shrine'), 'never in the warm-up');
+  const a = quiet(50, 'classic', 2);
+  a.runHappening('shrine');
+  const sh = a.pickups.find((k) => k.kind === 'shrine');
+  assert.ok(sh && sh.cost === 10 + 2 * 3, 'dearer later on');
+  a.t = 30; // (well into the game)
+  a.coins = 0;
+  a.player.x = sh.x;
+  a.player.y = sh.y;
+  for (let i = 0; i < 20; i++) a.updatePickups(0.1);
+  assert.ok(!sh.gone, 'no coins, no blessing');
+  assert.ok(a.drain().some((e) => e.type === 'text' && e.text.includes(String(sh.cost))));
+  a.coins = 50;
+  for (let i = 0; i < 6; i++) a.updatePickups(0.1);
+  assert.ok(!sh.gone, 'it takes a moment');
+  for (let i = 0; i < 4; i++) a.updatePickups(0.1);
+  assert.ok(sh.gone && a.coins === 50 - sh.cost);
+  assert.ok(a.drain().some((e) => e.type === 'shrine'));
+  // every kind of blessing (or none)
+  const gifts = new Set();
+  for (let s = 1; s <= 80; s++) {
+    const b = quiet(s, 'classic', 2);
+    b.coins = 99;
+    b.hearts = 1;
+    b.runHappening('shrine');
+    b.drain();
+    b.pray(b.pickups.find((k) => k.kind === 'shrine'));
+    const gift = b.drain().find((e) => e.type === 'shrine').gift;
+    gifts.add(gift);
+    if (gift === 'relic') assert.ok(b.relicPending.length === 1 && b.cards.every((c) => c.kind === 'relic'));
+    if (gift === 'heal') assert.strictEqual(b.hearts, b.maxHearts);
+    if (gift === 'gifts') assert.strictEqual(b.pickups.filter((k) => k.kind === 'box').length, 2);
+  }
+  assert.deepStrictEqual([...gifts].sort(), ['gifts', 'heal', 'nothing', 'relic']);
+  // one nobody visited is gone by the break; and it fades away on its own
+  const c = quiet(51, 'classic', 2);
+  c.runHappening('shrine');
+  c.startBreak();
+  assert.ok(!c.pickups.some((k) => k.kind === 'shrine'));
+  const d = quiet(52, 'classic', 2);
+  d.runHappening('shrine');
+  d.player.y = 900;
+  for (let i = 0; i < 170; i++) d.updatePickups(0.1);
+  assert.ok(!d.pickups.some((k) => k.kind === 'shrine'));
+});
+
+test('the run summary: damage by source, the build and the best chain reach the results; junk is dropped', () => {
+  const a = quiet(60);
+  a.src = 'beam';
+  a.tally(30);
+  a.src = 'zap';
+  a.tally(10);
+  assert.deepStrictEqual(a.damageShare(), [['beam', 75], ['zap', 25]]);
+  // overkill does not count, and a smart bomb's damage is the bomb's
+  a.dmg = {};
+  a.spawn('aub', { x: 300, y: 300 });
+  const hp = a.enemies[0].hp;
+  a.src = 'beam';
+  a.damage(a.enemies[0], 999, true);
+  assert.strictEqual(a.dmg.beam, hp);
+  a.dmg = {};
+  a.spawn('aub', { x: 300, y: 300 });
+  a.useBomb();
+  assert.deepStrictEqual(Object.keys(a.dmg), ['bomb']);
+  for (const src of Object.values(R.SHOT_SRC)) assert.ok(R.DMG_SOURCES.includes(src), src);
+  // what a snapshot carries
+  a.gainRelic('crown');
+  a.makePact('greed');
+  a.weapons.garlic = 1;
+  a.weapons.orbit = 1;
+  a.checkSynergies();
+  const snap = sanitizeSnap(a.snapshot());
+  assert.deepStrictEqual(snap.rl, ['crown']);
+  assert.deepStrictEqual(snap.pc, ['greed']);
+  assert.ok(snap.sy.includes('stinky'));
+  assert.deepStrictEqual(snap.dm, [['bomb', 100]]);
+  // junk from a client is dropped
+  const junk = sanitizeSnap({ rl: ['crown', 'constructor', '__proto__', 'crown', 7], pc: ['toString', 'void'], sy: [{}], ev: ['beam', 'hasOwnProperty'], dm: [['beam', 999], ['__proto__', 5], 'x', ['storm', -3], ['beam', 20]], bc: 'lots', gz: -5 });
+  assert.deepStrictEqual(junk.rl, ['crown']);
+  assert.deepStrictEqual(junk.pc, ['void']);
+  assert.deepStrictEqual(junk.sy, []);
+  assert.deepStrictEqual(junk.ev, ['beam']);
+  assert.deepStrictEqual(junk.dm, [['beam', 20], ['storm', 0]]);
+  assert.ok(junk.bc === 0 && junk.gz === 0);
+  assert.deepStrictEqual(sanitizeSnap({}).dm, []);
+});
+
+test('hats and tickets: tickets from every game win hats; a hat is only for looks, checked by the server and shown to all', () => {
+  assert.strictEqual(R.ticketsFor({ score: 0 }), 1, 'a ticket just for playing');
+  assert.strictEqual(R.ticketsFor({ score: 120000 }), 3);
+  assert.strictEqual(R.ticketsFor({ score: 120000, rank: 1 }), 6);
+  assert.strictEqual(R.ticketsFor({ score: 1e9, rank: 1, ascended: true }), 10, 'ten at most');
+  assert.strictEqual(R.ticketsFor(), 1);
+  let last = 0;
+  for (const id of R.HAT_IDS) {
+    assert.ok(R.HATS[id].icon && R.HATS[id].tickets > last, id);
+    last = R.HATS[id].tickets;
+  }
+  const g = new EmojiGame('TEST', { random: seeded(70) });
+  const h = g.addPlayer('Host', 'classic', 'top');
+  assert.strictEqual(h.hat, 'top');
+  assert.strictEqual(g.addPlayer('Junk', 'classic', '__proto__').hat, null);
+  assert.strictEqual(g.addPlayer('Junk2', 'classic', { evil: true }).hat, null);
+  g.addBot(h.id);
+  assert.strictEqual(g.viewFor(h.id).players.find((p) => p.id === h.id).hat, 'top');
+  g.start(h.id, 0);
+  g.tick(5000);
+  g.snap(h.id, { sc: 1234, rl: ['crown', 'nope'], pc: ['greed'], sy: ['stinky'], ev: ['beam'], dm: [['beam', 70], ['bomb', 30]], bc: 12, gz: 40, w: { beam: 5 } });
+  g.end(6000);
+  const mine = g.results.find((r) => r.id === h.id);
+  assert.strictEqual(mine.hat, 'top');
+  assert.deepStrictEqual(mine.relics, ['crown']);
+  assert.deepStrictEqual(mine.pacts, ['greed']);
+  assert.deepStrictEqual(mine.synergies, ['stinky']);
+  assert.deepStrictEqual(mine.evolved, ['beam']);
+  assert.deepStrictEqual(mine.damage, [['beam', 70], ['bomb', 30]]);
+  assert.ok(mine.bestChain === 12 && mine.grazes === 40);
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  for (const tab of ['relics', 'deals', 'synergies']) assert.ok(main.includes(`['${tab}',`), tab);
+  assert.ok(main.includes('id="wardrobe"') && main.includes('ticketsFor'));
+});
+
+test('later rounds are tougher, to match the treasure you carry: tougher enemies, sturdier and faster bosses', () => {
+  const at = (tier) => {
+    const a = quiet(80, 'classic', 2, tier);
+    a.spawn('aub', { x: 300, y: 300 });
+    const hp = a.enemies[0].hp;
+    a.enemies = [];
+    a.startBoss();
+    return { hp, boss: a.boss };
+  };
+  const early = at(2);
+  const late = at(6);
+  assert.ok(late.hp > early.hp);
+  assert.ok(late.boss.maxHp > early.boss.maxHp && late.boss.fury > early.boss.fury && early.boss.fury === 1);
 });
 
 test.after(() => server.close());

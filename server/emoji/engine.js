@@ -91,10 +91,11 @@ class EmojiGame {
     if (this.hostId !== pid) throw new Error('Only the host can do that.');
   }
 
-  addPlayer(name, hero = 'classic') {
+  addPlayer(name, hero = 'classic', hat = null) {
     if (this.players.length >= MAX_PLAYERS) throw new Error('This match is full.');
     const p = {
       id: id(), token: id() + id(), name: cleanName(name, this.players), hero: R.own(R.HEROES, hero) ? hero : 'classic', isBot: false, connected: true,
+      hat: R.own(R.HATS, hat) ? hat : null, // just for looks
       targetMode: 'random', target: null, alive: true, score: 0, badges: 0, kos: 0, snap: null, bossDown: false, lastHitBy: null, place: null,
     };
     this.players.push(p);
@@ -117,6 +118,7 @@ class EmojiGame {
     const name = BOT_NAMES.find((n) => !taken.has(n)) || `Bot ${this.players.length + 1}`;
     const p = this.addPlayer(name, R.HERO_IDS[Math.floor(this.random() * R.HERO_IDS.length)]);
     p.isBot = true;
+    if (this.random() < 0.4) p.hat = R.HAT_IDS[Math.floor(this.random() * R.HAT_IDS.length)]; // some robots dress up
     p.skill = 0.35 + this.random() * 0.6;
     p.targetMode = TARGET_MODES[Math.floor(this.random() * 2)];
     return p;
@@ -349,6 +351,10 @@ class EmojiGame {
     this.results = ranked.map((p, i) => ({
       id: p.id, name: p.name, hero: p.hero, isBot: p.isBot, score: p.score, rank: i + 1, kos: p.kos, alive: p.alive,
       kills: p.snap?.k || 0, bestMult: p.snap?.bm || 1, bosses: p.snap?.bo || 0, level: p.snap?.lv || 1, ascended: !!p.snap?.asc,
+      hat: p.hat || null,
+      // the run: what they built, and what did the damage
+      weapons: p.snap?.w || {}, evolved: p.snap?.ev || [], relics: p.snap?.rl || [], pacts: p.snap?.pc || [], synergies: p.snap?.sy || [],
+      damage: p.snap?.dm || [], bestChain: p.snap?.bc || 0, grazes: p.snap?.gz || 0,
     }));
     this.onEvent('phase', { phase: 'ended' }, null);
     this.changed();
@@ -393,7 +399,7 @@ class EmojiGame {
       settings: this.settings,
       mutator: this.mutator,
       players: this.players.map((p) => ({
-        id: p.id, name: p.name, hero: p.hero, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
+        id: p.id, name: p.name, hero: p.hero, hat: p.hat || null, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
         badges: p.badges, kos: p.kos, place: p.place, bossDown: p.bossDown, targetMode: p.targetMode, target: p.target,
       })),
       spectators: this.spectators.map((s) => ({ id: s.id, name: s.name })),
@@ -429,12 +435,17 @@ function cleanName(name, others = []) {
 function sanitizeSnap(s) {
   const num = (v, max = 100000) => (Number.isFinite(v) ? Math.max(-1000, Math.min(max, Math.round(v))) : 0);
   const arr = (a, max) => (Array.isArray(a) ? a.slice(0, max).map((v) => num(v)) : []);
+  const ids = (a, table, max) => (Array.isArray(a) ? [...new Set(a.filter((x) => R.own(table, x)))].slice(0, max) : []);
   return {
     x: num(s.x), y: num(s.y), h: num(s.h, 10), mh: num(s.mh, 10), s: num(s.s, 5), sc: num(s.sc, 10_000_000), c: num(s.c, 1e6), lv: num(s.lv, 999),
     al: s.al ? 1 : 0, ph: String(s.ph || '').slice(0, 10), ch: num(s.ch, 9999), pw: R.own(R.POWERS, s.pw) ? s.pw : null,
     fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
     b: Array.isArray(s.b) && R.own(R.BOSSES, s.b[0]) ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
     w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, num(v, 5)])) : {},
+    rl: ids(s.rl, R.RELICS, 20), pc: ids(s.pc, R.PACTS, 6), sy: ids(s.sy, R.SYNERGIES, 8), ev: ids(s.ev, R.EVOLUTIONS, 9),
+    // (each source once, as a share between 0 and 100)
+    dm: Array.isArray(s.dm) ? [...new Map(s.dm.filter((d) => Array.isArray(d) && R.DMG_SOURCES.includes(d[0])).map((d) => [d[0], Math.max(0, num(d[1], 100))]))].slice(0, 5) : [],
+    bc: Math.max(0, num(s.bc, 9999)), gz: Math.max(0, num(s.gz, 1e6)),
     m: Math.max(1, Math.min(5, Number(s.m) || 1)), bm: Math.max(1, Math.min(5, Number(s.bm) || 1)), k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.own(R.HEROES, s.hero) ? s.hero : null, sp: num(s.sp, 60),
   };
 }

@@ -137,6 +137,7 @@
     rockslide: { icon: '🌑', name: 'ROCK SLIDE', desc: 'Big rocks tumble in', min: 2 },
     invaders: { icon: '👾', name: 'INVADERS!', desc: 'Two rows of invaders march in', min: 2 },
     blackout: { icon: '🔦', name: 'LIGHTS OUT', desc: 'For a few seconds you can only see near yourself', min: 4 },
+    shrine: { icon: '⛩️', name: 'SHRINE', desc: 'A shrine appears: hover over it to pay coins for a blessing (a relic, gifts, a heal... or nothing)', good: true, min: 1 },
   };
 
   // boss twists: every game each boss gets a few of these (the warm-up boss gets a gentle one at most)
@@ -217,7 +218,7 @@
     const want = Math.min(7, 2 + Math.floor(tier * 0.6) + (r() < 0.4 ? 1 : 0));
     const pool = Object.keys(SPAWN_BASE).filter((k) => !kinds.includes(k) && ENEMY_MIN_TIER[k] <= tier);
     while (kinds.length < want && pool.length) kinds.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
-    const f = Math.max(0.5, 1.15 - tier * 0.06);
+    const f = Math.max(0.47, 1.15 - tier * 0.066);
     const spawns = {};
     for (const k of kinds) {
       const [every, max, group] = SPAWN_BASE[k];
@@ -360,6 +361,77 @@
   const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000, graze: 4, bombBullet: 10 };
   const BOMBS = 2; // smart bombs you get every round (more with the Bomb Bag)
 
+  // ---- roguelite treasures ----
+  // Relics: treasures that last the whole game. A beaten boss drops a chest 🧰 (and shrines ⛩️ grant them): pick 1 of 3.
+  const RARITY = {
+    common: { name: 'COMMON', color: '#7fd8ff', w: 6 },
+    rare: { name: 'RARE', color: '#c77dff', w: 3 },
+    legendary: { name: 'LEGENDARY', color: '#ffd23f', w: 1 },
+  };
+  const RELICS = {
+    clover: { icon: '🍀', name: 'Four-Leaf Clover', rarity: 'common', desc: 'Critical hits twice as often' },
+    boots: { icon: '🥾', name: 'Rocket Boots', rarity: 'common', desc: 'You move faster' },
+    battery: { icon: '🔋', name: 'Battery', rarity: 'common', desc: 'Your special recharges 30% faster' },
+    piggy: { icon: '🐷', name: 'Piggy Bank', rarity: 'common', desc: '+6 coins at the start of every round' },
+    glove: { icon: '🧤', name: 'Lucky Glove', rarity: 'common', desc: 'Every high five heals' },
+    shades: { icon: '🕶️', name: 'Cool Shades', rarity: 'common', desc: 'Near misses pay triple and charge your special more' },
+    teddy: { icon: '🧸', name: 'Teddy Bear', rarity: 'rare', desc: '1 hit in 7 does no harm' },
+    bone: { icon: '🦴', name: 'Lucky Bone', rarity: 'rare', desc: 'Enemies now and then drop a heart' },
+    volcano: { icon: '🌋', name: 'Volcano', rarity: 'rare', desc: 'Enemies erupt in fire when they die' },
+    crystal: { icon: '🔮', name: 'Crystal Ball', rarity: 'rare', desc: 'Sabotage sent at you is halved' },
+    pong: { icon: '🏓', name: 'Ping Pong', rarity: 'rare', desc: 'A third of the sabotage sent at you bounces to your target' },
+    hourglass: { icon: '⏳', name: 'Hourglass', rarity: 'rare', desc: 'Losing a heart slows time down for 3 s' },
+    crown: { icon: '👑', name: 'Golden Crown', rarity: 'legendary', desc: 'Every point is worth 25% more' },
+    love: { icon: '💖', name: 'Big Love', rarity: 'legendary', desc: '+2 hearts (and room for them), and a full heal' },
+    storm: { icon: '⛈️', name: 'Storm Cloud', rarity: 'legendary', desc: 'Lightning strikes an enemy every second' },
+    wish: { icon: '🌠', name: 'Wishing Star', rarity: 'legendary', desc: 'Every weapon goes up a level' },
+    chick: { icon: '🐣', name: 'Phoenix Egg', rarity: 'legendary', desc: 'Once a game: knocked out? Hatch back with 2 hearts' },
+  };
+  const RELIC_IDS = Object.keys(RELICS);
+
+  // Deals 😈: now and then the break offers a deal in place of a card. Something big, at a price.
+  const PACTS = {
+    blood: { icon: '🩸', name: 'Blood Deal', good: '+50% damage', bad: '-1 heart for good' },
+    greed: { icon: '💸', name: 'Greedy Deal', good: 'Double coins', bad: 'The shop costs 50% more' },
+    chaos: { icon: '🎲', name: 'Chaos Deal', good: 'Points ×1.3', bad: 'Enemies 30% tougher' },
+    fever: { icon: '🔥', name: 'Fever Deal', good: 'Shoot 30% faster', bad: 'Enemy bullets 15% faster' },
+    zombie: { icon: '🧟', name: 'Zombie Deal', good: '+2 hearts now', bad: 'High fives stop healing' },
+    void: { icon: '🕳️', name: 'Void Deal', good: 'A legendary relic now', bad: 'Your no-hit bonus stops at ×3' },
+  };
+  const PACT_IDS = Object.keys(PACTS);
+  const MAX_PACTS = 3;
+
+  // Synergies: two things that work better together (you find one as soon as you have both)
+  const SYNERGIES = {
+    stinky: { icons: ['🧄', '🪐'], name: 'Stinky Planets', desc: 'Your planets hit twice as hard', needs: [['w', 'garlic'], ['w', 'orbit']] },
+    prism: { icons: ['⚡', '🌈'], name: 'Prism', desc: 'Lightning jumps further, the rainbow gets wider', needs: [['w', 'zap'], ['w', 'rainbow']] },
+    airstrike: { icons: ['🛩️', '🧨'], name: 'Air Strike', desc: 'Your wingmen fire rockets too', needs: [['w', 'wingmen'], ['w', 'rockets']] },
+    starlight: { icons: ['✨', '🌟'], name: 'Starlight', desc: 'Your beams throw stars as well', needs: [['w', 'beam'], ['w', 'spread']] },
+    gravity: { icons: ['🪐', '🧲'], name: 'Gravity Well', desc: 'Your planets eat enemy bullets', needs: [['w', 'orbit'], ['p', 'magnet']] },
+    lovebomb: { icons: ['💘', '🧨'], name: 'Love Bombs', desc: 'Love missiles explode', needs: [['w', 'hearts'], ['w', 'rockets']] },
+  };
+  const SYNERGY_IDS = Object.keys(SYNERGIES);
+
+  // which weapon a bullet belongs to, and every place damage can come from (for the run summary)
+  const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special' };
+  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm'];
+
+  // Hats: just for fun (they do nothing in the game). Every game wins tickets 🎟️ (like an arcade's prize counter): trade them for hats.
+  const HATS = {
+    cap: { icon: '🧢', name: 'Cap', tickets: 3 },
+    bow: { icon: '🎀', name: 'Bow', tickets: 8 },
+    top: { icon: '🎩', name: 'Top Hat', tickets: 15 },
+    sun: { icon: '👒', name: 'Sun Hat', tickets: 25 },
+    grad: { icon: '🎓', name: 'Graduate', tickets: 35 },
+    helmet: { icon: '⛑️', name: 'Rescue Helmet', tickets: 50 },
+    crown: { icon: '👑', name: 'Crown', tickets: 70 },
+  };
+  const HAT_IDS = Object.keys(HATS);
+  // tickets for one game: one for playing, more for points, for winning and for ascending
+  function ticketsFor({ score = 0, rank = 99, ascended = false } = {}) {
+    return Math.min(10, 1 + Math.floor(Math.max(0, score) / 50000) + (rank === 1 ? 3 : 0) + (ascended ? 3 : 0));
+  }
+
   // is `k` really one of this table's own entries? (not something every object has, like "constructor" or "__proto__")
   const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -451,6 +523,15 @@
       this.shop = shopFor(0);
       this.shopHold = null;
       this.alive = true;
+      this.relics = {}; // relics found (id -> true): they last the whole game
+      this.pacts = {}; // deals taken (id -> true)
+      this.syn = {}; // synergies found (id -> true)
+      this.relicPending = []; // opened chests waiting for you to choose (the rarity of each)
+      this.chick = false; // the Phoenix Egg has hatched (it only works once)
+      this.dmg = {}; // damage done, by where it came from (for the run summary)
+      this.src = 'beam'; // what is doing the damage right now
+      this.stormT = 1;
+      this.dealSeen = false;
     }
 
     emit(e) {
@@ -486,6 +567,11 @@
       this.shop = shopFor(i, tier);
       this.handT = 2;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
+      if (this.relics.piggy) {
+        this.coins += 6;
+        this.emit({ type: 'text', text: '🐷 +6 🪙', x: this.player.x, y: this.player.y - 50, color: '#ffd23f' });
+      }
+      this.checkSynergies();
       this.emit({ type: 'sfx', name: 'level' });
     }
 
@@ -514,11 +600,13 @@
       }
       // a boss met later than usual is tougher, as you will be too
       const nominal = ROUNDS[this.round].tier ?? this.round;
-      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
+      // (and a little tougher again the further in you are, as you carry more relics)
+      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
         t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
+        fury: 1 + Math.max(0, this.tier - 2) * 0.05, // (later bosses attack faster)
         rageAt: mods.berserk ? 0.75 : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
       };
       this.emit({ type: 'boss', boss: this.boss.id, mods: pb.mods });
@@ -544,7 +632,15 @@
       this.phaseT = 0;
       this.effects = {};
       if (this.passives.heart) this.hearts = Math.min(this.maxHearts, this.hearts + 1); // a breather
-      this.dealCards();
+      // a chest you did not fly into opens by itself; a shrine nobody visited goes away
+      for (const k of this.pickups) {
+        if (k.kind === 'chest' && !k.gone) this.openChest(k);
+        else if (k.kind === 'shrine') k.gone = true;
+      }
+      this.pickups = this.pickups.filter((k) => !k.gone);
+      this.dealSeen = false;
+      // (a chest's relics already on the table stay as they are)
+      if (!(this.cards && this.cards[0] && this.cards[0].chest)) this.dealCards();
     }
 
     finish() {
@@ -580,9 +676,176 @@
       return !!ev && !this.evolved[id] && (this.weapons[id] || 0) >= WEAPONS[id].max && (this.passives[ev.with] || 0) >= 1;
     }
 
+    // ---- relics, deals and synergies ----
+
+    critChance() {
+      return this.relics.clover ? 0.16 : 0.08;
+    }
+
+    // what a shop item costs you (the Greedy Deal puts the prices up)
+    priceOf(item) {
+      return Math.round(item.price * (this.pacts.greed ? 1.5 : 1));
+    }
+
+    // the Golden Crown and the Chaos Deal make every point worth more
+    scoreMult() {
+      return (this.relics.crown ? 1.25 : 1) * (this.pacts.chaos ? 1.3 : 1);
+    }
+
+    tally(n) {
+      if (n > 0) this.dmg[this.src] = (this.dmg[this.src] || 0) + n;
+    }
+
+    // where your damage came from (the top five, in per cent), for the run summary
+    damageShare() {
+      const all = Object.entries(this.dmg);
+      const tot = all.reduce((s, [, v]) => s + v, 0);
+      if (!tot) return [];
+      return all.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => [k, Math.round((v / tot) * 100)]);
+    }
+
+    // a chest's three relics: one of the chest's own rarity, two more no rarer than it
+    relicCards(rarity) {
+      const order = ['common', 'rare', 'legendary'];
+      const top = Math.max(0, order.indexOf(rarity));
+      const free = RELIC_IDS.filter((id) => !this.relics[id]);
+      const cards = [];
+      const add = (id) => {
+        free.splice(free.indexOf(id), 1);
+        cards.push({ kind: 'relic', id, level: 0, rarity: RELICS[id].rarity, chest: true });
+      };
+      const same = free.filter((id) => RELICS[id].rarity === order[top]);
+      if (same.length) add(same[Math.floor(this.random() * same.length)]);
+      while (cards.length < 3) {
+        const pool = free.filter((id) => order.indexOf(RELICS[id].rarity) <= top);
+        if (!pool.length) break;
+        const total = pool.reduce((s, id) => s + RARITY[RELICS[id].rarity].w, 0);
+        let r = this.random() * total;
+        add(pool.find((id) => (r -= RARITY[RELICS[id].rarity].w) <= 0) || pool[0]);
+      }
+      if (!cards.length) cards.push({ kind: 'coins', id: 'coins', level: 0, chest: true }, { kind: 'heal', id: 'heal', level: 0, chest: true });
+      return cards;
+    }
+
+    // fly into a chest (or let the break open it): a relic to choose
+    openChest(k) {
+      k.gone = true;
+      this.relicPending.push(own(RARITY, k.rarity) ? k.rarity : 'common');
+      this.picks += 1;
+      for (let i = 0; i < 6; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: k.x, y: k.y, vx: this.rand(-200, 200), vy: this.rand(-320, -160), t: 0, life: 10, pop: 0.4 });
+      this.emit({ type: 'chest', rarity: k.rarity, x: k.x, y: k.y });
+      this.emit({ type: 'sfx', name: 'chest', x: k.x });
+      if (!this.cards) this.dealCards();
+    }
+
+    // a shrine: hover over it (with enough coins) to pray
+    shrineTick(k, dt) {
+      const p = this.player;
+      const near = Math.hypot(k.x - p.x, k.y - p.y) < 60;
+      if (near && this.coins >= k.cost && this.alive) {
+        k.hold = (k.hold || 0) + dt;
+        if (k.hold >= 0.8) this.pray(k);
+      } else {
+        k.hold = 0;
+        if (near && this.t - (k.nag || 0) > 1.2) {
+          k.nag = this.t;
+          this.emit({ type: 'text', text: `🪙 ${k.cost} needed`, x: k.x, y: k.y - 70, color: '#ff8a8a' });
+        }
+      }
+      if (k.t > k.life) k.gone = true;
+    }
+
+    pray(k) {
+      k.gone = true;
+      this.coins -= k.cost;
+      const r = this.random();
+      let gift = 'nothing';
+      if (r < 0.25) {
+        gift = 'relic';
+        this.relicPending.push(this.random() < 0.3 ? 'rare' : 'common');
+        this.picks += 1;
+        if (!this.cards) this.dealCards();
+      } else if (r < 0.65) {
+        gift = 'gifts'; // (the likeliest)
+        for (const dx of [-50, 50]) this.pickups.push({ id: this.nextId++, kind: 'box', x: clamp(k.x + dx, 40, FIELD.w - 40), y: k.y - 30, vx: 0, vy: 70, t: 0, life: 12 });
+      } else if (r < 0.85) {
+        gift = 'heal';
+        this.hearts = this.maxHearts;
+      }
+      this.emit({ type: 'shrine', gift, x: k.x, y: k.y });
+      this.emit({ type: 'sfx', name: gift === 'nothing' ? 'buzz' : 'chime', x: k.x });
+    }
+
+    gainRelic(id) {
+      if (!own(RELICS, id) || this.relics[id]) return;
+      this.relics[id] = true;
+      if (id === 'love') {
+        this.maxHearts = Math.min(PLAYER.maxHearts, this.maxHearts + 2);
+        this.hearts = this.maxHearts;
+      }
+      if (id === 'wish') for (const w of Object.keys(this.weapons)) this.weapons[w] = Math.min(WEAPONS[w].max, this.weapons[w] + 1);
+      this.emit({ type: 'relic', id, rarity: RELICS[id].rarity });
+    }
+
+    makePact(id) {
+      if (!own(PACTS, id) || this.pacts[id]) return;
+      this.pacts[id] = true;
+      if (id === 'blood') {
+        this.maxHearts = Math.max(1, this.maxHearts - 1);
+        this.hearts = Math.min(this.hearts, this.maxHearts);
+      }
+      if (id === 'zombie') {
+        this.maxHearts = Math.min(PLAYER.maxHearts, this.maxHearts + 2);
+        this.hearts = Math.min(this.maxHearts, this.hearts + 2);
+      }
+      this.emit({ type: 'pact', id });
+      if (id === 'void') {
+        const leg = RELIC_IDS.filter((r) => RELICS[r].rarity === 'legendary' && !this.relics[r]);
+        if (leg.length) this.gainRelic(leg[Math.floor(this.random() * leg.length)]);
+      }
+    }
+
+    // two things that work together: found as soon as you have both
+    checkSynergies() {
+      for (const id of SYNERGY_IDS) {
+        if (this.syn[id]) continue;
+        if (SYNERGIES[id].needs.every(([t, k]) => ((t === 'w' ? this.weapons[k] : this.passives[k]) || 0) > 0)) {
+          this.syn[id] = true;
+          this.emit({ type: 'synergy', id });
+        }
+      }
+    }
+
+    // the Storm Cloud: a bolt of lightning every second
+    stormTick(dt) {
+      if (this.phase !== 'wave' && this.phase !== 'boss') return;
+      this.stormT -= dt;
+      if (this.stormT > 0) return;
+      this.stormT = 1;
+      const live = this.enemies.filter((e) => e.hp > 0 && e.y > 10 && e.y < FIELD.h);
+      const b = this.boss && !this.boss.entering ? this.boss : null;
+      const src = this.src;
+      this.src = 'storm';
+      if (b && (!live.length || this.random() < 0.5)) {
+        this.emit({ type: 'strike', x: b.x, y: b.y });
+        this.hurtBoss(6 * this.might());
+      } else if (live.length) {
+        const e = live[Math.floor(this.random() * live.length)];
+        this.emit({ type: 'strike', x: e.x, y: e.y });
+        this.damage(e, 5 * this.might(), true);
+      }
+      this.src = src;
+    }
+
     dealCards() {
       if (this.picks <= 0) {
         this.cards = null;
+        return;
+      }
+      this.cardHold = null;
+      // an opened chest comes first: three relics to choose from
+      if (this.relicPending.length) {
+        this.cards = this.relicCards(this.relicPending[0]);
         return;
       }
       const opts = this.cardOptions();
@@ -593,8 +856,15 @@
         const i = opts.findIndex((o) => (r -= o.w) <= 0);
         cards.push(opts.splice(i < 0 ? 0 : i, 1)[0]);
       }
+      // now and then the break offers a deal 😈 in place of the third card (one chance per break)
+      if (this.phase === 'break' && !this.dealSeen) {
+        this.dealSeen = true;
+        const open = PACT_IDS.filter((id) => !this.pacts[id] && (id !== 'blood' || this.maxHearts > 2));
+        if (cards.length === 3 && this.tier >= 1 && Object.keys(this.pacts).length < MAX_PACTS && open.length && this.random() < 0.35) {
+          cards[2] = { kind: 'pact', id: open[Math.floor(this.random() * open.length)], level: 0 };
+        }
+      }
       this.cards = cards;
-      this.cardHold = null;
     }
 
     cardRects() {
@@ -630,35 +900,44 @@
         if (card.id === 'armor') this.shield = Math.max(this.shield, 1);
       } else if (card.kind === 'coins') this.coins += 10;
       else if (card.kind === 'heal') this.hearts = this.maxHearts;
+      else if (card.kind === 'relic') this.gainRelic(card.id);
+      else if (card.kind === 'pact') this.makePact(card.id);
+      if (card.chest) this.relicPending.shift();
       this.picks = Math.max(0, this.picks - 1);
       this.emit({ type: 'picked', card });
       this.emit({ type: 'sfx', name: 'pick' });
+      this.checkSynergies();
       this.dealCards();
     }
 
     // Nobody picked in time: take a card at random.
     autoPick() {
       let n = 0;
-      while (this.picks > 0 && this.cards && n++ < 8) this.take(this.cards[Math.floor(this.random() * this.cards.length)]);
+      while (this.picks > 0 && this.cards && n++ < 8) {
+        // (never a deal: that has to be your own choice)
+        const safe = this.cards.filter((c) => c.kind !== 'pact');
+        const from = safe.length ? safe : this.cards;
+        this.take(from[Math.floor(this.random() * from.length)]);
+      }
     }
 
     // ---- scoring and resources ----
 
     // points from playing are multiplied by the no-hit multiplier (`raw` for bonuses that come from outside)
     addScore(n, raw = false) {
-      this.score += Math.round(raw ? n : n * this.noHitMult());
+      this.score += Math.round(raw ? n : n * this.noHitMult() * this.scoreMult());
     }
 
     noHitMult() {
       let m = 1;
       for (const [secs, mult] of NO_HIT) if (this.clean >= secs) m = mult;
-      return m;
+      return this.pacts && this.pacts.void ? Math.min(3, m) : m; // (the Void Deal caps it)
     }
 
     // how far along to the next step of the multiplier (0..1), and what that next step is
     noHitProgress() {
       const i = NO_HIT.findIndex(([secs]) => this.clean < secs);
-      if (i < 0) return { f: 1, next: null };
+      if (i < 0 || (this.pacts.void && NO_HIT[i][1] > 3)) return { f: 1, next: null };
       const [from] = NO_HIT[i - 1];
       const [to, mult] = NO_HIT[i];
       return { f: (this.clean - from) / (to - from), next: mult };
@@ -682,6 +961,7 @@
       if (!this.alive || this.specialCd > 0 || this.phase === 'break' || this.phase === 'idle') return false;
       const hero = HEROES[this.hero];
       this.specialCd = hero.special.cd;
+      this.src = 'special';
       const p = this.player;
       this.emit({ type: 'special', hero: this.hero });
       this.emit({ type: 'sfx', name: 'special' });
@@ -761,6 +1041,7 @@
     useBomb() {
       if (this.bombs <= 0 || !this.alive || !['wave', 'boss', 'cleared'].includes(this.phase)) return false;
       this.bombs -= 1;
+      this.src = 'bomb';
       const p = this.player;
       const cleared = this.foes.slice(0, 40).map((f) => [Math.round(f.x), Math.round(f.y)]);
       this.addScore(this.foes.length * SCORE.bombBullet);
@@ -779,6 +1060,7 @@
 
     tickSpecial(dt) {
       this.specialFx = Math.max(0, this.specialFx - dt);
+      this.src = 'special';
       if (this.hero === 'robo') {
         this.waveT -= dt;
         if (this.waveT <= 0) {
@@ -825,6 +1107,7 @@
       if (kind === 'magnet') this.effects.magnet = POWERS.magnet.dur;
       if (kind === 'smart') this.bombs = Math.min(6, this.bombs + 1);
       if (kind === 'nuke') {
+        this.src = 'power';
         this.noPop = true;
         for (const e of this.enemies) this.damage(e, 30);
         this.noPop = false;
@@ -839,6 +1122,17 @@
     // Sabotage from another player lands here (after a moment's warning).
     applyAttack(kind, n = 1, from = null, dur = 0) {
       if (!this.alive || this.phase === 'break' || this.phase === 'idle') return;
+      // the Ping Pong paddle sends a third of it on to your own target
+      if (this.relics.pong && this.random() < 1 / 3) {
+        this.emit({ type: 'attack', kind, n, dur, via: 'bounce' });
+        this.emit({ type: 'pong', kind, x: this.player.x, y: this.player.y });
+        return;
+      }
+      // the Crystal Ball halves it
+      if (this.relics.crystal) {
+        n = Math.max(1, Math.round(n / 2));
+        if (POWERS[kind] && POWERS[kind].dur) dur = (dur || POWERS[kind].dur) / 2;
+      }
       this.incoming.push({ kind, n, from, dur, at: this.t + 1.4 });
       this.emit({ type: 'incoming', kind, n, from });
       this.emit({ type: 'sfx', name: 'incoming' });
@@ -883,7 +1177,7 @@
       if (input.bomb) this.useBomb();
       if (input.buy != null) this.buySlot(input.buy);
       if (input.pick != null) this.pickCard(input.pick);
-      this.specialCd = Math.max(0, this.specialCd - dt);
+      this.specialCd = Math.max(0, this.specialCd - dt * (this.relics.battery ? 1.3 : 1));
       if (input.special) this.useSpecial(input);
       if (this.specialFx > 0) this.tickSpecial(dt);
 
@@ -929,6 +1223,7 @@
       this.updatePickups(dt);
       this.updateShop(dt);
       this.updateCards(dt);
+      if (this.relics.storm) this.stormTick(dt);
       // the no-hit clock runs while you fight
       if (this.phase === 'wave' || this.phase === 'boss') {
         const before = this.noHitMult();
@@ -970,7 +1265,7 @@
         this.dockBan -= dt;
         p.ty = Math.min(p.ty, FIELD.h - PLAYER.r - 4);
       }
-      const base = this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06;
+      const base = this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06 - (this.relics.boots ? 0.08 : 0);
       const k = 1 - Math.pow(base, dt * 60);
       const ox = p.x;
       p.x += (p.tx - p.x) * k;
@@ -1067,6 +1362,10 @@
       else if (id === 'invaders') {
         for (const row of [150, 230]) for (let i = 0; i < 6; i++) this.spawn('invader', { x: 90 + i * 92, y: -30, row });
       } else if (id === 'blackout') this.effects.fog = Math.max(this.effects.fog || 0, 5);
+      else if (id === 'shrine') {
+        // a shrine settles somewhere you can reach; it costs more in later rounds
+        this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.rand(110, FIELD.w - 110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
+      }
       this.emit({ type: 'happening', id, x: p.x });
       this.emit({ type: 'sfx', name: EVENTS[id] && EVENTS[id].good ? 'powerup' : 'incoming' });
     }
@@ -1091,7 +1390,7 @@
 
     spawn(kind, o = {}) {
       const def = ENEMIES[kind];
-      const hpScale = 1 + this.tier * 0.36;
+      const hpScale = (1 + this.tier * 0.42) * (this.pacts.chaos ? 1.3 : 1);
       const spT = Math.min(this.tier, 6); // (speeds stop climbing after a while; health keeps going)
       const e = {
         id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
@@ -1179,11 +1478,11 @@
     // ---- weapons ----
 
     fireRate() {
-      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.mutator === 'turbo' ? 1.3 : 1);
+      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.mutator === 'turbo' ? 1.3 : 1) * (this.pacts.fever ? 1.3 : 1);
     }
 
     might() {
-      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1);
+      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1);
     }
 
     // remember where you have been (the Wingmen fly along it, like options in the old shooters)
@@ -1219,7 +1518,7 @@
         this.cool[id] = every;
         return true;
       };
-      const shot = (x, y, vx, vy, d, extra = {}) => this.shots.push({ x, y, vx, vy, dmg: d * dmg, r: extra.r || 6, pierce: extra.pierce || 0, kind: extra.kind || 'beam', hit: new Set(), life: extra.life || 1.6 });
+      const shot = (x, y, vx, vy, d, extra = {}) => this.shots.push({ x, y, vx, vy, dmg: d * dmg, r: extra.r || 6, pierce: extra.pierce || 0, kind: extra.kind || 'beam', hit: new Set(), life: extra.life || 1.6, blast: extra.blast || 0 });
       // the orbiters and the garlic work even while docked (they are always around you)
       const W = this.weapons;
       const E = this.evolved;
@@ -1229,6 +1528,7 @@
         if (this.garlicT <= 0) {
           this.garlicT = 0.5;
           this.garlicPulse = 1; // the renderer throbs the aura on every tick
+          this.src = 'garlic';
           const rad = this.garlicRadius();
           const d = (W.garlic >= 3 ? 1.5 : 1) * (W.garlic >= 5 ? 1.5 : 1) * (E.garlic ? 2 : 1) * dmg;
           for (const e of this.enemies) {
@@ -1251,6 +1551,8 @@
         const lanes = E.beam ? [-32, -16, 0, 16, 32] : W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
         p.recoil = 1;
         for (const o of lanes) shot(p.x + o, p.y - 26, 0, -1000, E.beam ? 1.6 : 1, E.beam ? { pierce: 5, kind: 'mega', r: 9 } : { pierce: W.beam >= 5 ? 2 : 0 });
+        // Starlight: every other volley throws a pair of stars too
+        if (this.syn.starlight && (this.starTick = (this.starTick || 0) + 1) % 2 === 0) for (const s of [-1, 1]) shot(p.x + s * 10, p.y - 22, s * 240, -780, 0.8, { kind: 'star', r: 8 });
         this.emit({ type: 'sfx', name: 'pew', quiet: true, x: p.x });
       }
       if (W.spread && cd('spread', E.spread ? 0.32 : W.spread >= 4 ? 0.42 : W.spread >= 2 ? 0.5 : 0.6)) {
@@ -1263,7 +1565,8 @@
         this.emit({ type: 'sfx', name: 'twinkle', quiet: true, x: p.x });
       }
       if (W.zap && cd('zap', E.zap ? 0.55 : W.zap >= 3 ? 1.0 : 1.3)) {
-        const jumps = E.zap ? 9 : 1 + W.zap;
+        this.src = 'zap';
+        const jumps = (E.zap ? 9 : 1 + W.zap) + (this.syn.prism ? 3 : 0);
         const pts = [{ x: p.x, y: p.y }];
         const hit = new Set();
         let from = p;
@@ -1297,7 +1600,7 @@
       }
       if (W.hearts && cd('hearts', E.hearts ? 0.6 : W.hearts >= 4 ? 0.7 : W.hearts >= 2 ? 0.85 : 1.0)) {
         const n = E.hearts ? 5 : W.hearts >= 5 ? 3 : W.hearts >= 3 ? 2 : 1;
-        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? 4 : 3, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3 });
+        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? 4 : 3, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3, blast: this.syn.lovebomb ? 50 : 0 });
         this.emit({ type: 'sfx', name: 'boing', quiet: true, x: p.x });
       }
       if (W.wingmen && cd('wingmen', E.wingmen ? 0.2 : W.wingmen >= 3 ? 0.26 : 0.34)) {
@@ -1310,12 +1613,18 @@
         }
         this.emit({ type: 'sfx', name: 'option', quiet: true, x: p.x });
       }
+      // Air Strike: the wingmen launch little rockets too
+      if (this.syn.airstrike && W.wingmen && cd('airstrike', 2)) {
+        for (const o of this.wingmen()) this.shots.push({ x: o.x, y: o.y - 12, vx: 0, vy: -140, dmg: (1.6 + (W.rockets || 0) * 0.4) * dmg, r: 8, pierce: 0, kind: 'rocket', hit: new Set(), life: 0.9, blast: 44, cluster: false });
+        this.emit({ type: 'sfx', name: 'rocket', quiet: true, x: p.x });
+      }
       if (W.rainbow) {
         // a laser straight up: it hurts everything in its column, a few times a second
         this.rainbowOn = true;
         if (cd('rainbow', 0.1)) {
+          this.src = 'rainbow';
           const lanes = E.rainbow ? [-22, 22] : [0];
-          const half = E.rainbow ? 26 : 6 + W.rainbow * 3;
+          const half = (E.rainbow ? 26 : 6 + W.rainbow * 3) + (this.syn.prism ? 6 : 0);
           const d = (E.rainbow ? 1.3 : 0.35 + W.rainbow * 0.12) * dmg;
           for (const off of lanes) {
             const lx = p.x + off;
@@ -1373,6 +1682,7 @@
 
     updateShots(dt) {
       for (const s of this.shots) {
+        this.src = SHOT_SRC[s.kind] || 'beam';
         if (s.kind === 'rocket') {
           // rockets speed up as they climb, and go off on the first thing they touch (or at the end of their fuse)
           s.vy -= 900 * dt;
@@ -1415,6 +1725,11 @@
             e.ky = s.vy / v;
             this.damage(e, s.dmg);
             s.hit.add(e.id);
+            if (s.blast) {
+              // a Love Bomb goes off
+              this.explodeRocket(s);
+              break;
+            }
             if (s.pierce-- <= 0) {
               s.life = 0;
               break;
@@ -1423,9 +1738,10 @@
         }
         const b = this.boss;
         if (s.life > 0 && b && !b.entering && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) {
-          const crit = this.random() < 0.08;
+          const crit = this.random() < this.critChance();
           this.hurtBoss(s.dmg * (crit ? 2 : 1));
           this.emit({ type: 'dmg', x: s.x, y: s.y, n: s.dmg * (crit ? 2 : 1), crit, boss: true });
+          if (s.blast) this.explodeRocket(s);
           s.life = 0;
         }
       }
@@ -1433,7 +1749,21 @@
       // orbiters: contact damage, once in a while per enemy
       const orbs = this.orbiters();
       if (orbs.length) {
-        const d = (this.weapons.orbit >= 3 ? 2 : 1.5) * (this.evolved.orbit ? 2 : 1) * this.might();
+        this.src = 'orbit';
+        // Gravity Well: the planets eat enemy bullets
+        if (this.syn.gravity && this.foes.length) {
+          let ate = null;
+          this.foes = this.foes.filter((f) => {
+            const hit = orbs.some((o) => Math.abs(f.x - o.x) < 18 + f.r && Math.abs(f.y - o.y) < 18 + f.r);
+            if (hit) ate = f;
+            return !hit;
+          });
+          if (ate && this.t - (this.lastEat || 0) > 0.1) {
+            this.lastEat = this.t;
+            this.emit({ type: 'eat', x: ate.x, y: ate.y });
+          }
+        }
+        const d = (this.weapons.orbit >= 3 ? 2 : 1.5) * (this.evolved.orbit ? 2 : 1) * (this.syn.stinky ? 2 : 1) * this.might();
         for (const o of orbs) {
           for (const e of this.enemies) {
             if (Math.hypot(e.x - o.x, e.y - o.y) < e.r + 14 && (e.hitT.orbit || 0) <= this.t) {
@@ -1452,8 +1782,9 @@
 
     damage(e, d, quiet = false) {
       if (e.hp <= 0) return;
-      const crit = !quiet && this.random() < 0.08; // now and then a critical hit: double damage, a big number
+      const crit = !quiet && this.random() < this.critChance(); // now and then a critical hit: double damage, a big number
       if (crit) d *= 2;
+      this.tally(Math.min(d, e.hp));
       e.hp -= d;
       e.flash = 0.12;
       if (!quiet) this.emit({ type: 'dmg', x: e.x, y: e.y - e.r, n: d, crit });
@@ -1499,6 +1830,18 @@
       }
       // a defused bomb: no blast
       if (e.kind === 'bomb' && e.stage === 'fuse') this.emit({ type: 'text', text: 'DEFUSED!', x: e.x, y: e.y - 30, color: '#7dffb0' });
+      // the Volcano: it erupts, and the fire catches whatever is close (only a couple of eruptions deep)
+      if (this.relics.volcano && (this.erupting || 0) < 2 && !this.noPop) {
+        this.erupting = (this.erupting || 0) + 1;
+        const src = this.src;
+        this.src = 'volcano';
+        const d = 1.2 * this.might();
+        for (const o of this.enemies) if (o !== e && o.hp > 0 && Math.hypot(o.x - e.x, o.y - e.y) < 62 + o.r) this.damage(o, d, true);
+        this.src = src;
+        this.erupting -= 1;
+        this.emit({ type: 'erupt', x: e.x, y: e.y });
+      }
+      if (this.relics.bone && this.random() < 0.01) this.pickups.push({ id: this.nextId++, kind: 'heart', x: e.x, y: e.y, vx: 0, vy: -60, t: 0, life: 10 });
       this.burst(e, 14);
       this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true, x: e.x });
       // drops: XP always, sometimes a coin, now and then a gift
@@ -1531,6 +1874,7 @@
         }
         return;
       }
+      this.tally(Math.min(d, b.hp));
       b.hp -= d;
       b.flash = 0.1;
       b.lastHit = b.t;
@@ -1538,6 +1882,7 @@
         b.enraged = true;
         this.emit({ type: 'text', text: b.def.sweat ? 'SWEATY MODE! 💦' : 'ENRAGED!', x: b.x, y: b.y - 90, color: b.def.sweat ? '#7fd8ff' : '#ff5a5a', big: true });
         this.emit({ type: 'sfx', name: 'roar' });
+        this.emit({ type: 'enraged', boss: b.id, x: b.x, y: b.y });
       }
       if (b.hp <= 0) this.bossDown();
     }
@@ -1552,6 +1897,13 @@
       this.emit({ type: 'flash' });
       // a shower of loot
       for (let i = 0; i < 14; i++) this.pickups.push({ id: this.nextId++, kind: i % 3 ? 'gem5' : 'coin', value: i % 3 ? 5 : 3, x: b.x + this.rand(-60, 60), y: b.y + this.rand(-40, 40), vx: this.rand(-160, 160), vy: this.rand(-200, 0), t: 0, life: 14 });
+      // and a treasure chest 🧰: open it for a relic (rarer ones later in the game)
+      if (!b.def.final) {
+        const roll = this.random();
+        const rarity = roll < 0.05 + this.tier * 0.035 ? 'legendary' : roll < 0.4 + this.tier * 0.055 ? 'rare' : 'common';
+        this.pickups.push({ id: this.nextId++, kind: 'chest', rarity, x: clamp(b.x, 80, FIELD.w - 80), y: clamp(b.y, 60, 400), vx: 0, vy: 0, t: 0, life: 999 });
+        this.emit({ type: 'chestDrop', rarity, x: b.x, y: b.y });
+      }
       this.boss = null;
       this.foes = [];
       this.beams = [];
@@ -1803,14 +2155,14 @@
       }
       // attacks
       b.attacks.forEach(([kind, every, o], i) => {
-        b.cd[i] -= dt * speed;
+        b.cd[i] -= dt * speed * (b.fury || 1);
         if (b.cd[i] > 0) return;
         b.cd[i] = every;
         this.bossAttack(b, kind, o);
       });
       if (b.enraged && b.rage.length) {
         b.rage.forEach(([kind, every, o], i) => {
-          b.rcd[i] -= dt;
+          b.rcd[i] -= dt * (b.fury || 1);
           if (b.rcd[i] > 0) return;
           b.rcd[i] = every;
           this.bossAttack(b, kind, o);
@@ -1926,7 +2278,7 @@
         for (const l of this.later.filter((x) => x.t <= 0)) l.fn();
         this.later = this.later.filter((x) => x.t > 0);
       }
-      const fs = this.mutator === 'turbo' ? 1.15 : 1;
+      const fs = (this.mutator === 'turbo' ? 1.15 : 1) * (this.pacts.fever ? 1.15 : 1);
       for (const f of this.foes) {
         f.x += f.vx * dt * fs;
         f.y += f.vy * dt * fs;
@@ -1949,8 +2301,8 @@
         } else if (f.life > 0 && !f.grazed && d < f.r + PLAYER.r + 18 && p.inv <= 0 && !this.docked) {
           f.grazed = true;
           this.grazes += 1;
-          this.addScore(SCORE.graze);
-          this.specialCd = Math.max(0, this.specialCd - 0.2);
+          this.addScore(SCORE.graze * (this.relics.shades ? 3 : 1));
+          this.specialCd = Math.max(0, this.specialCd - (this.relics.shades ? 0.5 : 0.2));
           if (this.t - (this.lastGraze || 0) > 0.06) {
             this.lastGraze = this.t;
             this.emit({ type: 'graze', x: (f.x + p.x) / 2, y: (f.y + p.y) / 2 });
@@ -1990,6 +2342,14 @@
         this.emit({ type: 'sfx', name: 'shield', x: p.x });
         return;
       }
+      // the Teddy Bear shrugs off one hit in seven
+      if (this.relics.teddy && this.random() < 1 / 7) {
+        p.inv = 1.2;
+        this.breathingRoom(110);
+        this.emit({ type: 'teddy', x: p.x, y: p.y });
+        this.emit({ type: 'sfx', name: 'shield', x: p.x });
+        return;
+      }
       this.hearts -= 1;
       p.inv = 2;
       if (this.noHitMult() > 1) this.emit({ type: 'multLost', mult: this.noHitMult() });
@@ -2001,6 +2361,20 @@
       this.emit({ type: 'hurt', by, hearts: this.hearts });
       this.emit({ type: 'shake', n: 16 });
       this.emit({ type: 'sfx', name: 'hurt', x: p.x });
+      if (this.hearts <= 0 && this.relics.chick && !this.chick) {
+        // the Phoenix Egg hatches: you are back, with 2 hearts
+        this.chick = true;
+        this.hearts = Math.min(2, this.maxHearts);
+        p.inv = 3;
+        this.breathingRoom(260);
+        this.emit({ type: 'reborn', x: p.x, y: p.y });
+        this.emit({ type: 'sfx', name: 'chime' });
+        return;
+      }
+      if (this.relics.hourglass && this.hearts > 0) {
+        this.warpT = Math.max(this.warpT, 3);
+        this.emit({ type: 'warp', x: p.x, y: p.y, relic: true });
+      }
       if (this.hearts <= 0) {
         this.alive = false;
         this.phase = 'dead';
@@ -2023,8 +2397,19 @@
           if (k.t > k.life) k.gone = true;
           continue;
         }
+        if (k.kind === 'shrine') {
+          this.shrineTick(k, dt);
+          continue;
+        }
+        if (k.kind === 'chest') {
+          // it floats down, then waits for you
+          k.y = Math.min(k.y + 140 * dt, 560);
+          if (this.alive && Math.hypot(k.x - p.x, k.y - p.y) < 58) this.openChest(k);
+          continue;
+        }
         const d = Math.hypot(k.x - p.x, k.y - p.y);
-        if (k.kind !== 'box' && d < magnet) {
+        const popping = k.pop && k.t < k.pop; // (loot bursting out of a chest flies free for a moment)
+        if (k.kind !== 'box' && d < magnet && !popping) {
           const a = Math.atan2(p.y - k.y, p.x - k.x);
           const sp = 320 + (magnet - d) * 3;
           k.vx = Math.cos(a) * sp;
@@ -2035,7 +2420,7 @@
         }
         k.x = clamp(k.x + k.vx * dt, 10, FIELD.w - 10);
         k.y += k.vy * dt;
-        if (d < PLAYER.r + 20) this.collect(k);
+        if (d < PLAYER.r + 20 && !popping) this.collect(k);
         if (k.t > k.life || k.y > FIELD.h + 20) k.gone = true;
       }
       this.pickups = this.pickups.filter((k) => !k.gone);
@@ -2047,7 +2432,7 @@
         this.gainXp(k.value || 1);
         this.emit({ type: 'sfx', name: 'gem', quiet: true, x: k.x });
       } else if (k.kind === 'coin') {
-        const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25) * (this.mutator === 'gold' ? 2 : 1));
+        const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25) * (this.mutator === 'gold' ? 2 : 1) * (this.pacts.greed ? 2 : 1));
         this.coins += v;
         this.emit({ type: 'sfx', name: 'coin', quiet: true, x: k.x });
       } else if (k.kind === 'hand') {
@@ -2058,9 +2443,10 @@
         this.coins += 2;
         this.player.squash = 1;
         // every second high-five heals a heart
-        if (this.hearts < this.maxHearts) {
+        // (every one with the Lucky Glove; none at all after the Zombie Deal)
+        if (this.hearts < this.maxHearts && !this.pacts.zombie) {
           this.fives = (this.fives || 0) + 1;
-          if (this.fives >= 2) {
+          if (this.fives >= (this.relics.glove ? 1 : 2)) {
             this.fives = 0;
             this.hearts += 1;
             this.emit({ type: 'healed', x: k.x, y: k.y });
@@ -2068,6 +2454,15 @@
         }
         this.emit({ type: 'highfive', x: k.x, y: k.y });
         this.emit({ type: 'sfx', name: 'pop', x: k.x });
+      } else if (k.kind === 'heart') {
+        // a heart from the Lucky Bone (coins instead when you are full)
+        if (this.hearts < this.maxHearts) {
+          this.hearts += 1;
+          this.emit({ type: 'healed', x: k.x, y: k.y });
+        } else {
+          this.coins += 3;
+          this.emit({ type: 'text', text: '+3 🪙', x: k.x, y: k.y - 30, color: '#ffe14d' });
+        }
       } else if (k.kind === 'box') {
         const pool = this.random() < 0.6 ? ATTACK_IDS : POWER_IDS.filter((x) => !POWERS[x].attack);
         this.power = pool[Math.floor(this.random() * pool.length)];
@@ -2088,13 +2483,14 @@
     buySlot(i) {
       const item = this.shop[i];
       if (!item || !this.alive || this.phase === 'idle') return false;
-      if (this.coins < item.price) {
-        this.emit({ type: 'text', text: `🪙 ${item.price} needed`, x: this.player.x, y: this.player.y - 50, color: '#ff8a8a' });
+      const price = this.priceOf(item);
+      if (this.coins < price) {
+        this.emit({ type: 'text', text: `🪙 ${price} needed`, x: this.player.x, y: this.player.y - 50, color: '#ff8a8a' });
         this.emit({ type: 'sfx', name: 'buzz' });
         return false;
       }
-      this.coins -= item.price;
-      this.emit({ type: 'bought', item: item.id, price: item.price, slot: i });
+      this.coins -= price;
+      this.emit({ type: 'bought', item: item.id, price, slot: i });
       this.emit({ type: 'sfx', name: 'buy' });
       this.activate(item.id, 'shop');
       return true;
@@ -2117,15 +2513,16 @@
       if (!slot) return;
       if (!this.shopHold || this.shopHold.id !== slot.item.id) this.shopHold = { id: slot.item.id, t: 0, done: false };
       if (this.shopHold.done) return;
-      if (this.coins < slot.item.price) {
+      const price = this.priceOf(slot.item);
+      if (this.coins < price) {
         this.shopHold.t = 0;
         return;
       }
       this.shopHold.t += dt;
       if (this.shopHold.t >= BUY_HOLD) {
         this.shopHold.done = true;
-        this.coins -= slot.item.price;
-        this.emit({ type: 'bought', item: slot.item.id, price: slot.item.price });
+        this.coins -= price;
+        this.emit({ type: 'bought', item: slot.item.id, price });
         this.emit({ type: 'sfx', name: 'buy' });
         this.activate(slot.item.id, 'shop');
       }
@@ -2163,6 +2560,7 @@
         x: Math.round(p.x), y: Math.round(p.y), h: this.hearts, mh: this.maxHearts, s: this.shield, sc: this.score, c: this.coins, lv: this.level,
         al: this.alive ? 1 : 0, ph: this.phase, ch: this.chain, pw: this.power, fx: Object.keys(this.effects), e, f,
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
+        rl: Object.keys(this.relics), pc: Object.keys(this.pacts), sy: Object.keys(this.syn), ev: Object.keys(this.evolved), dm: this.damageShare(), bc: this.bestChain, gz: this.grazes,
         w: this.weapons, bb: this.bombs, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
       };
     }
@@ -2177,6 +2575,7 @@
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, tierFor,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
+    RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
   };
 });

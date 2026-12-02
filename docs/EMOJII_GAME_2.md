@@ -35,6 +35,33 @@ purple-and-blue party look, its two tunes and its laugh).
   Rainbow), 🧨 Firecrackers (rockets with blasts; 🎆 Fireworks Show). **Upgrades:** 🎒 Bomb Bag, 👟 Zoomies.
   Up to 5 upgrades now. **Heroes:** 🤖 Robo (🔆 Wave Cannon) and 👽 Alien (🌀 Time Warp).
 
+## Treasure, deals and combos (the roguelite layer)
+- **Relics** (`RELICS`, 17): treasures that last the whole game, in three rarities (common blue, rare purple,
+  legendary gold). Every boss but the last drops a **chest** 🧰 (rarer ones later in the game) that floats down and
+  waits: fly into it (or the break opens it) and pick 1 of 3 relics, one as rare as the chest, none rarer. For
+  example 🍀 double crits, 🧸 shrug off 1 hit in 7, 🌋 kills erupt, 🏓 a third of incoming sabotage bounces on to
+  your target, 🔮 sabotage halved, 👑 points ×1.25, ⛈️ lightning every second, 🌠 every weapon +1, 🐣 one revive.
+- **Deals** 😈 (`PACTS`, 6): from round 2, a break may (35%) offer a deal in place of its third card: something big
+  at a price (🩸 +50% damage / −1 heart, 💸 double coins / dearer shop, 🎲 points ×1.3 / tougher enemies,
+  🔥 faster shooting / faster enemy bullets, 🧟 +2 hearts / no healing high fives, 🕳️ a legendary relic / no-hit
+  bonus capped at ×3). At most 3 a game, and never taken for you when time runs out.
+- **Synergies** (`SYNERGIES`, 6): two weapons (or a weapon and an upgrade) team up the moment you have both, with an
+  animation of the two crashing together: 🧄+🪐 Stinky Planets, ⚡+🌈 Prism, 🛩️+🧨 Air Strike, ✨+🌟 Starlight,
+  🪐+🧲 Gravity Well (planets eat bullets), 💘+🧨 Love Bombs.
+- **Shrines** ⛩️: a surprise event from round 2. Hover over one with the coins (10, +3 per tier) to pray: a relic
+  (25%), two gifts (40%), a full heal (20%) or nothing. Unvisited ones fade away.
+- **Combo counter:** a chain of 5+ kills shows on the right, growing and changing colour, with a timer bar.
+- **Run summary:** the results show your build (weapons with levels, ★ evolved, relics by rarity, deals, synergies),
+  where your damage came from (the top 5 sources as bars: every hit is tallied by `Arena.src`), your best chain and
+  near misses.
+- **Hats** 🎩 (`HATS`): only for looks. Every game wins **tickets** 🎟️ (`ticketsFor`: 1 for playing, +1 per 50,000
+  points, +3 for a win, +3 for ascending, 10 at most), kept on the device like the best score. Trade them for hats in
+  the 🎩 Hats wardrobe on the home screen (Cap at 3 ... Crown at 70); the results say when a game wins you a new one.
+  Hats show in the lobby, on the minis and on the podium; the server checks them and some robots wear them too.
+- **Tougher later, to match the treasure:** enemy health climbs 42% per tier, bosses get +7% health per tier and
+  attack faster from tier 3. In robot simulations about 3.3 of 8 robots ascend in Full (3.4 before relics) and 2.6 in
+  Extended (2.25 before).
+
 ## How it plays
 - **Everybody plays their own arena** (like a falling-block battle royale). Your hero follows the mouse; weapons fire by
   themselves (a vertical shooter with a pinch of Vampire Survivors).
@@ -57,7 +84,7 @@ purple-and-blue party look, its two tunes and its laugh).
   mid-fight deals a strip of quick-pick cards at the top: fly into one to take it (or they wait for the break).
 - **Quick shop:** hovering an item buys it in 0.2 s; prices are lower and coins drop more often.
 - **Wiki:** 📖 on the home screen and in the lobby: tabs of big emoji cards (heroes, weapons and evolutions,
-  upgrades, shop, enemies, bosses, effects, twists, scoring), one short line each, read from the same descriptions
+  upgrades, relics, deals, synergies, shop, enemies, bosses, surprises, effects, twists, scoring), one short line each, read from the same descriptions
   the game uses (`desc` / `text` in rules.js). In a match, standing on a shop item or a level-up card shows its line.
 - **No-hit multiplier:** every point is multiplied the longer you fight without losing a heart: ×1.5 after 10 s,
   ×2 at 22 s, ×3 at 36 s, ×4 at 52 s, ×5 at 70 s. A lost heart resets it (a shield taking the hit saves it); the
@@ -91,6 +118,10 @@ purple-and-blue party look, its two tunes and its laugh).
 - Your face reacts (Smiley pulls faces; the other heroes get a sign over their head), leaves afterimages when you move
   fast and bobs when idle. The panel's score counts up, a lost heart breaks and falls, coins flip when they change, and
   upgrade cards are dealt in. Level-up cards mid-fight sit at the top, or low during a boss fight.
+- A boss's chest floats down in a pillar of its rarity's light and bursts into coins; relic cards glow in their
+  rarity's colour and deal cards smoulder red; a relic you take rises in a pillar of light with its name. An ENRAGED
+  boss swells up, rings burst off it and the screen flushes red. The panel's treasure row shows your relics (with
+  their rarity's glow) and deals, and your synergies sit beside your weapons.
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
@@ -113,7 +144,8 @@ purple-and-blue party look, its two tunes and its laugh).
 - `public/js/emoji/rules.js` — the shared rules and the `Arena` (browser `<script>` and Node `require`).
 - `server/emoji/engine.js` — the match clock, robots' arenas, attacks, knockouts, results. `brain.js` — robot pilots.
 - `server/emoji/index.js` — the `/emoji` socket namespace. Clients send arena snapshots (~9/s); the server relays them
-  as `minis` (8/s), and delivers `incoming` attacks.
+  as `minis` (8/s), and delivers `incoming` attacks. Snapshots also carry the run (relics, deals, synergies, damage
+  shares), checked against the tables by `sanitizeSnap`.
 - Client: `net.js`, `game.js` (runs your arena, input, HUD), `render.js` (canvas), `sound.js`, `main.js` (screens).
 - Testing: `/emoji?test` exposes `window.__emoji.step(ms)` to drive frames by hand (a hidden browser pane runs no
   animation frames). `EMO_TEST_PACE` speeds up the server clock.

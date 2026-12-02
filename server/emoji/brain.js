@@ -77,8 +77,8 @@ function botInput(a, brain, dt) {
       brain.goal = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
       return input;
     }
-    const want = a.shopRects().find((r) => a.coins >= r.item.price && ['heal', 'shield'].includes(r.item.id) && (r.item.id !== 'heal' || a.hearts < a.maxHearts));
-    const attack = a.shopRects().find((r) => a.coins >= r.item.price + 6 && R.POWERS[r.item.id]?.attack);
+    const want = a.shopRects().find((r) => a.coins >= a.priceOf(r.item) && ['heal', 'shield'].includes(r.item.id) && (r.item.id !== 'heal' || a.hearts < a.maxHearts));
+    const attack = a.shopRects().find((r) => a.coins >= a.priceOf(r.item) + 6 && R.POWERS[r.item.id]?.attack);
     const pick = want || attack;
     if (pick && a.phase === 'break') brain.goal = { x: pick.x + pick.w / 2, y: pick.y + pick.h / 2 };
     else brain.goal = { x: FIELD.w / 2 + Math.sin(a.t) * 120, y: FIELD.h * 0.7 };
@@ -87,7 +87,7 @@ function botInput(a, brain, dt) {
 
   // mid-fight shopping: a quick dash for a heal when it is quiet near the bottom
   if (a.hearts <= 1 && a.dockBan <= 0) {
-    const heal = a.shopRects().find((r) => r.item.id === 'heal' && a.coins >= r.item.price);
+    const heal = a.shopRects().find((r) => r.item.id === 'heal' && a.coins >= a.priceOf(r.item));
     if (heal && !a.foes.some((f) => f.y > FIELD.h - 200)) {
       brain.goal = { x: heal.x + heal.w / 2, y: FIELD.h + 60 };
       return { ...input, x: brain.goal.x, y: brain.goal.y };
@@ -112,7 +112,9 @@ function botInput(a, brain, dt) {
       cost += Math.abs(x - prefX) * 0.35 + Math.abs(y - prefY) * 0.25 + ring * 4;
       for (const k of a.pickups) {
         const d = Math.hypot(k.x - x, k.y - y);
-        if (d < 160) cost -= (160 - d) * (k.kind === 'hand' || k.kind === 'box' ? 0.5 : 0.15);
+        // (hands, gifts, chests and hearts are worth a detour; a shrine only with the coins for it)
+        const pull = k.kind === 'chest' ? 0.8 : k.kind === 'hand' || k.kind === 'box' || k.kind === 'heart' ? 0.5 : k.kind === 'shrine' ? (a.coins >= k.cost ? 0.6 : 0) : 0.15;
+        if (d < 160) cost -= (160 - d) * pull;
       }
       if (cost < bestCost) {
         bestCost = cost;
@@ -128,7 +130,10 @@ function botInput(a, brain, dt) {
 // a robot's upgrade taste: weapons it has first, then new weapons, then passives
 function botPick(a) {
   if (!a.cards) return;
-  const score = (c) => (c.kind === 'evolve' ? 9 : c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
+  // relics are always good; a deal is a gamble only some robots take
+  const deal = Math.random() < 0.3;
+  const rank = { legendary: 3, rare: 2, common: 1 };
+  const score = (c) => (c.kind === 'relic' ? 10 + (rank[c.rarity] || 0) : c.kind === 'pact' ? (deal ? 12 : 0) : c.kind === 'evolve' ? 9 : c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
   const best = [...a.cards].sort((x, y) => score(y) - score(x))[0];
   a.take(best);
 }

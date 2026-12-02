@@ -435,7 +435,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.shadowBlur = 22;
       emo(ctx, k, '🎁', q.x, q.y + bob, 44, { rot: Math.sin(t * 4) * 0.15, alpha: fade });
       ctx.restore();
-    }
+    } else if (q.kind === 'heart') {
+      ctx.save();
+      ctx.shadowColor = '#ff6b81';
+      ctx.shadowBlur = 18;
+      emo(ctx, k, '❤️', q.x, q.y + bob, 32 * (1 + Math.sin(t * 9) * 0.1), { alpha: fade });
+      ctx.restore();
+    } else if (q.kind === 'chest') drawChest(ctx, k, q, t);
+    else if (q.kind === 'shrine') drawShrine(ctx, k, q, t, a, fade);
   }
 
   // ---- enemies ----
@@ -797,6 +804,88 @@ function bar(ctx, x, y, w, h, f, color) {
   ctx.fill();
 }
 
+// a boss's treasure chest: a pillar of light in the colour of its rarity, turning rays, rising sparkles
+function drawChest(ctx, k, q, t) {
+  const rar = R.RARITY[q.rarity] || R.RARITY.common;
+  const col = rar.color;
+  const born = Math.min(1, q.t * 2.5);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const pg = ctx.createLinearGradient(0, q.y - 300, 0, q.y + 20);
+  pg.addColorStop(0, hexA(col, 0));
+  pg.addColorStop(1, hexA(col, 0.42 * born));
+  ctx.fillStyle = pg;
+  const pw = 50 + Math.sin(t * 4) * 8;
+  ctx.fillRect(q.x - pw / 2, q.y - 300, pw, 320);
+  const gg = ctx.createRadialGradient(q.x, q.y + 10, 0, q.x, q.y + 10, 100);
+  gg.addColorStop(0, hexA(col, 0.55 * born));
+  gg.addColorStop(1, hexA(col, 0));
+  ctx.fillStyle = gg;
+  ctx.beginPath();
+  ctx.arc(q.x, q.y + 10, 100, 0, Math.PI * 2);
+  ctx.fill();
+  if (q.rarity !== 'common') {
+    ctx.translate(q.x, q.y);
+    ctx.rotate(t * 0.7);
+    ctx.fillStyle = hexA(col, (q.rarity === 'legendary' ? 0.24 : 0.15) * born);
+    for (let i = 0; i < 10; i++) {
+      ctx.rotate((Math.PI * 2) / 10);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-14, -140);
+      ctx.lineTo(14, -140);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = col;
+  ctx.shadowBlur = 34;
+  emo(ctx, k, '🧰', q.x, q.y + Math.sin(t * 3) * 6, 66 * (0.3 + 0.7 * born), { rot: Math.sin(t * 9) * 0.07 });
+  ctx.restore();
+  for (let i = 0; i < 6; i++) {
+    const ph = (t * 0.6 + i / 6) % 1;
+    emo(ctx, k, '✨', q.x + Math.sin(i * 2.3 + t * 1.5) * 38, q.y + 10 - ph * 140, 16, { alpha: (1 - ph) * born });
+  }
+  text(ctx, rar.name, q.x, q.y + 52, 17, { color: col });
+}
+
+// a shrine in the middle of a wave: hover over it with the coins to pray (a ring fills up)
+function drawShrine(ctx, k, q, t, a, fade) {
+  const born = Math.min(1, q.t * 3);
+  const can = a.coins >= q.cost;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.globalCompositeOperation = 'lighter';
+  const gg = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, 120);
+  gg.addColorStop(0, `rgba(255,110,80,${0.4 * born})`);
+  gg.addColorStop(1, 'rgba(255,110,80,0)');
+  ctx.fillStyle = gg;
+  ctx.beginPath();
+  ctx.arc(q.x, q.y, 120, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    const ang = t * 1.3 + (i / 3) * Math.PI * 2;
+    emo(ctx, k, '🏮', q.x + Math.cos(ang) * 62, q.y - 8 + Math.sin(ang) * 22, 22, { alpha: born * fade });
+  }
+  emo(ctx, k, '⛩️', q.x, q.y + Math.sin(t * 2) * 3, 80 * (0.4 + 0.6 * born), { alpha: fade });
+  panel(ctx, q.x - 46, q.y + 42, 92, 32, { r: 12, fill: 'rgba(20,10,40,0.88)', line: can ? 'rgba(255,225,77,0.85)' : 'rgba(255,120,120,0.6)' });
+  text(ctx, `🪙 ${q.cost}`, q.x, q.y + 59, 21, { color: can ? '#ffe14d' : '#ff8a8a' });
+  if (q.hold > 0) {
+    ctx.save();
+    ctx.strokeStyle = '#ffe14d';
+    ctx.lineWidth = 7;
+    ctx.shadowColor = '#ffe14d';
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, 58, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, q.hold / 0.8));
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawBomb(ctx, k, e, t) {
   if (e.stage === 'fuse') {
     const pulse = 1 + Math.sin(e.t * (6 + e.t * 10)) * 0.08;
@@ -826,7 +915,7 @@ function drawBomb(ctx, k, e, t) {
 function drawBoss(ctx, k, b, t) {
   const def = b.def;
   const mods = b.mods || {};
-  const size = def.size * (b.scale || 1); // (Giant / Tiny)
+  const size = def.size * (b.scale || 1) * (1 + Math.sin(Math.min(1, b.pop || 0) * Math.PI) * 0.28); // (Giant / Tiny; it swells when enraged)
   const wob = Math.sin(t * (b.enraged ? 14 : 6)) * 0.06;
   const col = mods.frost ? '#9be7ff' : def.color || '#ff7ad9';
   // a Shadow boss fades in and out of sight
@@ -1049,6 +1138,8 @@ function drawPlayer(ctx, k, a, t) {
   const face = !a.alive ? '😵' : a.hero === 'classic' && mood ? { hurt: '😖', worried: '😰', cool: '😎' }[mood] : hero.icon;
   emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
   ctx.restore();
+  // your hat (just for looks)
+  if (a.hat && R.HATS[a.hat]) emo(ctx, k, R.HATS[a.hat].icon, p.x + Math.sin(p.tilt) * 26, p.y - 30 + rc * 5 + Math.sin(t * 4) * 2 - sq * 8, 36, { rot: p.tilt * 1.2 });
   if (a.alive) {
     // your hearts, right under you (no need to look at the panel), and any sabotage messing with your controls
     if (a.hearts < a.maxHearts || p.inv > 0) {
@@ -1105,7 +1196,8 @@ function drawDock(ctx, k, a, t, hold) {
   const banned = a.dockBan > 0;
   for (const [si, r] of a.shopRects().entries()) {
     const def = R.POWERS[r.item.id];
-    const afford = a.coins >= r.item.price;
+    const price = a.priceOf ? a.priceOf(r.item) : r.item.price;
+    const afford = a.coins >= price;
     const cx = r.x + r.w / 2;
     const over = a.docked && a.player.x >= r.x && a.player.x < r.x + r.w;
     ctx.save();
@@ -1119,7 +1211,7 @@ function drawDock(ctx, k, a, t, hold) {
     emo(ctx, k, def.icon, cx, y + 48, 42, { alpha: afford ? 1 : 0.4, rot: over ? Math.sin(t * 10) * 0.12 : 0 });
     if (def.attack) emo(ctx, k, '🎯', r.x + r.w - 22, y + 24, 18, { alpha: 0.9 });
     keyCap(ctx, SHOP_KEYS[si], r.x + 22, y + 24, afford);
-    text(ctx, `🪙${r.item.price}`, cx, y + 92, 22, { color: afford ? '#ffe14d' : '#9a8fb5', weight: 800 });
+    text(ctx, `🪙${price}`, cx, y + 92, 22, { color: afford ? '#ffe14d' : '#9a8fb5', weight: 800 });
     // holding over it: a ring fills up
     if (a.shopHold && a.shopHold.id === r.item.id && !a.shopHold.done && afford) {
       ctx.strokeStyle = '#ffe14d';
@@ -1147,10 +1239,67 @@ function drawDock(ctx, k, a, t, hold) {
   void hold;
 }
 
+// How a card looks: its picture, name, what it does, its label and its colours (relics by rarity, deals in red)
+const RARITY_BG = { common: ['#1f6a94', '#0d2944'], rare: ['#5f2ba0', '#200b44'], legendary: ['#a06d0c', '#3b2104'] };
+function cardLook(c) {
+  if (c.kind === 'relic' && R.RELICS[c.id]) {
+    const d = R.RELICS[c.id];
+    const rar = R.RARITY[d.rarity];
+    const [top, bottom] = RARITY_BG[d.rarity];
+    return { icon: d.icon, name: d.name, line: d.desc, tag: `${rar.name} RELIC`, short: rar.name, tagColor: rar.color, top, bottom, edge: rar.color, glow: rar.color, shine: d.rarity !== 'common', rarity: d.rarity };
+  }
+  if (c.kind === 'pact' && R.PACTS[c.id]) {
+    const d = R.PACTS[c.id];
+    return { icon: d.icon, name: d.name, line: `✅ ${d.good}`, bad: `❌ ${d.bad}`, tag: '😈 A DEAL', short: '😈 DEAL', tagColor: '#ff8095', top: '#5a0b22', bottom: '#14020a', edge: '#ff4d6d', glow: '#ff2a4a', pact: true };
+  }
+  if (c.kind === 'evolve') {
+    const d = R.EVOLUTIONS[c.id];
+    return { icon: d.icon, name: d.name, line: d.text, tag: 'EVOLVE!', short: 'EVOLVE', tagColor: '#ff9ad9', top: '#b8336a', bottom: '#5a1240', edge: '#ff9ad9', glow: '#ff7ad9', sub: R.WEAPONS[c.id].icon };
+  }
+  if (c.kind === 'weapon') {
+    const d = R.WEAPONS[c.id];
+    return { icon: d.icon, name: d.name, line: d.text[Math.max(0, c.level - 1)], tag: c.level > 1 ? 'LEVEL UP' : 'NEW WEAPON', short: c.level > 1 ? `LV ${c.level}` : 'NEW', tagColor: '#ffd23f', top: '#5a2f9a', bottom: '#2c1458', edge: '#ffd23f', glow: '#ffd23f', max: d.max };
+  }
+  if (c.kind === 'passive') {
+    const d = R.PASSIVES[c.id];
+    return { icon: d.icon, name: d.name, line: d.text, tag: c.level > 1 ? 'LEVEL UP' : 'NEW', short: c.level > 1 ? `LV ${c.level}` : 'NEW', tagColor: '#9be7ff', top: '#1f4f8a', bottom: '#122a55', edge: '#7fe0ff', glow: '#5ee6ff', max: d.max };
+  }
+  const coins = c.kind === 'coins';
+  return { icon: coins ? '🪙' : '❤️', name: coins ? '+10 coins' : 'Full heal', line: coins ? 'Ten coins for the shop' : 'All your hearts back', tag: 'BONUS', short: 'BONUS', tagColor: '#9be7ff', top: '#1f4f8a', bottom: '#122a55', edge: '#7fe0ff', glow: '#5ee6ff' };
+}
+
+// a band of light sweeping across a rare card
+function shine(ctx, r, t, phase, radius) {
+  ctx.save();
+  rrect(ctx, r.x, r.y, r.w, r.h, radius);
+  ctx.clip();
+  const sx = r.x - 120 + ((t * 0.55 + phase) % 1.6) * (r.w + 240);
+  const g = ctx.createLinearGradient(sx - 50, 0, sx + 50, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.28)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.translate(sx, r.y + r.h / 2);
+  ctx.rotate(0.35);
+  ctx.translate(-sx, -(r.y + r.h / 2));
+  ctx.fillRect(sx - 50, r.y - 80, 100, r.h + 160);
+  ctx.restore();
+}
+
 function drawCards(ctx, k, a, t) {
   ctx.fillStyle = 'rgba(8,4,20,0.55)';
   ctx.fillRect(0, 0, FIELD.w, FIELD.h);
-  text(ctx, a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, 230, 40, { color: '#ffe14d' });
+  const chest = a.cards && a.cards[0] && a.cards[0].chest;
+  if (chest) {
+    // a chest's relics: a glow in the colour of the chest behind them
+    const col = (R.RARITY[a.relicPending && a.relicPending[0]] || R.RARITY.common).color;
+    const cg = ctx.createRadialGradient(FIELD.w / 2, 420, 0, FIELD.w / 2, 420, 420);
+    cg.addColorStop(0, hexA(col, 0.3));
+    cg.addColorStop(1, hexA(col, 0));
+    ctx.fillStyle = cg;
+    ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  }
+  text(ctx, chest ? '🧰 PICK A RELIC' : a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, 230, 40, { color: chest ? '#ffd23f' : '#ffe14d' });
   if (a.dealtCards !== a.cards) {
     a.dealtCards = a.cards; // a fresh hand: deal it in
     a.dealT = 0;
@@ -1166,24 +1315,27 @@ function drawCards(ctx, k, a, t) {
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + (1 - easeOutBack(df)) * 420);
     ctx.scale(Math.max(0.05, Math.abs(Math.cos((1 - df) * Math.PI))), 1);
     ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
-    const evo = c.kind === 'evolve';
-    const isW = c.kind === 'weapon' || evo;
-    const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal', text: '' };
+    const look = cardLook(c);
     const lift = held * -12 + Math.sin(t * 2 + r.x) * 3;
     ctx.save();
     ctx.translate(0, lift);
-    ctx.shadowColor = isW ? '#ffd23f' : '#5ee6ff';
-    ctx.shadowBlur = 20 + held * 30;
+    ctx.shadowColor = look.glow;
+    ctx.shadowBlur = 20 + held * 30 + (look.rarity === 'legendary' ? 16 + Math.sin(t * 5) * 10 : look.pact ? 10 + Math.sin(t * 7) * 6 : 0);
     rrect(ctx, r.x, r.y, r.w, r.h, 20);
     const g = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
-    g.addColorStop(0, evo ? '#b8336a' : isW ? '#5a2f9a' : '#1f4f8a');
-    g.addColorStop(1, evo ? '#5a1240' : isW ? '#2c1458' : '#122a55');
+    g.addColorStop(0, look.top);
+    g.addColorStop(1, look.bottom);
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = isW ? 'rgba(255,214,90,0.8)' : 'rgba(120,220,255,0.8)';
+    ctx.lineWidth = look.rarity === 'legendary' || look.pact ? 4 : 3;
+    ctx.strokeStyle = look.edge;
     ctx.stroke();
+    if (look.shine) shine(ctx, r, t, ci * 0.4, 20);
+    if (look.pact) {
+      // a deal smoulders
+      for (let i = 0; i < 4; i++) emo(ctx, k, '🔥', r.x + 26 + i * ((r.w - 52) / 3), r.y + r.h - 6 + Math.sin(t * 9 + i) * 3, 20, { alpha: 0.55 + Math.sin(t * 11 + i * 2) * 0.2 });
+    }
     if (held) {
       ctx.save();
       rrect(ctx, r.x, r.y, r.w, r.h, 20);
@@ -1194,17 +1346,19 @@ function drawCards(ctx, k, a, t) {
     }
     ctx.restore();
     const cy = r.y + lift;
-    if (evo) emo(ctx, k, R.WEAPONS[c.id].icon, r.x + 28, cy + 58, 30);
-    text(ctx, evo ? 'EVOLVE!' : c.level > 1 ? 'LEVEL UP' : isW ? 'NEW WEAPON' : c.kind === 'passive' ? 'NEW' : 'BONUS', r.x + r.w / 2, cy + 26, 16, { color: isW ? '#ffd23f' : '#9be7ff', weight: 800 });
+    if (look.sub) emo(ctx, k, look.sub, r.x + 28, cy + 58, 30);
+    text(ctx, look.tag, r.x + r.w / 2 + 12, cy + 26, look.tag.length > 11 ? 14 : 16, { color: look.tagColor, weight: 800 });
     keyCap(ctx, String(ci + 1), r.x + 22, cy + 22, true, 30);
-    emo(ctx, k, def.icon, r.x + r.w / 2, cy + 92, 78, { rot: Math.sin(t * 3 + r.x) * 0.08 });
-    text(ctx, def.name, r.x + r.w / 2, cy + 156, 22, { weight: 800 });
-    const line = c.kind === 'weapon' ? def.text[Math.max(0, c.level - 1)] : def.text;
-    wrapText(ctx, line || '', r.x + r.w / 2, cy + 186, r.w - 20, 16, '#d8d0ff');
-    if (c.level) for (let i = 0; i < (def.max || 0); i++) {
+    emo(ctx, k, look.icon, r.x + r.w / 2, cy + 92, 78, { rot: Math.sin(t * 3 + r.x) * 0.08, sx: look.rarity === 'legendary' ? 1 + Math.sin(t * 4) * 0.05 : 1 });
+    text(ctx, look.name, r.x + r.w / 2, cy + 156, look.name.length > 14 ? 19 : 22, { weight: 800 });
+    if (look.bad) {
+      wrapText(ctx, look.line, r.x + r.w / 2, cy + 184, r.w - 16, 16, '#9dffb8');
+      wrapText(ctx, look.bad, r.x + r.w / 2, cy + 214, r.w - 16, 15, '#ff9aa8');
+    } else wrapText(ctx, look.line || '', r.x + r.w / 2, cy + 186, r.w - 20, 16, '#d8d0ff');
+    if (c.level && look.max) for (let i = 0; i < look.max; i++) {
       ctx.fillStyle = i < c.level ? '#ffe14d' : 'rgba(255,255,255,0.18)';
       ctx.beginPath();
-      ctx.arc(r.x + r.w / 2 + (i - ((def.max || 1) - 1) / 2) * 16, cy + r.h - 18, 5, 0, Math.PI * 2);
+      ctx.arc(r.x + r.w / 2 + (i - (look.max - 1) / 2) * 16, cy + r.h - 18, 5, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -1233,10 +1387,8 @@ function infoStrip(ctx, k, icon, name, line, y) {
 
 // what a card does, in one line
 function cardLine(c) {
-  if (c.kind === 'evolve') return [R.EVOLUTIONS[c.id].icon, R.EVOLUTIONS[c.id].name, R.EVOLUTIONS[c.id].text];
-  if (c.kind === 'weapon') return [R.WEAPONS[c.id].icon, R.WEAPONS[c.id].name, R.WEAPONS[c.id].text[Math.max(0, c.level - 1)]];
-  if (c.kind === 'passive') return [R.PASSIVES[c.id].icon, R.PASSIVES[c.id].name, R.PASSIVES[c.id].text];
-  return c.kind === 'coins' ? ['🪙', '+10 coins', 'Ten coins for the shop'] : ['❤️', 'Full heal', 'All your hearts back'];
+  const look = cardLook(c);
+  return [look.icon, look.name, look.bad ? `${look.line}  ${look.bad}` : look.line];
 }
 
 function drawQuickCards(ctx, k, a, t) {
@@ -1253,12 +1405,12 @@ function drawQuickCards(ctx, k, a, t) {
     a.quickT = 0;
   }
   const pop = Math.min(1, (a.quickT += 1 / 60) * 4);
-  text(ctx, a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, rects[0].y - 16, 24, { color: '#7dffb0' });
+  const chest = rects[0].card.chest;
+  text(ctx, chest ? '🧰 PICK A RELIC' : a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, rects[0].y - 16, 24, { color: chest ? '#ffd23f' : '#7dffb0' });
   for (const [qi, r] of rects.entries()) {
     const c = r.card;
-    const evo = c.kind === 'evolve';
-    const isW = c.kind === 'weapon' || evo;
-    const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal' };
+    const look = cardLook(c);
+    const def = look;
     const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / R.QUICK_HOLD) : 0;
     const bob = Math.sin(t * 3 + r.x) * 3 - held * 6;
     ctx.save();
@@ -1266,15 +1418,19 @@ function drawQuickCards(ctx, k, a, t) {
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + bob);
     ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
     ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
-    ctx.shadowColor = evo ? '#ff7ad9' : isW ? '#ffd23f' : '#5ee6ff';
-    ctx.shadowBlur = 14 + held * 24;
+    ctx.shadowColor = look.glow;
+    ctx.shadowBlur = 14 + held * 24 + (look.rarity === 'legendary' ? 10 + Math.sin(t * 5) * 6 : 0);
     rrect(ctx, r.x, r.y, r.w, r.h, 16);
-    ctx.fillStyle = evo ? 'rgba(150,30,90,0.9)' : isW ? 'rgba(70,35,130,0.9)' : 'rgba(25,60,110,0.9)';
+    const qg = ctx.createLinearGradient(0, r.y, 0, r.y + r.h);
+    qg.addColorStop(0, look.top);
+    qg.addColorStop(1, look.bottom);
+    ctx.fillStyle = qg;
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.lineWidth = 3;
-    ctx.strokeStyle = evo ? '#ff9ad9' : isW ? '#ffd23f' : '#7fe0ff';
+    ctx.strokeStyle = look.edge;
     ctx.stroke();
+    if (look.shine) shine(ctx, r, t, qi * 0.4, 16);
     if (held) {
       ctx.save();
       rrect(ctx, r.x, r.y, r.w, r.h, 16);
@@ -1285,10 +1441,8 @@ function drawQuickCards(ctx, k, a, t) {
     }
     emo(ctx, k, def.icon, r.x + r.w / 2, r.y + 42, 52);
     keyCap(ctx, String(qi + 1), r.x + 18, r.y + 18, true, 26);
-    text(ctx, def.name, r.x + r.w / 2, r.y + 86, 17, { weight: 800 });
-    if (c.level > 1) text(ctx, `LV ${c.level}`, r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ffe14d' });
-    else if (evo) text(ctx, 'EVOLVE', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ff9ad9' });
-    else text(ctx, 'NEW', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: isW ? '#ffd23f' : '#9be7ff' });
+    text(ctx, def.name, r.x + r.w / 2, r.y + 86, def.name.length > 14 ? 14 : 17, { weight: 800 });
+    text(ctx, look.short, r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: look.tagColor });
     ctx.restore();
   }
 }
@@ -1427,7 +1581,9 @@ export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = fals
   ctx.restore();
   // the name strip
   const hero = R.HEROES[pl.hero] || R.HEROES.classic;
+  const hat = pl.hat && R.HATS[pl.hat] ? R.HATS[pl.hat].icon : null;
   emo(ctx, k, hero.icon, x + 16, y + 16, 22);
+  if (hat) emo(ctx, k, hat, x + 16, y + 5, 14);
   ctx.save();
   ctx.beginPath();
   ctx.rect(x + 30, y, w - 34, head);
@@ -1466,7 +1622,11 @@ export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = fals
       emo(ctx, k, bd.icon, X(snap.b[1]), Y(snap.b[2]), bd.size * s);
       bar(ctx, ax + 6, ay + 4, aw - 12, 4, snap.b[3] / 100, '#ff5ab4');
     }
-    if (snap.al) emo(ctx, k, hero.icon, X(snap.x), Y(snap.y), Math.max(12, R.PLAYER.size * s * 1.3));
+    if (snap.al) {
+      const fs = Math.max(12, R.PLAYER.size * s * 1.3);
+      emo(ctx, k, hero.icon, X(snap.x), Y(snap.y), fs);
+      if (hat) emo(ctx, k, hat, X(snap.x), Y(snap.y) - fs * 0.5, fs * 0.6);
+    }
     if (snap.fx?.includes('fog')) {
       ctx.fillStyle = 'rgba(30,20,40,0.6)';
       ctx.fillRect(ax, ay, aw, ah);

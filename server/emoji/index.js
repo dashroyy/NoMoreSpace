@@ -8,6 +8,7 @@ const EMPTY_FOR_MS = 10 * 60_000;
 const ABANDONED_MS = 3 * 60_000;
 const TICK_MS = 50;
 const MINIS_MS = 125; // everybody's little arena pictures go out 8 times a second
+const VIAS = ['power', 'shop', 'streak', 'bounce']; // how an attack was sent (the only words a client may use)
 
 const rooms = new Map(); // code -> { code, game, sockets: Map(socketId -> personId), emptySince, dirty, timer }
 
@@ -89,10 +90,10 @@ function attach(io, { isCodeTaken = () => false } = {}) {
       r.game.changed();
     }
 
-    on('create', ({ name, hero, practice, bots, length }) => {
+    on('create', ({ name, hero, hat, practice, bots, length }) => {
       const r = makeRoom();
       const g = r.game;
-      seat(r, g.addPlayer(name, hero));
+      seat(r, g.addPlayer(name, hero, hat));
       if (practice) {
         g.practice = true;
         if (R.own(LENGTHS, length)) g.settings.length = length;
@@ -102,7 +103,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
       }
     });
 
-    on('join', ({ code, name, token, hero }) => {
+    on('join', ({ code, name, token, hero, hat }) => {
       const r = rooms.get(String(code || '').toUpperCase().trim());
       if (!r) throw new Error('No match with that code.');
       const g = r.game;
@@ -111,7 +112,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
         if (back) return seat(r, back);
       }
       if (g.phase !== 'lobby' || g.players.length >= MAX_PLAYERS) return seat(r, g.addSpectator(name));
-      seat(r, g.addPlayer(name, hero));
+      seat(r, g.addPlayer(name, hero, hat));
     });
 
     on('leave', () => {
@@ -145,7 +146,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
       const now = Date.now();
       if (now - lastAttack < 250) return {};
       lastAttack = now;
-      const to = game().attack(me, { kind: String(a.kind || ''), n: Number(a.n) || 1, dur: Number(a.dur) || 0, via: String(a.via || '') }, now);
+      const to = game().attack(me, { kind: String(a.kind || ''), n: Number(a.n) || 1, dur: Number(a.dur) || 0, via: VIAS.includes(a.via) ? a.via : 'power' }, now);
       return { to };
     });
     on('boss-down', () => game().bossDown(me));

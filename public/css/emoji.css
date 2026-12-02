@@ -23,7 +23,7 @@ body {
 body {
   font-family: var(--font);
   color: var(--text);
-  background: linear-gradient(135deg, #1c3d73, #46207a);
+  background: linear-gradient(135deg, #1c3d73, #46207a) fixed;
   overflow-x: hidden;
 }
 body[data-screen='game'] {
@@ -1106,4 +1106,246 @@ body[data-screen='game'] .mute {
 .wevo b {
   font-size: 17px;
   color: #fff;
+}
+
+/* ---------------- roguelite: hats, the run summary, relic rarities ---------------- */
+.face-wrap {
+  position: relative;
+  display: inline-block;
+}
+.face-wrap .hat {
+  position: absolute;
+  left: 50%;
+  top: -0.4em;
+  transform: translateX(-50%) rotate(-10deg);
+  font-size: 0.62em;
+  line-height: 1;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+}
+.sheet.wardrobe {
+  width: min(760px, 100%);
+}
+.ward-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  margin: 22px 0 14px;
+}
+.ward-face {
+  font-family: var(--emoji);
+  font-size: 96px;
+  line-height: 1.2;
+}
+.ward-tickets {
+  font-size: 44px;
+  font-weight: 800;
+  color: var(--yellow);
+}
+.ward-next {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--soft);
+}
+.hats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+}
+.hat-pick {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  cursor: pointer;
+}
+.hat-pick .big {
+  font-family: var(--emoji);
+  font-size: 50px;
+  line-height: 1.15;
+}
+.hat-pick.on {
+  border-color: var(--yellow);
+  background: rgba(255, 225, 77, 0.18);
+}
+.hat-pick.locked {
+  opacity: 0.45;
+  cursor: default;
+}
+.tickets {
+  color: var(--yellow);
+}
+.ticket-gain {
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--yellow);
+  animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both 1s;
+}
+.ticket-gain span {
+  font-size: 20px;
+  color: var(--soft);
+}
+.new-hat {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--green);
+  animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both 1.3s;
+}
+.new-hat .big {
+  font-family: var(--emoji);
+  font-size: 58px;
+  animation: bob 1.6s ease-in-out infinite;
+}
+.run {
+  width: min(640px, 100%);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 14px 20px 16px;
+  border-radius: 22px;
+  background: var(--panel);
+  border: 2px solid var(--line);
+  animation: rise 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) both 0.7s;
+}
+.run-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--soft);
+}
+.run-build {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.run-w,
+.run-relic,
+.run-syn {
+  position: relative;
+  font-family: var(--emoji);
+  font-size: 42px;
+  line-height: 1.1;
+}
+.run-w i {
+  position: absolute;
+  right: -8px;
+  bottom: -4px;
+  font: 800 16px var(--font);
+  font-style: normal;
+  color: var(--yellow);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.25em rgba(18, 6, 40, 0.9);
+}
+.run-w.evo {
+  filter: drop-shadow(0 0 10px #ff7ad9);
+}
+.run-w.evo i {
+  color: #ff9ad9;
+}
+.run-relic {
+  padding: 2px 6px;
+  border-radius: 14px;
+  background: rgba(127, 216, 255, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(127, 216, 255, 0.55);
+}
+.run-relic.rare {
+  background: rgba(199, 125, 255, 0.16);
+  box-shadow: inset 0 0 0 2px rgba(199, 125, 255, 0.7), 0 0 14px rgba(199, 125, 255, 0.4);
+}
+.run-relic.legendary {
+  background: rgba(255, 210, 63, 0.18);
+  box-shadow: inset 0 0 0 2px rgba(255, 210, 63, 0.85), 0 0 18px rgba(255, 210, 63, 0.5);
+}
+.run-relic.pact {
+  background: rgba(255, 42, 74, 0.18);
+  box-shadow: inset 0 0 0 2px rgba(255, 77, 109, 0.85), 0 0 14px rgba(255, 42, 74, 0.45);
+}
+.run-syn {
+  font-size: 30px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(125, 255, 176, 0.14);
+  box-shadow: inset 0 0 0 2px rgba(125, 255, 176, 0.6);
+}
+.run-sep {
+  width: 2px;
+  height: 40px;
+  background: var(--line);
+}
+.run-dmg {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+.dmg-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 56px;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+}
+.dmg-icon {
+  font-family: var(--emoji);
+  font-size: 30px;
+  text-align: center;
+}
+.dmg-bar {
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+.dmg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff9f1c, #ffe14d);
+  transform-origin: left;
+  animation: grow 0.9s cubic-bezier(0.3, 1.2, 0.5, 1) both 1s;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.dmg-row b {
+  text-align: right;
+  color: var(--yellow);
+}
+.run-stats {
+  display: flex;
+  gap: 22px;
+  font-size: 26px;
+  font-weight: 800;
+}
+.rar-common {
+  color: #7fd8ff;
+}
+.rar-rare {
+  color: #c77dff;
+}
+.rar-legendary {
+  color: #ffd23f;
+}
+.wgood {
+  font-size: 18px;
+  font-weight: 800;
+  color: #9dffb8;
+}
+.wbad {
+  font-size: 18px;
+  font-weight: 800;
+  color: #ff9aa8;
 }

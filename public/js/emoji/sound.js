@@ -282,6 +282,24 @@ const SFX = {
     tone(1600, 120, 1, 'sine', 0.2);
     tone(1200, 90, 1, 'triangle', 0.1, 0.05);
   },
+  // treasure: a chest lands, a chest creaks open, a relic, a deal with something nasty, a synergy
+  chestdrop: () => [1568, 1318, 1046, 1318].forEach((f, i) => tone(f, f, 0.14, 'sine', 0.09, i * 0.07)),
+  chest: () => {
+    tone(140, 260, 0.25, 'sawtooth', 0.06);
+    noise(0.2, 0.15, 900);
+    [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, f * 1.01, 0.4, 'triangle', 0.1, 0.14 + i * 0.06));
+  },
+  relic: () => [784, 1175, 1568, 2349].forEach((f, i) => tone(f, f * 1.02, 0.7, 'sine', 0.11, i * 0.08)),
+  pact: () => {
+    tone(110, 52, 1.3, 'sawtooth', 0.15);
+    tone(117, 55, 1.3, 'sawtooth', 0.11);
+    tone(233, 110, 1, 'square', 0.04, 0.1);
+    noise(0.9, 0.14, 380);
+  },
+  synergy: () => {
+    tone(260, 1400, 0.5, 'sine', 0.13);
+    tone(1400, 260, 0.5, 'sine', 0.13);
+  },
   // every boss has a voice
   voice_meownicide: () => {
     tone(500, 900, 0.18, 'triangle', 0.22);
@@ -314,7 +332,7 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
 const DUCK = { boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
 const GAP = { graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 

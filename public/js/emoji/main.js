@@ -14,6 +14,17 @@ let length = ['quick', 'full', 'extended'].includes(saved.get('length')) ? saved
 const LENGTH_LABELS = { quick: '⚡ Quick · 3', full: '🏆 Full · 6', extended: '🌌 Extended · 9' };
 let shown = null;
 
+// hats: won with tickets 🎟️ (every game pays out some), worn just for fun
+const tickets = () => Number(saved.get('tickets', 0)) || 0;
+const myHat = () => {
+  const h = saved.get('hat', '');
+  return R.own(R.HATS, h) && tickets() >= R.HATS[h].tickets ? h : null;
+};
+// a face (in the page) with its hat on top
+const withHat = (icon, hatId) => (R.own(R.HATS, hatId) ? `<span class="face-wrap">${icon}<span class="hat">${R.HATS[hatId].icon}</span></span>` : icon);
+const wardrobeLabel = () => `${myHat() ? R.HATS[myHat()].icon : '🎩'} Hats <span class="tickets">🎟️ ${tickets()}</span>`;
+let lastGain = null; // the tickets the last game won (shown again if the results screen redraws)
+
 function show(name) {
   if (shown === name) return;
   shown = name;
@@ -117,6 +128,7 @@ function renderHome() {
         <div class="help-row">
           <button id="wiki" class="btn blue">📖 Wiki</button>
           <button id="howto" class="btn ghost">❓ How to play</button>
+          <button id="wardrobe" class="btn ghost">${wardrobeLabel()}</button>
         </div>
       </div>
     </div>`;
@@ -134,10 +146,10 @@ function renderHome() {
       S.sfx('click');
     }),
   );
-  $('#practice').addEventListener('click', () => attempt(() => send('create', { name: name(), hero, practice: true, bots: 7, length })));
+  $('#practice').addEventListener('click', () => attempt(() => send('create', { name: name(), hero, hat: myHat(), practice: true, bots: 7, length })));
   $('#create').addEventListener('click', () =>
     attempt(async () => {
-      await send('create', { name: name(), hero });
+      await send('create', { name: name(), hero, hat: myHat() });
       await send('settings', { length }).catch(() => {});
     }),
   );
@@ -145,11 +157,51 @@ function renderHome() {
     e.preventDefault();
     const code = $('#code').value.trim().toUpperCase();
     if (code.length !== 4) return toast('Codes are 4 letters.');
-    attempt(() => send('join', { code, name: name(), hero, token: saved.get('token.' + code) }));
+    attempt(() => send('join', { code, name: name(), hero, hat: myHat(), token: saved.get('token.' + code) }));
   });
   $('#howto').addEventListener('click', howTo);
+  $('#wardrobe').addEventListener('click', wardrobe);
   $('#wiki').addEventListener('click', () => wiki());
   if (joinCode) $('#name').focus();
+}
+
+// The wardrobe: hats won with tickets 🎟️
+function wardrobe() {
+  S.unlock();
+  const m = $('#modal');
+  const have = tickets();
+  const cur = myHat();
+  const next = R.HAT_IDS.find((id) => R.HATS[id].tickets > have);
+  m.hidden = false;
+  m.innerHTML = `<div class="sheet wardrobe" role="dialog" aria-label="Hats">
+    <button class="x" aria-label="Close">✕</button>
+    <h2>🎩 Hats</h2>
+    <div class="ward-top">
+      <span class="ward-face">${withHat(R.HEROES[hero].icon, cur)}</span>
+      <span class="ward-tickets">🎟️ ${have}</span>
+      ${next ? `<span class="ward-next">next ${R.HATS[next].icon} at 🎟️ ${R.HATS[next].tickets}</span>` : ''}
+    </div>
+    <div class="hats">
+      <button class="hat-pick${cur ? '' : ' on'}" data-hat=""><span class="big">🚫</span>None</button>
+      ${R.HAT_IDS.map((id) => {
+        const h = R.HATS[id];
+        const ok = have >= h.tickets;
+        return `<button class="hat-pick${cur === id ? ' on' : ''}${ok ? '' : ' locked'}" data-hat="${id}" ${ok ? '' : 'disabled'}><span class="big">${ok ? h.icon : '🔒'}</span>${ok ? esc(h.name) : `🎟️ ${h.tickets}`}</button>`;
+      }).join('')}
+    </div>
+    <p class="hint">🎟️ Every game wins tickets: more for big scores, a win 🏆 and ascending 🗿</p>
+  </div>`;
+  $('.x', m).addEventListener('click', () => (m.hidden = true));
+  m.onclick = (e) => e.target === m && (m.hidden = true);
+  m.querySelectorAll('[data-hat]').forEach((b) =>
+    b.addEventListener('click', () => {
+      saved.set('hat', b.dataset.hat);
+      S.sfx('pick');
+      const btn = $('#wardrobe');
+      if (btn) btn.innerHTML = wardrobeLabel();
+      wardrobe();
+    }),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +211,9 @@ const WIKI_TABS = [
   ['heroes', '🦸', 'Heroes'],
   ['weapons', '✨', 'Weapons'],
   ['upgrades', '💪', 'Upgrades'],
+  ['relics', '🧰', 'Relics'],
+  ['deals', '😈', 'Deals'],
+  ['synergies', '🔗', 'Synergies'],
   ['shop', '🛒', 'Shop'],
   ['enemies', '💩', 'Enemies'],
   ['bosses', '😼', 'Bosses'],
@@ -187,6 +242,31 @@ function wikiPage(tab) {
       const p = R.PASSIVES[id];
       return card(p.icon, p.name, p.text, `<span class="wmeta">up to level ${p.max}</span>`);
     }).join('');
+  if (tab === 'relics')
+    return (
+      `<p class="wnote">🧰 Every boss drops a chest: pick 1 of 3 relics. They last the whole game. ⛩️ Shrines can give them too.</p>` +
+      ['common', 'rare', 'legendary']
+        .map((rar) =>
+          R.RELIC_IDS.filter((id) => R.RELICS[id].rarity === rar)
+            .map((id) => card(R.RELICS[id].icon, R.RELICS[id].name, R.RELICS[id].desc, `<span class="wmeta rar-${rar}">${R.RARITY[rar].name}</span>`))
+            .join(''),
+        )
+        .join('')
+    );
+  if (tab === 'deals')
+    return (
+      `<p class="wnote">😈 Now and then a break offers a deal in place of a card: something big, at a price. Take it or leave it.</p>` +
+      R.PACT_IDS.map((id) => card(R.PACTS[id].icon, R.PACTS[id].name, '', `<span class="wgood">✅ ${esc(R.PACTS[id].good)}</span><span class="wbad">❌ ${esc(R.PACTS[id].bad)}</span>`)).join('')
+    );
+  if (tab === 'synergies')
+    return (
+      `<p class="wnote">🔗 Have both and they team up</p>` +
+      R.SYNERGY_IDS.map((id) => {
+        const s = R.SYNERGIES[id];
+        const need = s.needs.map(([t, k]) => (t === 'w' ? R.WEAPONS[k] : R.PASSIVES[k])).map((d) => `${d.icon} ${d.name}`).join(' + ');
+        return card(s.icons.join(''), s.name, s.desc, `<span class="wmeta">${esc(need)}</span>`);
+      }).join('')
+    );
   if (tab === 'shop') {
     const item = (id, price) => card(R.POWERS[id].icon, R.POWERS[id].name, R.POWERS[id].desc, `<span class="wmeta">🪙 ${price}+${R.POWERS[id].attack ? ' · 🎯 sabotage' : ''}</span>`);
     return `<p class="wnote">Q W E R T Y buy from anywhere · 🎁 gifts give you one free, use it with Space</p>` + Object.entries(R.SHOP_SELF).map(([id, p]) => item(id, p)).join('') + Object.entries(R.SHOP_ATTACK).map(([id, p]) => item(id, p)).join('');
@@ -228,6 +308,9 @@ function wikiPage(tab) {
       card('✨', 'Graze', 'A bullet that only just misses you: points, and your special charges faster'),
       card('🌀', 'Time Warp', 'The Alien slows everything but itself right down'),
       card('🛸', 'Tractor beam', 'Lady Bugzilla hauls you up: slide sideways out of the light'),
+      card('🧰', 'Treasure chest', 'A beaten boss drops one: fly into it (or it opens in the break) and pick a relic'),
+      card('⛩️', 'Shrine', 'Hover over it with the coins: a relic, gifts, a heal... or nothing'),
+      card('🔥', 'Combo', 'The big number on the right: kills in a row. Keep it going!'),
     ].join('');
   if (tab === 'twists')
     return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
@@ -244,6 +327,7 @@ function wikiPage(tab) {
     card('🔥', 'Streak attacks', R.STREAK_ATTACKS.map(([n, k]) => `${n} kills: ${R.POWERS[k].icon}`).join(' · ')),
     card('✨', 'Graze', `+${R.SCORE.graze} for every bullet that only just misses`),
     card('💣', 'Bomb', `+${R.SCORE.bombBullet} for every bullet a smart bomb wipes out`),
+    card('🎟️', 'Tickets', 'Every game wins tickets for hats 🎩: more for big scores, a win and ascending'),
   ].join('');
 }
 
@@ -282,6 +366,7 @@ function howTo() {
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
       <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability. X fires a smart bomb.</span></div>
+      <div><span class="big">🧰😈</span><b>Treasure</b><span>Bosses drop a chest: pick a relic. Deals are big, at a price.</span></div>
       <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Don't get hit: points multiply up to ×5.</span></div>
     </div>
     <h3>Aim your attacks</h3>
@@ -310,7 +395,7 @@ function renderLobby(st) {
   for (const p of st.players) {
     const h = R.HEROES[p.hero] || R.HEROES.classic;
     slots.push(`<div class="seat${p.id === store.me ? ' me' : ''}${p.connected || p.isBot ? '' : ' away'}">
-      <span class="seat-face">${h.icon}</span>
+      <span class="seat-face">${withHat(h.icon, p.hat)}</span>
       <span class="seat-name">${esc(p.name)}</span>
       <span class="seat-tag">${p.id === st.hostId ? '👑' : p.isBot ? '🤖' : ''}</span>
       ${isHost && p.isBot ? `<button class="kick" data-kick="${p.id}" aria-label="Remove robot">✕</button>` : ''}
@@ -378,6 +463,16 @@ function renderResults(st) {
   const best = Number(saved.get('best', 0)) || 0;
   const newBest = mine && mine.score > best;
   if (newBest) saved.set('best', String(mine.score));
+  // tickets 🎟️ for the hats (once per game)
+  const gameKey = `${st.code}:${st.seed}`;
+  if (mine && saved.get('ticketsFor') !== gameKey) {
+    const before = tickets();
+    const gained = R.ticketsFor(mine);
+    saved.set('tickets', String(before + gained));
+    saved.set('ticketsFor', gameKey);
+    lastGain = { key: gameKey, gained, hat: R.HAT_IDS.find((id) => R.HATS[id].tickets > before && R.HATS[id].tickets <= before + gained) || null };
+  }
+  const gain = mine && lastGain && lastGain.key === gameKey ? lastGain : null;
   screens.results.innerHTML = `
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
@@ -388,7 +483,7 @@ function renderResults(st) {
           .map(
             (r) => `<div class="step p${r.rank}${r.id === store.me ? ' me' : ''}">
           <span class="crown">${r.rank === 1 ? '👑' : r.rank === 2 ? '🥈' : '🥉'}</span>
-          <span class="pod-face">${r.ascended ? '🗿' : R.HEROES[r.hero]?.icon || '😀'}</span>
+          <span class="pod-face">${withHat(r.ascended ? '🗿' : R.HEROES[r.hero]?.icon || '😀', r.hat)}</span>
           <span class="pod-name">${esc(r.name)}</span>
           <span class="pod-score">${r.score.toLocaleString('en-US')}</span>
           <span class="block">${r.rank}</span>
@@ -401,9 +496,12 @@ function renderResults(st) {
           ? `<div class="mine">
         <span>#${mine.rank}</span>
         <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span><span>⬆️ ${mine.level}</span>${mine.bestMult > 1 ? `<span>✖️${mine.bestMult}</span>` : ''}${mine.ascended ? '<span>🗿</span>' : ''}
-      </div>`
+      </div>
+      ${runPanel(mine)}`
           : ''
       }
+      ${gain ? `<div class="ticket-gain">+${gain.gained} 🎟️ <span>${tickets()} in all</span></div>` : ''}
+      ${gain && gain.hat ? `<div class="new-hat"><span class="big">${R.HATS[gain.hat].icon}</span>NEW HAT: ${esc(R.HATS[gain.hat].name)}! <button id="wear" class="btn small yellow">Wear it</button></div>` : ''}
       <ol class="rest" start="4">${res
         .slice(3)
         .map((r) => `<li class="${r.id === store.me ? 'me' : ''}"><span>${R.HEROES[r.hero]?.icon || '😀'} ${esc(r.name)}</span><b>${r.score.toLocaleString('en-US')}</b></li>`)
@@ -421,6 +519,34 @@ function renderResults(st) {
   );
   $('#tolobby')?.addEventListener('click', () => attempt(() => send('rematch')));
   $('#home').addEventListener('click', leave);
+  $('#wear')?.addEventListener('click', (e) => {
+    saved.set('hat', gain.hat);
+    S.sfx('pick');
+    e.target.textContent = '✔ Wearing it';
+    e.target.disabled = true;
+  });
+}
+
+// Your run, roguelite style: what you built (weapons, relics, deals, synergies) and what did the damage
+function runPanel(r) {
+  const weapons = Object.entries(r.weapons || {})
+    .filter(([id]) => R.WEAPONS[id])
+    .map(([id, lv]) => {
+      const evo = (r.evolved || []).includes(id) && R.EVOLUTIONS[id];
+      return `<span class="run-w${evo ? ' evo' : ''}" title="${esc(evo ? evo.name : R.WEAPONS[id].name)}">${evo ? evo.icon : R.WEAPONS[id].icon}<i>${evo ? '★' : lv}</i></span>`;
+    })
+    .join('');
+  const relics = (r.relics || []).filter((id) => R.RELICS[id]).map((id) => `<span class="run-relic ${R.RELICS[id].rarity}" title="${esc(R.RELICS[id].name)}">${R.RELICS[id].icon}</span>`).join('');
+  const pacts = (r.pacts || []).filter((id) => R.PACTS[id]).map((id) => `<span class="run-relic pact" title="${esc(R.PACTS[id].name)}">${R.PACTS[id].icon}</span>`).join('');
+  const syn = (r.synergies || []).filter((id) => R.SYNERGIES[id]).map((id) => `<span class="run-syn" title="${esc(R.SYNERGIES[id].name)}">${R.SYNERGIES[id].icons.join('')}</span>`).join('');
+  const icon = (s) => R.WEAPONS[s]?.icon || { special: R.HEROES[r.hero]?.special.icon || '🌟', bomb: '💣', power: '🎁', volcano: '🌋', storm: '⛈️' }[s] || '❔';
+  const dmg = (r.damage || []).map(([s, pct]) => `<div class="dmg-row"><span class="dmg-icon">${icon(s)}</span><span class="dmg-bar"><i style="width:${Math.max(3, Math.min(100, pct))}%"></i></span><b>${pct}%</b></div>`).join('');
+  return `<div class="run">
+    <div class="run-title">YOUR RUN</div>
+    <div class="run-build">${weapons}${relics || pacts ? `<span class="run-sep"></span>${relics}${pacts}` : ''}${syn ? `<span class="run-sep"></span>${syn}` : ''}</div>
+    ${dmg ? `<div class="run-dmg">${dmg}</div>` : ''}
+    <div class="run-stats"><span title="Best combo">🔥 ${r.bestChain || 0}</span><span title="Grazes">✨ ${r.grazes || 0}</span></div>
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -431,7 +557,7 @@ let lastResultsKey = '';
 onState((st) => {
   sync();
   if (st.phase === 'lobby') {
-    const key = JSON.stringify([st.players.map((p) => [p.id, p.name, p.hero, p.connected]), st.settings, st.hostId, st.you]);
+    const key = JSON.stringify([st.players.map((p) => [p.id, p.name, p.hero, p.hat, p.connected]), st.settings, st.hostId, st.you]);
     if (key !== lastLobbyKey || shown !== 'lobby') {
       lastLobbyKey = key;
       renderLobby(st);
@@ -472,7 +598,7 @@ socket.on('server-restart', ({ in: s }) => toast(`The server restarts in ${s} s`
 socket.on('connect', () => {
   // coming back after a blip: take our seat again
   const code = store.code;
-  if (code) send('join', { code, token: saved.get('token.' + code), name: saved.get('name', ''), hero }).catch(() => {});
+  if (code) send('join', { code, token: saved.get('token.' + code), name: saved.get('name', ''), hero, hat: myHat() }).catch(() => {});
 });
 
 initGame({ el: $('#game-canvas'), exit: leave });
@@ -483,7 +609,7 @@ show('home');
 {
   const code = (new URLSearchParams(location.search).get('join') || '').toUpperCase();
   const token = code && saved.get('token.' + code);
-  if (token) send('join', { code, token, name: saved.get('name', ''), hero }).catch(() => {});
+  if (token) send('join', { code, token, name: saved.get('name', ''), hero, hat: myHat() }).catch(() => {});
 }
 
 const mute = $('#mute');

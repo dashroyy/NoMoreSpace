@@ -46,7 +46,12 @@ let slashes = []; // the Ninja's dash cut
 let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
 let slowmo = 0; // seconds of slow motion left (specials, a boss going down)
 let punch = 0; // the camera punches in, then settles
-let beamsUp = []; // the Super Punch: a column of light straight up
+let beamsUp = []; // columns of light straight up (the Super Punch, level-ups, chests, relics)
+let bolts = []; // the Storm Cloud's lightning
+let synFx = null; // a synergy: its two pictures fly together
+let rageTint = 0; // the arena flushes red when a boss gets angry
+const combo = { n: 0, pop: 0 }; // the combo counter's own animation
+const RARITY_RGB = { common: '127,216,255', rare: '199,125,255', legendary: '255,210,63' };
 let beams = [];
 let emotes = [];
 let hits = []; // clickable places this frame: { x, y, w, h, fn }
@@ -139,7 +144,11 @@ export function sync() {
   if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
     const meP = player(store.me);
     arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator });
+    arena.hat = meP?.hat || null; // (just for looks)
     fx = new Fx();
+    bolts = [];
+    synFx = null;
+    rageTint = 0;
     rings = [];
     // the panel's animations and the time-bending effects start fresh too
     hud.score = 0;
@@ -288,7 +297,7 @@ function handle(e) {
       break;
     case 'attack':
       send('attack', { kind: e.kind, n: e.n, dur: e.dur, via: e.via }).catch(() => {});
-      if (e.via !== 'streak') fx.float(`${R.POWERS[e.kind].icon} SENT!`, a.player.x, a.player.y - 70, { color: '#ff8fb1', size: 30 });
+      if (e.via !== 'streak' && e.via !== 'bounce') fx.float(`${R.POWERS[e.kind].icon} SENT!`, a.player.x, a.player.y - 70, { color: '#ff8fb1', size: 30 });
       break;
     case 'ko':
       send('ko').catch(() => {});
@@ -350,13 +359,122 @@ function handle(e) {
     case 'levelUp':
       fx.float(`LEVEL ${e.level}!`, a.player.x, a.player.y - 60, { color: '#7dffb0', size: 32, life: 1.3 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 160, life: 0.6, max: 0.6, color: '125,255,176' });
+      beamsUp.push({ x: a.player.x, y: a.player.y, life: 0.55, max: 0.55, color: '125,255,176', w: 44 }); // a pillar of light
       S.stinger('level');
       break;
     case 'picked': {
-      const def = e.card.kind === 'weapon' ? R.WEAPONS[e.card.id] : R.PASSIVES[e.card.id];
+      const c = e.card;
+      const def = c.kind === 'weapon' ? R.WEAPONS[c.id] : c.kind === 'evolve' ? R.EVOLUTIONS[c.id] : c.kind === 'relic' ? R.RELICS[c.id] : c.kind === 'pact' ? R.PACTS[c.id] : R.PASSIVES[c.id];
       fx.burst(a.player.x, a.player.y, 16, ['#ffe14d', '#ffffff'], { emoji: def?.icon || '✨' });
       break;
     }
+    case 'chestDrop': {
+      // the boss drops a treasure chest
+      const rar = R.RARITY[e.rarity] || R.RARITY.common;
+      rings.push({ x: e.x, y: e.y, r0: 20, r1: 220, life: 0.6, max: 0.6, color: RARITY_RGB[e.rarity] || RARITY_RGB.common });
+      fx.float('🧰 TREASURE!', e.x, e.y - 70, { color: rar.color, size: 36, life: 1.8 });
+      S.sfx('chestdrop', e.x);
+      break;
+    }
+    case 'chest': {
+      // it bursts open: light in the colour of its rarity, coins and sparkles
+      const rar = R.RARITY[e.rarity] || R.RARITY.common;
+      const rgb = RARITY_RGB[e.rarity] || RARITY_RGB.common;
+      for (const [d, c] of [[0, rgb], [0.15, '255,255,255'], [0.3, rgb]]) rings.push({ x: e.x, y: e.y, r0: 20, r1: 360, life: 0.7 + d, max: 0.7 + d, color: c });
+      fx.burst(e.x, e.y, 36, [rar.color, '#ffffff', '#ffe14d'], { speed: 540, life: 1.1, size: 7, emoji: '✨' });
+      beamsUp.push({ x: e.x, y: e.y, life: 1, max: 1, color: rgb, w: 80 });
+      fx.float(`${rar.name} CHEST!`, e.x, e.y - 90, { color: rar.color, size: 40, life: 1.8 });
+      if (e.rarity !== 'common') {
+        punch = 1.2;
+        screenFx.flash = e.rarity === 'legendary' ? 1 : 0.5;
+      }
+      S.stinger(e.rarity === 'common' ? 'level' : 'victory');
+      break;
+    }
+    case 'relic': {
+      const d = R.RELICS[e.id];
+      if (!d) break;
+      const rar = R.RARITY[d.rarity];
+      const rgb = RARITY_RGB[d.rarity];
+      showBanner({ text: d.name.toUpperCase(), sub: d.desc, icon: d.icon, color: rar.color, life: 2.6, size: 46, y: a.phase === 'break' ? FIELD.h * 0.8 : undefined });
+      fx.burst(a.player.x, a.player.y, 26, [rar.color, '#ffffff'], { speed: 420, emoji: d.icon });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 240, life: 0.7, max: 0.7, color: rgb });
+      beamsUp.push({ x: a.player.x, y: a.player.y, life: 0.8, max: 0.8, color: rgb, w: 64 });
+      hud.relicPop = { id: e.id, t: 0 };
+      S.sfx('relic');
+      break;
+    }
+    case 'pact': {
+      // a deal is struck: the screen goes red, and something laughs
+      const d = R.PACTS[e.id];
+      if (!d) break;
+      showBanner({ text: `${d.name.toUpperCase()}!`, sub: `${d.good}  ·  ${d.bad}`, icon: '😈', color: '#ff4d6d', life: 2.8, size: 46, y: a.phase === 'break' ? FIELD.h * 0.8 : undefined });
+      rageTint = Math.max(rageTint, 0.8);
+      fx.burst(a.player.x, a.player.y, 30, ['#ff2a4a', '#2b0010', '#ff9a00'], { speed: 400, emoji: '🔥' });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 260, r1: 10, life: 0.6, max: 0.6, color: '255,42,74' });
+      hud.relicPop = { id: `pact:${e.id}`, t: 0 };
+      S.sfx('pact');
+      break;
+    }
+    case 'synergy':
+      synFx = { id: e.id, t: 0, low: a.phase === 'break' || !!a.cards };
+      S.sfx('synergy');
+      break;
+    case 'erupt':
+      // the Volcano: a burst of fire where an enemy died
+      fx.burst(e.x, e.y, 6, ['#ff5a1f', '#ffb347', '#ffe14d'], { speed: 240, size: 6, life: 0.5 });
+      if (fx.parts.length < 600) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -70, life: 0.45, max: 0.45, c: '#fff', s: 14, e: '🔥', r: 0, layer: 'arena' });
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: 72, life: 0.3, max: 0.3, color: '255,120,40' });
+      S.sfx('rocketboom', e.x);
+      break;
+    case 'strike':
+      // the Storm Cloud: a bolt from the sky
+      bolts.push({ x: e.x, y: e.y, life: 0.28, max: 0.28, pts: boltPath(e.x, e.y) });
+      fx.burst(e.x, e.y, 10, ['#bfe8ff', '#ffffff'], { speed: 280, size: 5, life: 0.4 });
+      S.sfx('zap', e.x);
+      break;
+    case 'teddy':
+      fx.float('🧸 SHRUGGED OFF!', e.x, e.y - 70, { color: '#ffd9a0', size: 30, life: 1.2 });
+      rings.push({ x: e.x, y: e.y, r0: 30, r1: 140, life: 0.5, max: 0.5, color: '255,217,160' });
+      break;
+    case 'reborn':
+      // the Phoenix Egg hatches
+      showBanner({ text: 'REBORN!', sub: 'The Phoenix Egg hatched: 2 hearts', icon: '🐣', color: '#ffd23f', life: 2.8 });
+      screenFx.flash = 1;
+      slowmo = 0.6;
+      punch = 1.4;
+      redFlash = 0;
+      for (const [d, c] of [[0, '255,210,63'], [0.15, '255,255,255'], [0.3, '255,140,60']]) rings.push({ x: e.x, y: e.y, r0: 20, r1: 420, life: 0.8 + d, max: 0.8 + d, color: c });
+      fx.burst(e.x, e.y, 40, ['#ffd23f', '#ff9f1c', '#ffffff'], { speed: 540, life: 1.2, emoji: '🔥' });
+      beamsUp.push({ x: e.x, y: e.y, life: 1.1, max: 1.1, color: '255,210,63', w: 96 });
+      S.stinger('ascend');
+      break;
+    case 'pong':
+      fx.float(`🏓 ${R.POWERS[e.kind]?.icon || ''} RETURNED!`, e.x, e.y - 70, { color: '#9be7ff', size: 30, life: 1.3 });
+      S.sfx('boing', e.x);
+      break;
+    case 'eat':
+      fx.burst(e.x, e.y, 4, ['#b98bff', '#ffffff'], { speed: 120, size: 4, life: 0.35 });
+      break;
+    case 'shrine': {
+      const [label, col] = { relic: ['✨ BLESSED!', '#ffd23f'], gifts: ['🎁 GIFTS!', '#ff9ad9'], heal: ['❤️ HEALED!', '#ff6b81'], nothing: ['🙃 NOTHING...', '#b0a8d0'] }[e.gift] || ['⛩️', '#fff'];
+      fx.float(label, e.x, e.y - 80, { color: col, size: 36, life: 1.6 });
+      if (e.gift !== 'nothing') {
+        rings.push({ x: e.x, y: e.y, r0: 20, r1: 240, life: 0.6, max: 0.6, color: '255,180,90' });
+        fx.burst(e.x, e.y, 22, ['#ffb35a', '#ffe14d', '#ffffff'], { speed: 360, emoji: '✨' });
+        beamsUp.push({ x: e.x, y: e.y, life: 0.7, max: 0.7, color: '255,180,90', w: 60 });
+      } else S.sfx('laugh');
+      break;
+    }
+    case 'enraged':
+      // the boss gets angry: it swells, the sky flushes red, shockwaves roll out
+      if (a.boss) a.boss.pop = 1;
+      for (const [d, c] of [[0, '255,48,48'], [0.12, '255,150,60'], [0.24, '255,48,48']]) rings.push({ x: e.x, y: e.y, r0: 40, r1: 560, life: 0.6 + d, max: 0.6 + d, color: c });
+      fx.burst(e.x, e.y, 24, ['#ff3030', '#ff9f1c', '#2b0000'], { speed: 460, emoji: '💢' });
+      fx.shake = Math.max(fx.shake, 20);
+      rageTint = 1;
+      S.duck(0.4);
+      break;
     case 'bought':
       fx.float(`-🪙${e.price}`, a.player.x, FIELD.h - 20, { color: '#ffe14d', size: 26 });
       fx.burst(a.player.x, FIELD.h + 40, 12, ['#ffe14d', '#ffffff'], { emoji: R.POWERS[e.item].icon });
@@ -467,7 +585,7 @@ function handle(e) {
     case 'warp':
       for (const d of [0, 0.15, 0.3]) rings.push({ x: e.x, y: e.y, r0: 900, r1: 20, life: 0.6 + d, max: 0.6 + d, color: '120,200,255' });
       S.sfx('warp', e.x);
-      S.warp(4);
+      S.warp(e.relic ? 3 : 4);
       break;
     case 'multUp': {
       const col = MULT_COLORS[e.mult] || '#ffe14d';
@@ -584,6 +702,25 @@ function frameOnce(now) {
   hud.multLost = Math.max(0, hud.multLost - realDt * 1.5);
   hud.broken = hud.broken.filter((b) => (b.t += realDt) < 0.8);
   beamsUp = beamsUp.filter((b) => (b.life -= dt) > 0);
+  bolts = bolts.filter((b) => (b.life -= realDt) > 0);
+  rageTint = Math.max(0, rageTint - realDt * 1.2);
+  combo.pop = Math.max(0, combo.pop - realDt * 5);
+  if (hud.relicPop && (hud.relicPop.t += realDt) > 0.7) hud.relicPop = null;
+  if (a && a.boss && a.boss.pop) a.boss.pop = Math.max(0, a.boss.pop - realDt * 2.2);
+  if (synFx) {
+    const before = synFx.t;
+    synFx.t += realDt;
+    if (before < 0.5 && synFx.t >= 0.5) {
+      // the two pictures slam together
+      const cy = synFx.low ? SYN_LOW_Y : FIELD.h * 0.42;
+      for (const [d, c] of [[0, '125,255,176'], [0.12, '255,255,255'], [0.24, '255,225,77']]) rings.push({ x: FIELD.w / 2, y: cy, r0: 20, r1: 300, life: 0.6 + d, max: 0.6 + d, color: c });
+      fx.burst(FIELD.w / 2, cy, 30, ['#7dffb0', '#ffffff', '#ffe14d'], { speed: 480, emoji: '✨' });
+      screenFx.flash = Math.max(screenFx.flash, 0.6);
+      punch = Math.max(punch, 1);
+      S.sfx('chime');
+    }
+    if (synFx.t > 3) synFx = null;
+  }
   beams = beams.filter((b) => (b.t += realDt) < 0.9);
   emotes = emotes.filter((m) => (m.t += realDt) < 2);
 
@@ -713,12 +850,38 @@ function draw(t) {
     }
     for (const b of beamsUp) {
       const f = b.life / b.max;
-      const g = ctx.createLinearGradient(b.x - 90, 0, b.x + 90, 0);
-      g.addColorStop(0, 'rgba(255,225,77,0)');
-      g.addColorStop(0.5, `rgba(255,245,200,${0.85 * f})`);
-      g.addColorStop(1, 'rgba(255,225,77,0)');
+      const hw = b.w || 90;
+      const col = b.color || '255,245,200';
+      const g = ctx.createLinearGradient(b.x - hw, 0, b.x + hw, 0);
+      g.addColorStop(0, `rgba(${col},0)`);
+      g.addColorStop(0.5, `rgba(${col},${0.85 * f})`);
+      g.addColorStop(1, `rgba(${col},0)`);
+      ctx.save();
+      if (b.color) ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = g;
-      ctx.fillRect(b.x - 90, 0, 180, a.player.y);
+      ctx.fillRect(b.x - hw * (b.color ? 0.6 + 0.4 * f : 1), 0, hw * 2 * (b.color ? 0.6 + 0.4 * f : 1), b.y ?? a.player.y);
+      ctx.restore();
+    }
+    for (const b of bolts) {
+      const f = b.life / b.max;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(160,220,255,${f})`;
+      ctx.shadowColor = '#9be7ff';
+      ctx.shadowBlur = 20;
+      ctx.lineWidth = 7 * f + 2;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      b.pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${f})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (rageTint > 0) {
+      ctx.fillStyle = `rgba(255,30,40,${rageTint * 0.22})`;
+      ctx.fillRect(0, 0, FIELD.w, FIELD.h);
     }
     for (const s of slashes) {
       ctx.save();
@@ -742,7 +905,9 @@ function draw(t) {
       ctx.arc(a.effects.mirror ? FIELD.w - pointer.ax : pointer.ax, pointer.ay, 9, 0, Math.PI * 2);
       ctx.stroke();
     }
+    drawCombo(ka, a, t);
     drawArenaOverlay(ctx, ka, a, banner, t);
+    if (synFx) drawSynergy(ka, synFx);
   } else {
     // out (or only watching): somebody else's arena fills the middle
     const w = watchTarget();
@@ -834,6 +999,75 @@ function draw(t) {
     ctx.fillRect(-L.ox / L.scale, -L.oy / L.scale, L.vw + (2 * L.ox) / L.scale, L.vh + (2 * L.oy) / L.scale);
   }
   canvas.style.cursor = pointer.inArena && a?.alive && !pointer.touch ? 'none' : hitAt(pointer.vx, pointer.vy) ? 'pointer' : 'default';
+}
+
+// a zig-zag bolt from the top of the field down to (x, y)
+function boltPath(x, y) {
+  const pts = [{ x: x + (Math.random() - 0.5) * 80, y: -10 }];
+  const n = 8;
+  for (let i = 1; i < n; i++) pts.push({ x: x + (Math.random() - 0.5) * 70 * (1 - i / n), y: (y * i) / n });
+  pts.push({ x, y });
+  return pts;
+}
+
+// the combo counter: a big number that grows with your streak, and a bar for the time left to keep it going
+function drawCombo(k, a, t) {
+  if (!a.alive || a.chain < 5 || a.phase === 'break') {
+    combo.n = 0;
+    return;
+  }
+  const n = a.chain;
+  if (n > combo.n) combo.pop = 1;
+  combo.n = n;
+  const col = n >= 50 ? '#ff5ab4' : n >= 30 ? '#ff9f4a' : n >= 15 ? '#ffe14d' : '#ffffff';
+  const size = 36 + Math.min(n, 60) * 0.4;
+  const x = FIELD.w - 22;
+  const y = 250;
+  ctx.save();
+  ctx.globalAlpha = 0.9;
+  ctx.translate(x, y);
+  ctx.rotate(-0.08 + Math.sin(t * 3) * 0.02);
+  ctx.scale(1 + combo.pop * 0.35, 1 + combo.pop * 0.35);
+  text(ctx, `${n}`, 0, 0, size, { align: 'right', color: col });
+  text(ctx, 'COMBO', 0, size * 0.62, 17, { align: 'right', color: col, weight: 800 });
+  const win = R.CHAIN_WINDOW + (a.passives.streak || 0) * 0.5;
+  const f = Math.max(0, Math.min(1, a.chainT / win));
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.fillRect(-92, size * 0.62 + 14, 92, 6);
+  ctx.fillStyle = col;
+  ctx.fillRect(-92 * f, size * 0.62 + 14, 92 * f, 6);
+  ctx.restore();
+  void k;
+}
+
+// a synergy: its two pictures fly in from both sides and slam together, then its name
+const SYN_LOW_Y = 640;
+function drawSynergy(k, s) {
+  const d = R.SYNERGIES[s.id];
+  if (!d) return;
+  const cy = s.low ? SYN_LOW_Y : FIELD.h * 0.42;
+  if (s.t < 0.5) {
+    const e = (s.t / 0.5) ** 2;
+    const gap = (1 - e) * (FIELD.w / 2 + 80);
+    emo(ctx, k, d.icons[0], FIELD.w / 2 - 46 - gap, cy, 92, { rot: (1 - e) * -3 });
+    emo(ctx, k, d.icons[1], FIELD.w / 2 + 46 + gap, cy, 92, { rot: (1 - e) * 3 });
+    return;
+  }
+  const f = Math.min(1, (s.t - 0.5) / 2.5);
+  const sc = 1 + Math.sin(Math.min(1, (s.t - 0.5) * 4) * Math.PI) * 0.3;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - f) * 4);
+  const g = ctx.createRadialGradient(FIELD.w / 2, cy, 0, FIELD.w / 2, cy, 200);
+  g.addColorStop(0, 'rgba(125,255,176,0.35)');
+  g.addColorStop(1, 'rgba(125,255,176,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(FIELD.w / 2 - 200, cy - 200, 400, 400);
+  emo(ctx, k, d.icons[0], FIELD.w / 2 - 46, cy, 92 * sc, { rot: -0.15 });
+  emo(ctx, k, d.icons[1], FIELD.w / 2 + 46, cy, 92 * sc, { rot: 0.15 });
+  text(ctx, 'SYNERGY!', FIELD.w / 2, cy + 84, 46, { color: '#7dffb0' });
+  text(ctx, d.name, FIELD.w / 2, cy + 128, 30, { color: '#ffffff' });
+  text(ctx, d.desc, FIELD.w / 2, cy + 164, 20, { color: '#c9f7d9', weight: 700 });
+  ctx.restore();
 }
 
 function hitAt(x, y) {
@@ -952,37 +1186,38 @@ function drawHud(t, k) {
   const touch = pointer.touch;
   // power
   const pw = a.power ? R.POWERS[a.power] : null;
-  panel(ctx, x, y, bw, 190, { glow: pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
+  const BH = 168; // (the boxes' height)
+  panel(ctx, x, y, bw, BH, { glow: pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
   if (pw) {
-    emo(ctx, k, pw.icon, x + bw / 2, y + 80, 86, { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
-    text(ctx, pw.name, x + bw / 2, y + 140, 22);
-    text(ctx, touch ? 'TAP' : 'CLICK / SPACE', x + bw / 2, y + 170, 17, { color: pw.attack ? '#ff9ac0' : '#9be7ff' });
-    hits.push({ x, y, w: bw, h: 190, fn: () => (wantFire = true) });
+    emo(ctx, k, pw.icon, x + bw / 2, y + 70, 80, { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
+    text(ctx, pw.name, x + bw / 2, y + 124, 22);
+    text(ctx, touch ? 'TAP' : 'CLICK / SPACE', x + bw / 2, y + 150, 17, { color: pw.attack ? '#ff9ac0' : '#9be7ff' });
+    hits.push({ x, y, w: bw, h: BH, fn: () => (wantFire = true) });
   } else {
-    emo(ctx, k, '🎁', x + bw / 2, y + 80, 70, { alpha: 0.3 });
-    text(ctx, 'NO POWER-UP', x + bw / 2, y + 150, 18, { color: '#8f86b5', weight: 700 });
+    emo(ctx, k, '🎁', x + bw / 2, y + 70, 66, { alpha: 0.3 });
+    text(ctx, 'NO POWER-UP', x + bw / 2, y + 136, 18, { color: '#8f86b5', weight: 700 });
   }
   // special
   const hero = R.HEROES[a.hero];
   const sx = x + bw + 16;
   const ready = a.specialCd <= 0;
-  panel(ctx, sx, y, bw, 190, { glow: ready ? 'rgba(255,225,77,0.5)' : null, line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
-  emo(ctx, k, hero.special.icon, sx + bw / 2, y + 80, 80, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
+  panel(ctx, sx, y, bw, BH, { glow: ready ? 'rgba(255,225,77,0.5)' : null, line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, hero.special.icon, sx + bw / 2, y + 70, 76, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
   if (!ready) {
     ctx.strokeStyle = '#ffe14d';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(sx + bw / 2, y + 80, 54, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - a.specialCd / hero.special.cd));
+    ctx.arc(sx + bw / 2, y + 70, 50, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - a.specialCd / hero.special.cd));
     ctx.stroke();
-    text(ctx, String(Math.ceil(a.specialCd)), sx + bw / 2, y + 82, 40);
+    text(ctx, String(Math.ceil(a.specialCd)), sx + bw / 2, y + 72, 40);
   }
-  text(ctx, hero.special.name, sx + bw / 2, y + 140, 22);
-  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / SHIFT') : 'CHARGING', sx + bw / 2, y + 170, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
-  hits.push({ x: sx, y, w: bw, h: 190, fn: () => (wantSpecial = true) });
-  y += 206;
+  text(ctx, hero.special.name, sx + bw / 2, y + 124, 22);
+  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / SHIFT') : 'CHARGING', sx + bw / 2, y + 150, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
+  hits.push({ x: sx, y, w: bw, h: BH, fn: () => (wantSpecial = true) });
+  y += BH + 16;
 
-  // weapons and passives
-  panel(ctx, x, y, w, 150);
+  // weapons and passives, then relics, deals and synergies
+  panel(ctx, x, y, w, 186);
   let ix = x + 44;
   for (const [id, lv] of Object.entries(a.weapons)) {
     const evo = a.evolved?.[id];
@@ -991,22 +1226,54 @@ function drawHud(t, k) {
       ctx.shadowColor = '#ff7ad9';
       ctx.shadowBlur = 18;
     }
-    emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 44, evo ? 54 : 48, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
+    emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 38, evo ? 50 : 44, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
     if (evo) ctx.restore();
     for (let i = 0; i < R.WEAPONS[id].max; i++) {
       ctx.fillStyle = evo ? '#ff7ad9' : i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
-      ctx.fillRect(ix - 24 + i * 10, y + 76, 7, 7);
+      ctx.fillRect(ix - 24 + i * 10, y + 66, 7, 7);
     }
     ix += 66;
   }
   ix = x + 40;
   for (const [id, lv] of Object.entries(a.passives)) {
-    emo(ctx, k, R.PASSIVES[id].icon, ix, y + 116, 36);
-    text(ctx, String(lv), ix + 18, y + 132, 16, { color: '#9be7ff' });
-    ix += 56;
+    emo(ctx, k, R.PASSIVES[id].icon, ix, y + 104, 34);
+    text(ctx, String(lv), ix + 18, y + 120, 16, { color: '#9be7ff' });
+    ix += 54;
   }
-  if (!Object.keys(a.passives).length) text(ctx, 'upgrades go here', x + w / 2, y + 118, 18, { color: '#6f6796', weight: 700 });
-  y += 166;
+  if (!Object.keys(a.passives).length) text(ctx, 'upgrades go here', x + w / 2 - 60, y + 106, 18, { color: '#6f6796', weight: 700 });
+  // synergies found: a little pair of pictures each, on the right
+  Object.keys(a.syn || {}).forEach((id, i) => {
+    const d = R.SYNERGIES[id];
+    if (!d) return;
+    const sx2 = x + w - 40 - i * 62;
+    ctx.save();
+    ctx.shadowColor = '#7dffb0';
+    ctx.shadowBlur = 12;
+    emo(ctx, k, d.icons[0], sx2 - 11, y + 100, 24);
+    emo(ctx, k, d.icons[1], sx2 + 11, y + 110, 24);
+    ctx.restore();
+  });
+  // relics (and deals, with a red glow): the treasure of this run
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(x + 16, y + 132, w - 32, 2);
+  const treasure = [...Object.keys(a.relics || {}).map((id) => ['r', id]), ...Object.keys(a.pacts || {}).map((id) => ['p', id])];
+  const step = Math.min(42, (w - 50) / Math.max(1, treasure.length));
+  treasure.forEach(([kind, id], i) => {
+    const d = kind === 'r' ? R.RELICS[id] : R.PACTS[id];
+    if (!d) return;
+    const pop = hud.relicPop && hud.relicPop.id === (kind === 'r' ? id : `pact:${id}`) ? 1 - hud.relicPop.t / 0.7 : 0;
+    const rx = x + 36 + i * step;
+    ctx.save();
+    ctx.shadowColor = kind === 'p' ? '#ff2a4a' : R.RARITY[d.rarity].color;
+    ctx.shadowBlur = kind === 'p' || d.rarity !== 'common' ? 14 : 6;
+    emo(ctx, k, d.icon, rx, y + 160, 32 * (1 + pop * 0.7), { alpha: id === 'chick' && kind === 'r' && a.chick ? 0.3 : 1, rot: pop * Math.sin(t * 20) * 0.2 });
+    ctx.restore();
+  });
+  if (!treasure.length) {
+    emo(ctx, k, '🧰', x + 36, y + 160, 28, { alpha: 0.3 });
+    text(ctx, 'beat a boss for treasure', x + 62, y + 161, 17, { align: 'left', color: '#6f6796', weight: 700 });
+  }
+  y += 202;
 
   // the streak meter: keep killing and it sends things at your target all by itself
   const next = R.STREAK_ATTACKS.find(([n]) => n > a.streakSent && a.chain < n) || [a.chain + 20 - (a.chain % 20), 'aub', 1];
