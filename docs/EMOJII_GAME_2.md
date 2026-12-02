@@ -38,6 +38,13 @@ purple-and-blue party look, its two tunes and its laugh).
 - **Knockouts:** whoever attacked a player in the last 12 s when they fall gets a ⭐ badge (+300) and bigger attacks.
 - **Score wins:** kills, high-fives 👋, bosses, rounds survived, knockouts, ascending.
 
+## Music
+- Menus play the original game's tune. In a match a live band (`public/js/emoji/score.js`, Web Audio synths on a
+  16-step sequencer) takes over: each round is in a higher key and a bit faster; drums, bass, chords, arpeggios and a
+  melody come in as the intensity rises (later rounds, bosses, a full screen, a long streak); bosses get a minor theme,
+  the Sweaty Aubergine a wobble-bass one, the break a chill one. On your last heart the band goes muffled over a
+  heartbeat. Stingers for a new round, a boss, a boss down, a level-up, a knockout and ascending; kill pops play in key.
+
 ## Code
 - `public/js/emoji/rules.js` — the shared rules and the `Arena` (browser `<script>` and Node `require`).
 - `server/emoji/engine.js` — the match clock, robots' arenas, attacks, knockouts, results. `brain.js` — robot pilots.

@@ -294,4 +294,11 @@ test('quick picks mid-fight, healing high-fives, and a quick shop', () => {
   assert.ok(R.BUY_HOLD <= 0.25);
 });
 
+test('the soundtrack: one live band with styles for waves, bosses, the final and the break, wired to the game', () => {
+  const score = fs.readFileSync(path.join(ROOT, 'public/js/emoji/score.js'), 'utf8');
+  for (const style of ['intro', 'wave', 'dark', 'boss', 'final', 'break']) assert.ok(score.includes(`  ${style}: { bpm`), style);
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  for (const call of ["style: 'intro'", "'final' : 'boss'", "style: 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
+});
+
 test.after(() => server.close());

@@ -92,7 +92,7 @@ export function startGame() {
 
 export function stopGame() {
   running = false;
-  S.music(null);
+  S.score(null);
 }
 
 export const gameRunning = () => running;
@@ -148,7 +148,7 @@ export function sync() {
   if (ph === 'countdown') {
     const mut = R.MUTATORS[st.mutator];
     showBanner(mut ? { text: mut.name.toUpperCase(), sub: mut.text, icon: mut.icon, life: 3.5, color: '#7dffb0' } : { text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
-    S.music('m1', 1);
+    S.score({ style: 'intro', round: 0, roundIdx: 0 });
   } else if (ph === 'wave') {
     if (a.alive) {
       if (a.cards) a.autoPick();
@@ -156,22 +156,23 @@ export function sync() {
     }
     const grace = st.roundIdx === 0 && st.rounds.length > 3;
     showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
-    S.music(st.round >= 3 ? 'm2' : 'm1', 1 + st.roundIdx * 0.025);
+    S.score({ style: st.round >= 3 ? 'dark' : 'wave', round: st.round, roundIdx: st.roundIdx });
+    S.stinger('round');
   } else if (ph === 'boss') {
     if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
       if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round);
       a.startBoss();
     }
-    S.music('m2', 1.08);
+    S.score({ style: st.round === 5 ? 'final' : 'boss', round: st.round, roundIdx: st.roundIdx, urgent: true });
   } else if (ph === 'cleared') {
     /* the moment between the boss and the break */
   } else if (ph === 'break') {
     if (a.alive && a.phase !== 'break') a.startBreak();
     if (a.alive) showBanner({ text: 'ROUND CLEARED', sub: 'Pick upgrades · shop at the bottom', icon: '🎉', life: 2.4, color: '#7dffb0' });
-    S.music('m1', 0.92);
+    S.score({ style: 'break', round: st.round, roundIdx: st.roundIdx });
   } else if (ph === 'ended') {
     a.finish();
-    S.music(null);
+    S.score(null);
   }
 }
 
@@ -255,12 +256,15 @@ function handle(e) {
       fx.burst(a.player.x, a.player.y, 30, BURST_COLORS.you, { speed: 420, emoji: '💫' });
       showBanner({ text: 'KNOCKED OUT', sub: `Score ${a.score.toLocaleString('en-US')}`, icon: '😵', color: '#ff8a8a', life: 3.5 });
       S.sfx('laugh');
-      S.music(null);
+      S.stinger('ko');
+      S.score({ style: 'break', round: a.round, roundIdx: store.state.roundIdx }); // quiet music while you watch
       break;
     case 'bossDown':
       slowmo = 0.8;
       punch = 1.4;
       send('boss-down').catch(() => {});
+      S.stinger('victory');
+      S.score({ style: 'break', round: a.round, roundIdx: store.state.roundIdx }); // a victory lap
       showBanner({ text: 'BOSS DOWN!', sub: `+${(R.SCORE.boss * (a.round + 1)).toLocaleString('en-US')}`, icon: '🏆', color: '#ffe14d', life: 2.6 });
       screenFx.flash = 1;
       break;
@@ -269,6 +273,7 @@ function handle(e) {
       showBanner({ text: def.name, sub: '⚠️ BOSS INCOMING ⚠️', icon: def.icon, color: '#ff7ab6', life: 3, size: 58 });
       warn = { text: '⚠  WARNING  ⚠', life: 2.6 };
       if (e.boss === 'aubergine') S.sfx('laugh');
+      S.stinger('boss');
       break;
     }
     case 'hurt':
@@ -287,6 +292,7 @@ function handle(e) {
     case 'levelUp':
       fx.float(`LEVEL ${e.level}!`, a.player.x, a.player.y - 60, { color: '#7dffb0', size: 32, life: 1.3 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 160, life: 0.6, max: 0.6, color: '125,255,176' });
+      S.stinger('level');
       break;
     case 'picked': {
       const def = e.card.kind === 'weapon' ? R.WEAPONS[e.card.id] : R.PASSIVES[e.card.id];
@@ -385,6 +391,7 @@ function handle(e) {
     case 'ascended':
       showBanner({ text: 'ASCENDED', sub: `+${R.SCORE.ascend.toLocaleString('en-US')} · the Aubergine is no more`, icon: '🗿', color: '#ffe14d', life: 4 });
       S.sfx('chime');
+      S.stinger('ascend');
       break;
     default:
   }
@@ -424,6 +431,8 @@ function frameOnce(now) {
     if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
     a.update(dt, input);
     for (const e of a.drain()) handle(e);
+    S.intensity(musicIntensity(a, st));
+    S.danger(a.alive && a.hearts === 1 && ['wave', 'boss'].includes(a.phase));
     if (now - lastSnap > 110) {
       lastSnap = now;
       socket.volatile.emit('snap', a.snapshot());
@@ -450,6 +459,19 @@ function frameOnce(now) {
   }
 
   draw(t, dt);
+}
+
+// How hard the music should be going: more as the game goes on, a lot in a boss fight, and more again when the
+// screen is full of enemies or you are on a streak.
+function musicIntensity(a, st) {
+  if (!a.alive) return 0.15;
+  if (['break', 'cleared', 'idle'].includes(a.phase)) return 0.2;
+  const prog = st.roundIdx / Math.max(1, (st.rounds?.length || 6) - 1);
+  let v = 0.25 + prog * 0.35;
+  if (a.phase === 'boss') v += 0.3;
+  v += Math.min(1, (a.enemies.length + a.foes.length / 4) / 18) * 0.2;
+  v += Math.min(1, a.chain / 25) * 0.15;
+  return v;
 }
 
 function draw(t) {

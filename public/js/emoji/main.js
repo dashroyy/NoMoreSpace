@@ -19,7 +19,10 @@ function show(name) {
   for (const [k, el] of Object.entries(screens)) el.hidden = k !== name;
   document.body.dataset.screen = name;
   if (name === 'game') startGame();
-  else if (gameRunning()) stopGame();
+  else {
+    if (gameRunning()) stopGame();
+    S.music('m1', name === 'results' ? 1.05 : 1); // the original game's tune on the menus
+  }
 }
 
 function toast(msg) {

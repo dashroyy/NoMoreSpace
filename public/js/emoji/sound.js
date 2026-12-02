@@ -1,6 +1,10 @@
 // The Emojii Game 2. Sound: the original game's two tunes and its laugh (files), and synth blips made on the
 // fly for everything else, in the same spirit as the original's pops, booms and chimes.
+import { createScore } from './score.js';
+
 let ac = null;
+let band = null; // the adaptive soundtrack during a match (score.js)
+let wantScore = null;
 let master = null;
 let sfxBus = null;
 let musicBus = null;
@@ -43,6 +47,8 @@ export function unlock() {
     musicBus = ac.createGain();
     musicBus.gain.value = vol.music;
     musicBus.connect(master);
+    band = createScore(ac, musicBus);
+    if (wantScore) band.set(wantScore);
     for (const k of ['m1', 'm2', 'laugh']) load(k);
   }
   if (ac.state === 'suspended') ac.resume();
@@ -58,9 +64,23 @@ async function load(k) {
   }
 }
 
-// play a looping tune (or keep the one already playing)
+// The live soundtrack in a match: { style, round, roundIdx, urgent } (see score.js), or null to stop it.
+export function score(p) {
+  wantScore = p;
+  if (p) music(null);
+  if (band) band.set(p);
+}
+export const intensity = (v) => band && band.intensity(v);
+export const danger = (on) => band && band.danger(on);
+export const stinger = (kind) => band && !vol.muted && band.stinger(kind);
+
+// play a looping tune from a file (the original game's music, on the menus), or keep the one already playing
 export function music(key, rate = 1) {
   want = key ? { key, rate } : null;
+  if (key) {
+    wantScore = null;
+    if (band) band.set(null);
+  }
   if (!ac) return;
   if (current && current.key === key) {
     current.src.playbackRate.setTargetAtTime(rate, ac.currentTime, 0.3);
@@ -132,7 +152,12 @@ const SFX = {
     tone(r(1800, 2200), 300, 0.12, 'sawtooth', 0.05);
     noise(0.08, 0.08, 4000);
   },
-  kill: () => tone(r(500, 700), 1400, 0.1, 'sine', 0.16),
+  kill: () => {
+    // in tune with the music when it is playing
+    const f = band && band.note(5);
+    if (f) tone(f, f * 1.5, 0.1, 'sine', 0.14);
+    else tone(r(500, 700), 1400, 0.1, 'sine', 0.16);
+  },
   pop: () => tone(r(500, 700), 1400, 0.12, 'sine', 0.3),
   hit: () => tone(r(200, 260), 120, 0.05, 'square', 0.05),
   gem: () => tone(r(1500, 1700), 2400, 0.06, 'sine', 0.07),
