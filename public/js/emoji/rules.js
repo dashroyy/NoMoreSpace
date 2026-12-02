@@ -354,7 +354,9 @@
         const w = 150;
         const gap = 16;
         const x0 = (FIELD.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
-        return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y: 86, w, h: 104, card: c, quick: true }));
+        // (in a boss fight they sit low, above the shop, so they never hide the boss)
+        const y = this.boss ? FIELD.h - 124 : 86;
+        return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y, w, h: 104, card: c, quick: true }));
       }
       const w = 180;
       const gap = 20;

@@ -151,6 +151,17 @@ export function backdrop(ctx, L, t, mood) {
 // Your arena
 // ---------------------------------------------------------------------------
 const FIELD_STARS = Array.from({ length: 120 }, () => ({ x: Math.random() * FIELD.w, y: Math.random() * FIELD.h, z: 0.3 + Math.random() * 0.7 }));
+// Each round has its own sky: two colours, a glow colour and some big faint scenery drifting past (parallax)
+const THEMES = [
+  { top: '#1b3f78', bottom: '#3b2a7a', glow: '120,200,255', decor: ['☁️', '🌈', '☁️', '🎈'] }, // Warm-up
+  { top: '#17361f', bottom: '#3d4a1a', glow: '170,255,120', decor: ['💨', '🧻', '🪰', '💨'] }, // Stinky Skies
+  { top: '#0a1030', bottom: '#1d1450', glow: '120,140,255', decor: ['🪐', '🛰️', '👾', '🌍'], grid: true }, // Invasion
+  { top: '#2a0b3d', bottom: '#5b1259', glow: '210,120,255', decor: ['🍆', '🌙', '✨', '🍆'] }, // Aubergine Mode
+  { top: '#3a0c12', bottom: '#5a2208', glow: '255,140,60', decor: ['🌋', '☄️', '🔥', '⚡'] }, // Maximum Chaos
+  { top: '#3a0a3a', bottom: '#0d3a5a', glow: '120,220,255', decor: ['💦', '🍆', '💧', '💦'] }, // The Final Aubergine
+];
+const DECOR = Array.from({ length: 7 }, (_, i) => ({ x: ((i * 0.37 + 0.11) % 1) * FIELD.w, y: ((i * 0.61 + 0.2) % 1) * FIELD.h * 1.4, size: 110 + ((i * 53) % 90), z: 0.25 + ((i * 0.29) % 0.5), rot: ((i * 1.7) % 1) - 0.5 }));
+const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 const GEM_COLORS = { gem: '#5ee6ff', gem5: '#b98bff' };
 
 // fx: the renderer's own particles, floating texts and flashes (see Fx below)
@@ -162,25 +173,59 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
   ctx.clip();
   const bossy = a.boss || a.phase === 'boss';
+  const th = THEMES[a.round] || THEMES[0];
   const g = ctx.createLinearGradient(0, 0, 0, FIELD.h);
-  if (a.round >= 3 || bossy) {
-    g.addColorStop(0, bossy ? '#2a0820' : '#2a0b3d');
-    g.addColorStop(1, bossy ? '#3a0e46' : '#5b1259');
-  } else {
-    g.addColorStop(0, '#0f1f45');
-    g.addColorStop(1, '#2a1a5e');
-  }
+  g.addColorStop(0, th.top);
+  g.addColorStop(1, th.bottom);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, FIELD.w, FIELD.h);
-  // stars scrolling down (faster in a boss fight): the vertical shooter feel
-  const speed = a.phase === 'break' ? 20 : bossy ? 260 : 120;
+  if (bossy) {
+    // the boss turns the sky red at the edges, pulsing
+    const vg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.25, FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(140,0,40,${0.35 + Math.sin(t * 3) * 0.12})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  }
+  const warp = opts.warp || 0; // a new round: everything rushes past at warp speed for a moment
+  const speed = (a.phase === 'break' ? 20 : bossy ? 260 : 120) * (1 + warp * 9);
+  if (th.grid) {
+    // the Invasion's retro grid floor
+    ctx.strokeStyle = 'rgba(120,140,255,0.13)';
+    ctx.lineWidth = 2;
+    const off = (t * speed * 0.5) % 60;
+    for (let y = off; y < FIELD.h; y += 60) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(FIELD.w, y);
+      ctx.stroke();
+    }
+    for (let x = 0; x <= FIELD.w; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, FIELD.h);
+      ctx.stroke();
+    }
+  }
+  // big faint scenery drifting down behind everything
+  for (const d of DECOR) {
+    const y = ((d.y + t * speed * d.z * 0.25) % (FIELD.h * 1.4)) - FIELD.h * 0.2;
+    emo(ctx, k, th.decor[DECOR.indexOf(d) % th.decor.length], d.x, y, d.size, { alpha: 0.13 + d.z * 0.1, rot: d.rot + Math.sin(t * 0.3 + d.x) * 0.1 });
+  }
+  // stars scrolling down (faster in a boss fight, a blur at warp speed): the vertical shooter feel
   ctx.fillStyle = '#fff';
   for (const s of FIELD_STARS) {
     const y = (s.y + t * speed * s.z) % FIELD.h;
-    ctx.globalAlpha = 0.2 + s.z * 0.5;
-    ctx.fillRect(s.x, y, 1.2 + s.z * 1.6, 2 + s.z * (bossy ? 10 : 4));
+    ctx.globalAlpha = 0.2 + s.z * 0.5 + warp * 0.3;
+    ctx.fillRect(s.x, y, 1.2 + s.z * 1.6, 2 + s.z * (bossy ? 10 : 4) + warp * 90 * s.z);
   }
   ctx.globalAlpha = 1;
+  // the theme's glow, low down
+  const tg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h * 1.1, 0, FIELD.w / 2, FIELD.h * 1.1, FIELD.h * 0.8);
+  tg.addColorStop(0, `rgba(${th.glow},0.22)`);
+  tg.addColorStop(1, `rgba(${th.glow},0)`);
+  ctx.fillStyle = tg;
+  ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   // a soft glow behind you
   const pg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 220);
   pg.addColorStop(0, 'rgba(255,225,120,0.12)');
@@ -262,7 +307,13 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       } else if (e.stage === 'dive') rot = (Math.atan2(e.vy, e.vx) - Math.PI / 2) * 0.4;
       else sy = 1 + Math.sin(t * 20) * 0.06;
     }
-    const size = def.size * (e.elite ? 1.3 : 1);
+    // they pop in when they arrive, and squash when hit
+    const pop = e.t < 0.3 ? Math.max(0.05, easeOutBack(Math.min(1, e.t / 0.3))) : 1;
+    const size = def.size * (e.elite ? 1.3 : 1) * pop;
+    if (e.flash > 0) {
+      sx *= 1 + e.flash * 1.6;
+      sy *= 1 - e.flash * 1.3;
+    }
     if (e.elite) {
       // a golden elite: a spinning halo of light behind it
       ctx.save();
@@ -297,6 +348,17 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   }
 
   // ---- the boss ----
+  if (a.boss && a.boss.entering) {
+    // the entrance: the lights go down and a spotlight follows it in
+    const b = a.boss;
+    const f = Math.min(1, b.t / 0.4) * (b.t > 1.8 ? Math.max(0, 1 - (b.t - 1.8) / 0.4) : 1);
+    const sg = ctx.createRadialGradient(b.x, b.y, b.r * 0.8, b.x, b.y, b.r * 3);
+    sg.addColorStop(0, 'rgba(255,240,200,0.12)');
+    sg.addColorStop(0.4, 'rgba(0,0,0,0)');
+    sg.addColorStop(1, `rgba(0,0,0,${0.6 * f})`);
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  }
   if (a.boss) drawBoss(ctx, k, a.boss, t);
 
   // ---- your weapons that live around you ----
@@ -531,6 +593,12 @@ function drawBoss(ctx, k, b, t) {
 function drawPlayer(ctx, k, a, t) {
   const p = a.player;
   const hero = R.HEROES[a.hero];
+  // a trail of afterimages when you move fast
+  const tr = (a.trail ||= []);
+  tr.unshift({ x: p.x, y: p.y });
+  if (tr.length > 7) tr.length = 7;
+  const fast = tr.length > 3 && Math.hypot(tr[0].x - tr[3].x, tr[0].y - tr[3].y) > 40;
+  if (fast && a.alive) for (let i = 2; i < tr.length; i += 2) emo(ctx, k, hero.icon, tr[i].x, tr[i].y, R.PLAYER.size * (1 - i * 0.06), { alpha: 0.25 - i * 0.03 });
   if (p.inv > 0 && Math.floor(t * 18) % 2 && a.specialFx <= 0) return;
   shadow(ctx, p.x, p.y, 26);
   ctx.save();
@@ -538,8 +606,14 @@ function drawPlayer(ctx, k, a, t) {
   ctx.shadowBlur = 22;
   const sq = p.squash;
   const rc = p.recoil || 0;
-  emo(ctx, k, a.alive ? hero.icon : '😵', p.x, p.y + rc * 5, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05, sy: 1 - sq * 0.18 - rc * 0.05 });
+  const breathe = Math.sin(t * 4) * 0.03; // a gentle idle bob
+  // the face reacts: ouch, worried on the last heart, cool on a hot streak (Smiley's own face changes; other heroes
+  // get a little sign above their head instead)
+  const mood = !a.alive ? 'ko' : p.inv > 1.1 ? 'hurt' : a.hearts === 1 ? 'worried' : a.chain >= 20 ? 'cool' : null;
+  const face = !a.alive ? '😵' : a.hero === 'classic' && mood ? { hurt: '😖', worried: '😰', cool: '😎' }[mood] : hero.icon;
+  emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
   ctx.restore();
+  if (a.hero !== 'classic' && mood && a.alive) emo(ctx, k, { hurt: '💢', worried: '💦', cool: '🔥' }[mood], p.x + 24, p.y - 30 + Math.sin(t * 6) * 3, 24);
   if (rc > 0.4) {
     // the muzzle flash
     ctx.save();
@@ -622,9 +696,21 @@ function drawCards(ctx, k, a, t) {
   ctx.fillStyle = 'rgba(8,4,20,0.55)';
   ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   text(ctx, a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, 230, 40, { color: '#ffe14d' });
-  for (const r of a.cardRects()) {
+  if (a.dealtCards !== a.cards) {
+    a.dealtCards = a.cards; // a fresh hand: deal it in
+    a.dealT = 0;
+  }
+  a.dealT += 1 / 60;
+  for (const [ci, r] of a.cardRects().entries()) {
     const c = r.card;
     const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / R.CARD_HOLD) : 0;
+    // each card flies up from below and flips over, one after another
+    const df = Math.max(0, Math.min(1, (a.dealT - ci * 0.09) / 0.35));
+    if (df <= 0) continue;
+    ctx.save();
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + (1 - easeOutBack(df)) * 420);
+    ctx.scale(Math.max(0.05, Math.abs(Math.cos((1 - df) * Math.PI))), 1);
+    ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
     const evo = c.kind === 'evolve';
     const isW = c.kind === 'weapon' || evo;
     const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal', text: '' };
@@ -665,6 +751,7 @@ function drawCards(ctx, k, a, t) {
       ctx.arc(r.x + r.w / 2 + (i - ((def.max || 1) - 1) / 2) * 16, cy + r.h - 18, 5, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
   }
 }
 
@@ -677,7 +764,7 @@ function drawQuickCards(ctx, k, a, t) {
     a.quickT = 0;
   }
   const pop = Math.min(1, (a.quickT += 1 / 60) * 4);
-  text(ctx, a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, 70, 24, { color: '#7dffb0' });
+  text(ctx, a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, rects[0].y - 16, 24, { color: '#7dffb0' });
   for (const r of rects) {
     const c = r.card;
     const evo = c.kind === 'evolve';
@@ -736,7 +823,7 @@ function drawWarning(ctx, k, w, t) {
   const a = Math.min(1, w.life * 2);
   ctx.save();
   ctx.globalAlpha = a;
-  const y = 70;
+  const y = 112; // (below the cinema bars of a boss entrance)
   ctx.fillStyle = 'rgba(160,10,40,0.85)';
   ctx.fillRect(0, y - 34, FIELD.w, 68);
   ctx.fillStyle = 'rgba(255,220,0,0.9)';
@@ -763,6 +850,14 @@ function drawWarning(ctx, k, w, t) {
 // The boss bar and the big centre messages (drawn over the arena, in arena units)
 // ---------------------------------------------------------------------------
 export function drawArenaOverlay(ctx, k, a, banner, t) {
+  if (a.boss && a.boss.entering) {
+    // cinema bars slide in while the boss makes its entrance
+    const b = a.boss;
+    const f = Math.min(1, b.t / 0.35) * (b.t > 1.8 ? Math.max(0, 1 - (b.t - 1.8) / 0.4) : 1);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, FIELD.w, 70 * f);
+    ctx.fillRect(0, FIELD.h - 70 * f, FIELD.w, 70 * f);
+  }
   if (a.boss && !a.boss.entering) {
     const b = a.boss;
     panel(ctx, 20, 14, FIELD.w - 40, 58, { r: 16, fill: 'rgba(30,6,24,0.85)', line: 'rgba(255,90,140,0.6)' });
@@ -889,6 +984,11 @@ export class Fx {
     if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
   }
 
+  // an enemy that was just killed: its emoji pops up, spins and falls away
+  corpse(x, y, icon, size, { life = 0.55, grow = 0, spin = null, vy = -260, gravity = true } = {}) {
+    this.parts.push({ x, y, vx: (Math.random() - 0.5) * 160, vy, life, max: life, c: '#fff', s: 0, e: icon, size, spin: spin ?? (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6), grow, ghost: !gravity, r: 0, layer: 'arena' });
+  }
+
   float(txt, x, y, { color = '#ffe14d', size = 26, layer = 'arena', life = 1 } = {}) {
     this.texts.push({ txt, x, y, color, size, life, max: life, layer });
   }
@@ -915,7 +1015,11 @@ export class Fx {
     for (const p of this.parts) {
       if (p.layer !== layer) continue;
       const a = p.life / p.max;
-      if (p.e) emo(ctx, k, p.e, p.x, p.y, 18 + p.s * 2, { rot: p.r * (1 - a), alpha: a });
+      if (p.e && p.size) {
+        // a corpse: the enemy itself spinning away, shrinking (or a boss swelling up before it bursts)
+        const age = p.max - p.life;
+        emo(ctx, k, p.e, p.x, p.y, p.size * (p.grow ? 1 + age * p.grow : 0.4 + 0.6 * a), { rot: (p.spin || 0) * age, alpha: p.grow ? Math.min(1, a * 3) : a });
+      } else if (p.e) emo(ctx, k, p.e, p.x, p.y, 18 + p.s * 2, { rot: p.r * (1 - a), alpha: a });
       else {
         ctx.globalAlpha = a;
         ctx.fillStyle = p.c;

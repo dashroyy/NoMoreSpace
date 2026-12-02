@@ -37,6 +37,8 @@ let screenFx = new Fx();
 let banner = null;
 let warn = null;
 let rings = [];
+let warpT = 0; // seconds of warp speed left (a new round)
+const hud = { score: 0, coins: 0, coinBump: 0, scoreBump: 0, broken: [] }; // the panel's own animations
 let slashes = []; // the Ninja's dash cut
 let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
 let slowmo = 0; // seconds of slow motion left (specials, a boss going down)
@@ -158,6 +160,7 @@ export function sync() {
     showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
     S.score({ style: st.round >= 3 ? 'dark' : 'wave', round: st.round, roundIdx: st.roundIdx });
     S.stinger('round');
+    warpT = 1.1;
   } else if (ph === 'boss') {
     if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
       if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round);
@@ -264,6 +267,16 @@ function handle(e) {
       punch = 1.4;
       send('boss-down').catch(() => {});
       S.stinger('victory');
+      {
+        // the boss swells up, then bursts into a shower of confetti
+        const def = R.BOSSES[e.boss];
+        const bx = a.lastBossX ?? FIELD.w / 2;
+        const by = a.lastBossY ?? 200;
+        fx.corpse(bx, by, def.icon, def.size, { life: 0.7, grow: 0.9, spin: 0.6, vy: 0, gravity: false });
+        for (const [d, c] of [[0, '255,225,77'], [0.12, '255,122,217'], [0.24, '94,230,255']]) rings.push({ x: bx, y: by, r0: 40, r1: 420, life: 0.8 + d, max: 0.8 + d, color: c });
+        fx.burst(bx, by, 40, ['#ffe14d', '#ff7ad9', '#5ee6ff', '#7dffb0'], { speed: 620, life: 1.3, size: 8, emoji: '🎉' });
+        fx.burst(bx, by, 10, ['#fff'], { speed: 420, life: 1.2, emoji: '⭐' });
+      }
       S.score({ style: 'break', round: a.round, roundIdx: store.state.roundIdx }); // a victory lap
       showBanner({ text: 'BOSS DOWN!', sub: `+${(R.SCORE.boss * (a.round + 1)).toLocaleString('en-US')}`, icon: '🏆', color: '#ffe14d', life: 2.6 });
       screenFx.flash = 1;
@@ -277,6 +290,7 @@ function handle(e) {
       break;
     }
     case 'hurt':
+      hud.broken.push({ i: a.hearts, t: 0 }); // the heart you lost breaks in the panel
       screenFx.flash = Math.max(screenFx.flash, 0.6);
       fx.burst(a.player.x, a.player.y, 14, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
       break;
@@ -314,6 +328,8 @@ function handle(e) {
       break;
     }
     case 'burst':
+      // the enemy itself spins away
+      if (e.kind && R.ENEMIES[e.kind] && e.kind !== 'bomb' && !e.big) fx.corpse(e.x, e.y, R.ENEMIES[e.kind].icon, R.ENEMIES[e.kind].size);
       if (e.n >= 10 && !e.big) rings.push({ x: e.x, y: e.y, r0: 8, r1: 48, life: 0.22, max: 0.22, color: '255,255,255' }); // a death pop
       fx.burst(e.x, e.y, Math.min(e.n, 40), BURST_COLORS[e.kind] || BURST_COLORS.boss, { speed: e.big ? 520 : 300, size: e.big ? 9 : 6, emoji: e.big ? '⭐' : null });
       break;
@@ -429,6 +445,10 @@ function frameOnce(now) {
   if (a) {
     const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial };
     if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
+    if (a.boss) {
+      a.lastBossX = a.boss.x;
+      a.lastBossY = a.boss.y;
+    }
     a.update(dt, input);
     for (const e of a.drain()) handle(e);
     S.intensity(musicIntensity(a, st));
@@ -445,6 +465,18 @@ function frameOnce(now) {
   if (banner && (banner.life -= realDt) <= 0) banner = null;
   if (warn && (warn.life -= realDt) <= 0) warn = null;
   rings = rings.filter((r) => (r.life -= dt) > 0);
+  warpT = Math.max(0, warpT - realDt);
+  if (a) {
+    // the panel's numbers count up, and bump when they change
+    if (a.score > hud.score + 0.5) hud.scoreBump = 1;
+    if (a.coins !== hud.coins) hud.coinBump = 1;
+    hud.score += (a.score - hud.score) * Math.min(1, realDt * 9);
+    if (Math.abs(a.score - hud.score) < 1) hud.score = a.score;
+    hud.coins = a.coins;
+  }
+  hud.scoreBump = Math.max(0, hud.scoreBump - realDt * 4);
+  hud.coinBump = Math.max(0, hud.coinBump - realDt * 5);
+  hud.broken = hud.broken.filter((b) => (b.t += realDt) < 0.8);
   beamsUp = beamsUp.filter((b) => (b.life -= dt) > 0);
   beams = beams.filter((b) => (b.t += realDt) < 0.9);
   emotes = emotes.filter((m) => (m.t += realDt) < 2);
@@ -504,7 +536,7 @@ function draw(t) {
   }
   const ka = k * A.s;
   if (!out || (a && a.phase === 'dead' && !watchTarget())) {
-    drawArena(ctx, ka, a, fx, t, { warn });
+    drawArena(ctx, ka, a, fx, t, { warn, warp: Math.min(1, warpT / 0.6) });
     for (const r of rings) {
       const f = 1 - r.life / r.max;
       ctx.strokeStyle = `rgba(${r.color},${1 - f})`;
@@ -669,7 +701,11 @@ function drawHud(t, k) {
 
   // score
   panel(ctx, x, y, w, 112, { glow: 'rgba(255,225,77,0.25)' });
-  text(ctx, a.score.toLocaleString('en-US'), x + 24, y + 58, 64, { align: 'left', color: '#ffe14d' });
+  ctx.save();
+  ctx.translate(x + 24, y + 58);
+  ctx.scale(1 + hud.scoreBump * 0.08, 1 + hud.scoreBump * 0.08);
+  text(ctx, Math.round(hud.score).toLocaleString('en-US'), 0, 0, 64, { align: 'left', color: '#ffe14d' });
+  ctx.restore();
   const rank = rankOf(store.me);
   text(ctx, `#${rank}`, x + w - 24, y + 46, 46, { align: 'right', color: rank === 1 ? '#ffe14d' : '#fff' });
   text(ctx, `of ${st.players.length}`, x + w - 24, y + 86, 20, { align: 'right', color: '#c9bfff', weight: 700 });
@@ -680,8 +716,13 @@ function drawHud(t, k) {
   panel(ctx, x, y, w, 84);
   for (let i = 0; i < a.maxHearts; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', x + 34 + i * 44, y + 42, 38, { alpha: i < a.hearts ? 1 : 0.45, sx: i === a.hearts - 1 && a.hearts === 1 ? 1 + Math.sin(t * 10) * 0.12 : 1 });
   for (let i = 0; i < a.shield; i++) emo(ctx, k, '🛡️', x + 34 + (a.maxHearts + i) * 44, y + 42, 36);
-  emo(ctx, k, '🪙', x + w - 140, y + 42, 38);
-  text(ctx, String(a.coins), x + w - 112, y + 44, 40, { align: 'left', color: '#ffe14d' });
+  for (const b of hud.broken) {
+    // a broken heart falls out of its slot
+    const f = b.t / 0.8;
+    emo(ctx, k, '💔', x + 34 + b.i * 44 + f * 20, y + 42 + f * f * 70, 40 * (1 + f * 0.3), { rot: f * 1.2, alpha: 1 - f });
+  }
+  emo(ctx, k, '🪙', x + w - 140, y + 42 - hud.coinBump * 8, 38 * (1 + hud.coinBump * 0.25), { sx: Math.cos(hud.coinBump * Math.PI * 2) });
+  text(ctx, String(a.coins), x + w - 112, y + 44, 40 * (1 + hud.coinBump * 0.12), { align: 'left', color: '#ffe14d' });
   y += 100;
 
   // level
@@ -698,7 +739,7 @@ function drawHud(t, k) {
   ctx.beginPath();
   ctx.roundRect(x + 92, y + 6, Math.max(8, (w - 92) * Math.min(1, a.xp / need)), 20, 10);
   ctx.fill();
-  if (a.picks > 0) text(ctx, a.phase === 'break' ? `${a.picks} upgrade${a.picks > 1 ? 's' : ''} to pick` : '⬆️ fly up to pick an upgrade', x + 92 + (w - 92) / 2, y + 44, 17, { color: '#7dffb0', weight: 700 });
+  if (a.picks > 0) text(ctx, a.phase === 'break' ? `${a.picks} upgrade${a.picks > 1 ? 's' : ''} to pick` : (a.boss ? '⬇️ fly down to pick an upgrade' : '⬆️ fly up to pick an upgrade'), x + 92 + (w - 92) / 2, y + 44, 17, { color: '#7dffb0', weight: 700 });
   y += 62;
 
   // the power-up you hold, and your hero's special

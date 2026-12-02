@@ -38,6 +38,15 @@ purple-and-blue party look, its two tunes and its laugh).
 - **Knockouts:** whoever attacked a player in the last 12 s when they fall gets a ⭐ badge (+300) and bigger attacks.
 - **Score wins:** kills, high-fives 👋, bosses, rounds survived, knockouts, ascending.
 
+## Look and animation
+- Every round has its own sky and drifting scenery (clouds and rainbows, stinky green, a retro Invasion grid, purple
+  aubergines, volcanoes, sweat drops); a boss turns the edges red; a new round starts at warp speed.
+- Enemies pop in, squash when hit and spin away when they die; a boss enters under a spotlight between cinema bars and
+  swells up and bursts into confetti when beaten.
+- Your face reacts (Smiley pulls faces; the other heroes get a sign over their head), leaves afterimages when you move
+  fast and bobs when idle. The panel's score counts up, a lost heart breaks and falls, coins flip when they change, and
+  upgrade cards are dealt in. Level-up cards mid-fight sit at the top, or low during a boss fight.
+
 ## Music
 - Menus play the original game's tune. In a match a live band (`public/js/emoji/score.js`, Web Audio synths on a
   16-step sequencer) takes over: each round is in a higher key and a bit faster; drums, bass, chords, arpeggios and a
