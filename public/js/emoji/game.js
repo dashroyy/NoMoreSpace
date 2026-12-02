@@ -1,0 +1,851 @@
+// The Emoji Game: Royale. The match screen: runs your own arena (it reacts to the mouse instantly), keeps it in step
+// with the server's clock, sends attacks and a little picture of it to everybody else, and draws the whole screen.
+/* global EmojiRules */
+import { store, socket, send, serverNow, player } from './net.js';
+import * as S from './sound.js';
+import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT } from './render.js';
+
+const R = EmojiRules;
+const { FIELD, AREA } = R;
+
+const TARGETS = [
+  { mode: 'random', icon: '🎲', name: 'Random' },
+  { mode: 'leader', icon: '👑', name: 'Leader' },
+  { mode: 'revenge', icon: '😤', name: 'Revenge' },
+  { mode: 'weakest', icon: '🩹', name: 'Weakest' },
+];
+const BURST_COLORS = {
+  poo: ['#8b5a2b', '#c68642', '#ffd27f'],
+  germ: ['#7dff8a', '#3ed16a', '#d6ffb0'],
+  ghost: ['#ffffff', '#d8e6ff', '#b9c8ff'],
+  invader: ['#c77dff', '#9d4edd', '#ffd6ff'],
+  ufo: ['#5ee6ff', '#c0f6ff', '#ffe14d'],
+  aub: ['#9d4edd', '#c77dff', '#7dff8a'],
+  bomb: ['#ff9f1c', '#ff4d4d', '#ffe14d'],
+  boss: ['#ff5ab4', '#ffe14d', '#ffffff', '#5ee6ff'],
+  you: ['#ffe14d', '#ff9f1c', '#ffffff'],
+};
+
+let canvas;
+let ctx;
+let L = null;
+let dpr = 1;
+let running = false;
+let arena = null;
+let fx = new Fx();
+let screenFx = new Fx();
+let banner = null;
+let warn = null;
+let rings = [];
+let beams = [];
+let emotes = [];
+let hits = []; // clickable places this frame: { x, y, w, h, fn }
+let tiles = new Map(); // player id -> rect (virtual px) of their tile this frame
+const pointer = { vx: 0, vy: 0, ax: FIELD.w / 2, ay: FIELD.h * 0.8, touch: false, inArena: false };
+let wantFire = false;
+let wantSpecial = false;
+let lastSnap = 0;
+let lastT = 0;
+let lastTick = -1;
+let watching = null; // when you are out (or only watching): whose arena fills the middle
+let applied = ''; // the server phase we have already applied to the arena
+let onExit = () => {};
+
+export function initGame({ el, exit }) {
+  canvas = el;
+  ctx = canvas.getContext('2d');
+  onExit = exit;
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('keydown', onKey);
+
+  socket.on('incoming', ({ kind, n, dur, from }) => {
+    if (arena && arena.alive) arena.applyAttack(kind, n, from, dur);
+  });
+  socket.on('zap', ({ from, to, kind }) => beams.push({ from, to, kind, t: 0 }));
+  socket.on('bonus', ({ score, why, of }) => {
+    if (!arena) return;
+    arena.addScore(score);
+    if (why === 'ko') {
+      const who = player(of);
+      showBanner({ text: 'KNOCKOUT!', sub: who ? `You finished off ${who.name} · +${score}` : `+${score}`, icon: '⭐', color: '#ffe14d', life: 2.2 });
+      S.sfx('chime');
+    }
+  });
+  socket.on('emote', ({ id, emote }) => emotes.push({ id, emote, t: 0 }));
+  socket.on('phase', () => sync());
+}
+
+export function startGame() {
+  running = true;
+  resize();
+  lastT = performance.now();
+  requestAnimationFrame(frame);
+}
+
+export function stopGame() {
+  running = false;
+  S.music(null);
+}
+
+export const gameRunning = () => running;
+
+function resize() {
+  if (!canvas) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  L = layout(w, h);
+}
+
+// ---------------------------------------------------------------------------
+// Keeping the arena in step with the server
+// ---------------------------------------------------------------------------
+export function sync() {
+  const st = store.state;
+  if (!st) return;
+  const you = st.you || {};
+  const ph = st.phase;
+  if (ph === 'lobby') {
+    arena = null;
+    applied = '';
+    return;
+  }
+  if (you.spectator) {
+    arena = null;
+    return;
+  }
+  // a fresh arena for a fresh match (or after coming back to the page mid-match)
+  if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
+    const meP = player(store.me);
+    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '' });
+    fx = new Fx();
+    rings = [];
+    banner = null;
+    warn = null;
+    watching = null;
+    if (meP && !meP.alive) {
+      arena.alive = false;
+      arena.phase = 'dead';
+    }
+  }
+  const key = `${ph}:${st.round}`;
+  if (key === applied) return;
+  applied = ph === 'countdown' ? 'countdown' : key;
+  const a = arena;
+  const round = R.ROUNDS[st.round];
+  if (ph === 'countdown') {
+    showBanner({ text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
+    S.music('m1', 1);
+  } else if (ph === 'wave') {
+    if (a.alive) {
+      if (a.cards) a.autoPick();
+      a.startRound(st.round);
+    }
+    showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
+    S.music(st.round >= 3 ? 'm2' : 'm1', 1 + st.roundIdx * 0.025);
+  } else if (ph === 'boss') {
+    if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
+      if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round);
+      a.startBoss();
+    }
+    S.music('m2', 1.08);
+  } else if (ph === 'cleared') {
+    /* the moment between the boss and the break */
+  } else if (ph === 'break') {
+    if (a.alive && a.phase !== 'break') a.startBreak();
+    if (a.alive) showBanner({ text: 'ROUND CLEARED', sub: 'Pick upgrades · shop at the bottom', icon: '🎉', life: 2.4, color: '#7dffb0' });
+    S.music('m1', 0.92);
+  } else if (ph === 'ended') {
+    a.finish();
+    S.music(null);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+function toVirtual(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left - L.ox) / L.scale, y: (e.clientY - r.top - L.oy) / L.scale };
+}
+
+function onMove(e) {
+  if (!L) return;
+  const v = toVirtual(e);
+  pointer.vx = v.x;
+  pointer.vy = v.y;
+  pointer.touch = e.pointerType === 'touch';
+  const A = L.arena;
+  let ax = (v.x - A.x) / A.s;
+  let ay = (v.y - A.y) / A.s;
+  pointer.inArena = ax >= -40 && ax <= FIELD.w + 40 && ay >= -40 && ay <= AREA.h + 40;
+  if (pointer.touch) ay -= 90; // keep the face above the finger
+  if (pointer.inArena) {
+    pointer.ax = Math.max(0, Math.min(FIELD.w, ax));
+    pointer.ay = Math.max(0, Math.min(AREA.h, ay));
+  }
+}
+
+function onDown(e) {
+  S.unlock();
+  onMove(e);
+  const v = toVirtual(e);
+  if (e.button === 2) {
+    wantSpecial = true;
+    return;
+  }
+  for (const h of hits) {
+    if (v.x >= h.x && v.x <= h.x + h.w && v.y >= h.y && v.y <= h.y + h.h) {
+      h.fn();
+      return;
+    }
+  }
+  if (pointer.inArena && !pointer.touch) wantFire = true;
+}
+
+function onKey(e) {
+  if (!running || e.target.closest?.('input,textarea')) return;
+  if (e.code === 'Space') {
+    wantFire = true;
+    e.preventDefault();
+  }
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') wantSpecial = true;
+  const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+  if (i >= 0) setTarget({ mode: TARGETS[i].mode });
+}
+
+function setTarget(t) {
+  S.sfx('click');
+  send('target', t).catch(() => {});
+}
+
+// ---------------------------------------------------------------------------
+// The arena's own news: sounds, effects, and what the server needs to hear
+// ---------------------------------------------------------------------------
+function showBanner(b) {
+  banner = { max: b.life, ...b };
+}
+
+function handle(e) {
+  const a = arena;
+  switch (e.type) {
+    case 'sfx':
+      S.sfx(e.name);
+      break;
+    case 'attack':
+      send('attack', { kind: e.kind, n: e.n, dur: e.dur, via: e.via }).catch(() => {});
+      if (e.via !== 'streak') fx.float(`${R.POWERS[e.kind].icon} SENT!`, a.player.x, a.player.y - 70, { color: '#ff8fb1', size: 30 });
+      break;
+    case 'ko':
+      send('ko').catch(() => {});
+      fx.burst(a.player.x, a.player.y, 30, BURST_COLORS.you, { speed: 420, emoji: '💫' });
+      showBanner({ text: 'KNOCKED OUT', sub: `Score ${a.score.toLocaleString('en-US')}`, icon: '😵', color: '#ff8a8a', life: 3.5 });
+      S.sfx('laugh');
+      S.music(null);
+      break;
+    case 'bossDown':
+      send('boss-down').catch(() => {});
+      showBanner({ text: 'BOSS DOWN!', sub: `+${(R.SCORE.boss * (a.round + 1)).toLocaleString('en-US')}`, icon: '🏆', color: '#ffe14d', life: 2.6 });
+      screenFx.flash = 1;
+      break;
+    case 'boss': {
+      const def = R.BOSSES[e.boss];
+      showBanner({ text: def.name, sub: '⚠️ BOSS INCOMING ⚠️', icon: def.icon, color: '#ff7ab6', life: 3, size: 58 });
+      warn = { text: '⚠  WARNING  ⚠', life: 2.6 };
+      if (e.boss === 'aubergine') S.sfx('laugh');
+      break;
+    }
+    case 'hurt':
+      screenFx.flash = Math.max(screenFx.flash, 0.6);
+      fx.burst(a.player.x, a.player.y, 14, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
+      break;
+    case 'shake':
+      fx.shake = Math.max(fx.shake, e.n);
+      break;
+    case 'flash':
+      screenFx.flash = 1;
+      break;
+    case 'shieldPop':
+      rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 120, life: 0.5, max: 0.5, color: '120,220,255' });
+      break;
+    case 'levelUp':
+      fx.float(`LEVEL ${e.level}!`, a.player.x, a.player.y - 60, { color: '#7dffb0', size: 32, life: 1.3 });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 160, life: 0.6, max: 0.6, color: '125,255,176' });
+      break;
+    case 'picked': {
+      const def = e.card.kind === 'weapon' ? R.WEAPONS[e.card.id] : R.PASSIVES[e.card.id];
+      fx.burst(a.player.x, a.player.y, 16, ['#ffe14d', '#ffffff'], { emoji: def?.icon || '✨' });
+      break;
+    }
+    case 'bought':
+      fx.float(`-🪙${e.price}`, a.player.x, FIELD.h - 20, { color: '#ffe14d', size: 26 });
+      fx.burst(a.player.x, FIELD.h + 40, 12, ['#ffe14d', '#ffffff'], { emoji: R.POWERS[e.item].icon });
+      break;
+    case 'power': {
+      const def = R.POWERS[e.kind];
+      fx.float(`${def.icon} ${def.name.toUpperCase()}!`, a.player.x, a.player.y - 70, { color: def.attack ? '#ff8fb1' : '#9be7ff', size: 30, life: 1.4 });
+      break;
+    }
+    case 'incoming': {
+      const from = player(e.from);
+      warn = { text: `${R.POWERS[e.kind].icon} INCOMING${e.n > 1 ? ' ×' + e.n : ''}${from ? ' from ' + from.name : ''}`, life: 1.6 };
+      break;
+    }
+    case 'burst':
+      fx.burst(e.x, e.y, Math.min(e.n, 40), BURST_COLORS[e.kind] || BURST_COLORS.boss, { speed: e.big ? 520 : 300, size: e.big ? 9 : 6, emoji: e.big ? '⭐' : null });
+      break;
+    case 'text':
+      fx.float(e.text, e.x, e.y, { color: e.color || '#ffe14d', size: e.big ? 38 : 26, life: e.big ? 1.3 : 1 });
+      break;
+    case 'highfive':
+      fx.float(`+${R.SCORE.hand} HIGH FIVE!`, e.x, e.y - 40, { color: '#ffe14d', size: 28 });
+      fx.burst(e.x, e.y, 18, ['#ffe14d', '#ff9f1c', '#ffffff'], { emoji: '✋' });
+      break;
+    case 'special': {
+      const sp = R.HEROES[e.hero].special;
+      fx.float(`${sp.icon} ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 32, life: 1.4 });
+      break;
+    }
+    case 'meteors':
+      for (let i = 0; i < 16; i++) {
+        fx.parts.push({ x: Math.random() * FIELD.w - 100, y: -60 - Math.random() * 300, vx: 260, vy: 1100, life: 0.9, max: 0.9, c: '#ff9f1c', s: 20, e: '☄️', r: 0, layer: 'arena' });
+      }
+      screenFx.flash = 0.7;
+      break;
+    case 'shockwave':
+      rings.push({ x: e.x, y: e.y, r0: 30, r1: 230, life: 0.6, max: 0.6, color: '255,215,90' });
+      break;
+    case 'blink':
+      fx.burst(e.x, e.y, 20, ['#2b2140', '#6b5a8e', '#ffffff'], { speed: 260, emoji: '💨' });
+      break;
+    case 'ascended':
+      showBanner({ text: 'ASCENDED', sub: `+${R.SCORE.ascend.toLocaleString('en-US')} · the Aubergine is no more`, icon: '🗿', color: '#ffe14d', life: 4 });
+      S.sfx('chime');
+      break;
+    default:
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The frame
+// ---------------------------------------------------------------------------
+function frame(now) {
+  if (!running) return;
+  requestAnimationFrame(frame);
+  frameOnce(now);
+}
+
+function frameOnce(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
+  lastT = now;
+  const t = now / 1000;
+  const st = store.state;
+  if (!st || !L) return;
+  sync();
+
+  const a = arena;
+  if (a) {
+    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial };
+    if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
+    a.update(dt, input);
+    for (const e of a.drain()) handle(e);
+    if (now - lastSnap > 110) {
+      lastSnap = now;
+      socket.volatile.emit('snap', a.snapshot());
+    }
+  }
+  wantFire = false;
+  wantSpecial = false;
+  fx.update(dt);
+  screenFx.update(dt);
+  if (banner && (banner.life -= dt) <= 0) banner = null;
+  if (warn && (warn.life -= dt) <= 0) warn = null;
+  rings = rings.filter((r) => (r.life -= dt) > 0);
+  beams = beams.filter((b) => (b.t += dt) < 0.9);
+  emotes = emotes.filter((m) => (m.t += dt) < 2);
+
+  // the countdown beeps
+  if (st.phase === 'countdown' && st.endsAt) {
+    const left = Math.ceil((st.endsAt - serverNow()) / 1000);
+    if (left !== lastTick && left >= 0 && left <= 3) {
+      lastTick = left;
+      S.sfx(left === 0 ? 'go' : 'tick');
+    }
+  }
+
+  draw(t, dt);
+}
+
+function draw(t) {
+  const st = store.state;
+  const a = arena;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(L.scale * dpr, 0, 0, L.scale * dpr, L.ox * dpr, L.oy * dpr);
+  const k = L.scale * dpr;
+  hits = [];
+  tiles = new Map();
+  const mood = a?.boss ? 'boss' : st.phase === 'break' ? 'break' : st.round >= 3 ? 'aub' : 'normal';
+  backdrop(ctx, L, t, mood);
+
+  // ---- the middle: your arena (or the one you are watching) ----
+  const A = L.arena;
+  const out = !a || !a.alive;
+  const shake = fx.shake > 0 ? fx.shake : 0;
+  ctx.save();
+  ctx.translate(A.x + (Math.random() - 0.5) * shake * 0.6, A.y + (Math.random() - 0.5) * shake * 0.6);
+  ctx.scale(A.s, A.s);
+  const ka = k * A.s;
+  if (!out || (a && a.phase === 'dead' && !watchTarget())) {
+    drawArena(ctx, ka, a, fx, t, { warn });
+    for (const r of rings) {
+      const f = 1 - r.life / r.max;
+      ctx.strokeStyle = `rgba(${r.color},${1 - f})`;
+      ctx.lineWidth = 8 * (1 - f) + 1;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * f, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // where the pointer is: a faint ring the face is chasing
+    if (a.alive && pointer.inArena && !pointer.touch) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(a.effects.mirror ? FIELD.w - pointer.ax : pointer.ax, pointer.ay, 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    drawArenaOverlay(ctx, ka, a, banner, t);
+  } else {
+    // out (or only watching): somebody else's arena fills the middle
+    const w = watchTarget();
+    if (w) {
+      drawMini(ctx, ka, { x: 0, y: 0, w: FIELD.w, h: AREA.h }, w, store.minis.get(w.id), t, { you: false });
+      text(ctx, `WATCHING ${w.name.toUpperCase()}`, FIELD.w / 2, AREA.h - 40, 26, { color: '#ffe14d' });
+      tiles.set(w.id, { x: A.x, y: A.y, w: A.w, h: A.h });
+    }
+    if (a && banner) drawArenaOverlay(ctx, ka, { boss: null }, banner, t);
+  }
+  // the countdown
+  if (st.phase === 'countdown' && st.endsAt) {
+    const left = Math.max(0, (st.endsAt - serverNow()) / 1000);
+    const n = Math.ceil(left);
+    if (n <= 3) {
+      const f = n - left;
+      ctx.save();
+      ctx.translate(FIELD.w / 2, FIELD.h / 2 + 40);
+      ctx.scale(1.6 - f * 0.6, 1.6 - f * 0.6);
+      ctx.globalAlpha = 1 - f * 0.5;
+      text(ctx, n > 0 ? String(n) : 'GO!', 0, 0, 160, { color: '#ffe14d' });
+      ctx.restore();
+    }
+  }
+  // you are out
+  if (a && !a.alive && !banner) {
+    const me = player(store.me);
+    panel(ctx, 60, 24, FIELD.w - 120, 80, { r: 18, fill: 'rgba(40,10,30,0.85)', line: 'rgba(255,120,150,0.6)' });
+    text(ctx, `😵 OUT${me?.place ? ' · #' + me.place : ''} · ${a.score.toLocaleString('en-US')}`, FIELD.w / 2, 64, 30, { color: '#ffb0c0' });
+  }
+  ctx.restore();
+  if (!out || !watchTarget()) tiles.set(store.me, { x: A.x, y: A.y, w: A.w, h: A.h });
+
+  // ---- the sides ----
+  drawHud(t, k);
+  drawSide(t, k);
+
+  // ---- attacks flying between arenas ----
+  for (const b of beams) drawBeam(b, k);
+  for (const m of emotes) {
+    const r = tiles.get(m.id);
+    if (!r) continue;
+    const f = m.t / 2;
+    emo(ctx, k, m.emote, r.x + r.w / 2, r.y + r.h * 0.4 - f * 60, Math.min(r.w, 160) * 0.5 * (f < 0.15 ? f / 0.15 : 1), { alpha: 1 - Math.max(0, f - 0.7) / 0.3 });
+  }
+  screenFx.draw(ctx, k, 'screen');
+
+  // flashes
+  if (screenFx.flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${screenFx.flash * 0.35})`;
+    ctx.fillRect(-L.ox / L.scale, -L.oy / L.scale, L.vw + (2 * L.ox) / L.scale, L.vh + (2 * L.oy) / L.scale);
+  }
+  canvas.style.cursor = pointer.inArena && a?.alive && !pointer.touch ? 'none' : hitAt(pointer.vx, pointer.vy) ? 'pointer' : 'default';
+}
+
+function hitAt(x, y) {
+  return hits.some((h) => x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h);
+}
+
+function watchTarget() {
+  const st = store.state;
+  const alive = st.players.filter((p) => p.alive && p.id !== store.me);
+  if (watching) {
+    const w = alive.find((p) => p.id === watching);
+    if (w) return w;
+  }
+  const best = [...alive].sort((x, y) => y.score - x.score)[0] || null;
+  watching = best?.id || null;
+  return best;
+}
+
+function rankOf(id) {
+  const ranked = [...store.state.players].sort((x, y) => y.score - x.score);
+  return ranked.findIndex((p) => p.id === id) + 1;
+}
+
+function fmtTime(s) {
+  s = Math.max(0, Math.ceil(s));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------------------
+// The left panel: you
+// ---------------------------------------------------------------------------
+function drawHud(t, k) {
+  const st = store.state;
+  const a = arena;
+  const H = L.hud;
+  const me = player(store.me);
+  if (L.portrait) return drawHudPortrait(t, k);
+  let y = H.y;
+  const x = H.x;
+  const w = H.w;
+  // the name of the game
+  text(ctx, 'THE EMOJI GAME', x + w / 2, y + 28, 44, { color: '#ffe14d' });
+  text(ctx, 'ROYALE', x + w / 2, y + 72, 34, { color: '#ff7ad9' });
+  y += 108;
+
+  // the round and the clock
+  panel(ctx, x, y, w, 132);
+  const total = st.rounds?.length || 6;
+  const round = R.ROUNDS[st.round];
+  const phaseName = { countdown: 'GET READY', wave: 'WAVE', boss: 'BOSS FIGHT', cleared: 'CLEARED!', break: 'BREAK', ended: 'FINISHED' }[st.phase] || '';
+  const phaseColor = { boss: '#ff5ab4', break: '#7dffb0', cleared: '#7dffb0', countdown: '#ffe14d' }[st.phase] || '#9be7ff';
+  text(ctx, `ROUND ${Math.min(total, st.roundIdx + 1)} / ${total}`, x + 24, y + 34, 24, { align: 'left', color: '#c9bfff' });
+  text(ctx, round?.name || '', x + 24, y + 72, 32, { align: 'left' });
+  text(ctx, phaseName, x + 24, y + 108, 22, { align: 'left', color: phaseColor });
+  if (st.endsAt) text(ctx, fmtTime((st.endsAt - serverNow()) / 1000), x + w - 24, y + 72, 58, { align: 'right', color: st.phase === 'boss' ? '#ff9ac8' : '#fff' });
+  y += 148;
+
+  if (!a) {
+    panel(ctx, x, y, w, 140);
+    text(ctx, '👀 WATCHING', x + w / 2, y + 70, 40, { color: '#ffe14d' });
+    return;
+  }
+
+  // score
+  panel(ctx, x, y, w, 112, { glow: 'rgba(255,225,77,0.25)' });
+  text(ctx, a.score.toLocaleString('en-US'), x + 24, y + 58, 64, { align: 'left', color: '#ffe14d' });
+  const rank = rankOf(store.me);
+  text(ctx, `#${rank}`, x + w - 24, y + 46, 46, { align: 'right', color: rank === 1 ? '#ffe14d' : '#fff' });
+  text(ctx, `of ${st.players.length}`, x + w - 24, y + 86, 20, { align: 'right', color: '#c9bfff', weight: 700 });
+  for (let i = 0; i < Math.min(me?.badges || 0, 6); i++) emo(ctx, k, '⭐', x + 30 + i * 28, y + 98, 22);
+  y += 128;
+
+  // hearts and coins
+  panel(ctx, x, y, w, 84);
+  for (let i = 0; i < a.maxHearts; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', x + 34 + i * 44, y + 42, 38, { alpha: i < a.hearts ? 1 : 0.45, sx: i === a.hearts - 1 && a.hearts === 1 ? 1 + Math.sin(t * 10) * 0.12 : 1 });
+  for (let i = 0; i < a.shield; i++) emo(ctx, k, '🛡️', x + 34 + (a.maxHearts + i) * 44, y + 42, 36);
+  emo(ctx, k, '🪙', x + w - 140, y + 42, 38);
+  text(ctx, String(a.coins), x + w - 112, y + 44, 40, { align: 'left', color: '#ffe14d' });
+  y += 100;
+
+  // level
+  const need = R.xpFor(a.level);
+  text(ctx, `LV ${a.level}`, x + 4, y + 16, 26, { align: 'left', color: '#7dffb0' });
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.roundRect(x + 92, y + 6, w - 92, 20, 10);
+  ctx.fill();
+  const xg = ctx.createLinearGradient(x + 92, 0, x + w, 0);
+  xg.addColorStop(0, '#3ed16a');
+  xg.addColorStop(1, '#7dffb0');
+  ctx.fillStyle = xg;
+  ctx.beginPath();
+  ctx.roundRect(x + 92, y + 6, Math.max(8, (w - 92) * Math.min(1, a.xp / need)), 20, 10);
+  ctx.fill();
+  if (a.picks > 0) text(ctx, `${a.picks} upgrade${a.picks > 1 ? 's' : ''} at the break`, x + 92 + (w - 92) / 2, y + 44, 17, { color: '#7dffb0', weight: 700 });
+  y += 62;
+
+  // the power-up you hold, and your hero's special
+  const bw = (w - 16) / 2;
+  const touch = pointer.touch;
+  // power
+  const pw = a.power ? R.POWERS[a.power] : null;
+  panel(ctx, x, y, bw, 190, { glow: pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
+  if (pw) {
+    emo(ctx, k, pw.icon, x + bw / 2, y + 80, 86, { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
+    text(ctx, pw.name, x + bw / 2, y + 140, 22);
+    text(ctx, touch ? 'TAP' : 'CLICK / SPACE', x + bw / 2, y + 170, 17, { color: pw.attack ? '#ff9ac0' : '#9be7ff' });
+    hits.push({ x, y, w: bw, h: 190, fn: () => (wantFire = true) });
+  } else {
+    emo(ctx, k, '🎁', x + bw / 2, y + 80, 70, { alpha: 0.3 });
+    text(ctx, 'NO POWER-UP', x + bw / 2, y + 150, 18, { color: '#8f86b5', weight: 700 });
+  }
+  // special
+  const hero = R.HEROES[a.hero];
+  const sx = x + bw + 16;
+  const ready = a.specialCd <= 0;
+  panel(ctx, sx, y, bw, 190, { glow: ready ? 'rgba(255,225,77,0.5)' : null, line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, hero.special.icon, sx + bw / 2, y + 80, 80, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
+  if (!ready) {
+    ctx.strokeStyle = '#ffe14d';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(sx + bw / 2, y + 80, 54, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - a.specialCd / hero.special.cd));
+    ctx.stroke();
+    text(ctx, String(Math.ceil(a.specialCd)), sx + bw / 2, y + 82, 40);
+  }
+  text(ctx, hero.special.name, sx + bw / 2, y + 140, 22);
+  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / E') : 'CHARGING', sx + bw / 2, y + 170, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
+  hits.push({ x: sx, y, w: bw, h: 190, fn: () => (wantSpecial = true) });
+  y += 206;
+
+  // weapons and passives
+  panel(ctx, x, y, w, 150);
+  let ix = x + 44;
+  for (const [id, lv] of Object.entries(a.weapons)) {
+    emo(ctx, k, R.WEAPONS[id].icon, ix, y + 44, 48);
+    for (let i = 0; i < R.WEAPONS[id].max; i++) {
+      ctx.fillStyle = i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
+      ctx.fillRect(ix - 24 + i * 10, y + 76, 7, 7);
+    }
+    ix += 66;
+  }
+  ix = x + 40;
+  for (const [id, lv] of Object.entries(a.passives)) {
+    emo(ctx, k, R.PASSIVES[id].icon, ix, y + 116, 36);
+    text(ctx, String(lv), ix + 18, y + 132, 16, { color: '#9be7ff' });
+    ix += 56;
+  }
+  if (!Object.keys(a.passives).length) text(ctx, 'upgrades go here', x + w / 2, y + 118, 18, { color: '#6f6796', weight: 700 });
+  y += 166;
+
+  // the streak meter: keep killing and it sends things at your target all by itself
+  const next = R.STREAK_ATTACKS.find(([n]) => n > a.streakSent && a.chain < n) || [a.chain + 20 - (a.chain % 20), 'aub', 1];
+  const f = Math.min(1, a.chain / next[0]);
+  panel(ctx, x, y, w, Math.min(84, H.y + H.h - y));
+  emo(ctx, k, '🔥', x + 34, y + 42, 40, { alpha: a.chain ? 1 : 0.4, sx: 1 + (a.chain ? Math.sin(t * 12) * 0.08 : 0) });
+  text(ctx, `${a.chain}`, x + 64, y + 44, 34, { align: 'left', color: a.chain ? '#ffb347' : '#8f86b5' });
+  const bx = x + 130;
+  const bwid = w - 200;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.roundRect(bx, y + 34, bwid, 18, 9);
+  ctx.fill();
+  ctx.fillStyle = '#ff9f1c';
+  ctx.beginPath();
+  ctx.roundRect(bx, y + 34, Math.max(6, bwid * f), 18, 9);
+  ctx.fill();
+  emo(ctx, k, R.POWERS[next[1]].icon, x + w - 36, y + 42, 38, { alpha: 0.5 + f * 0.5 });
+}
+
+function drawHudPortrait(t, k) {
+  const st = store.state;
+  const a = arena;
+  const H = L.hud;
+  panel(ctx, H.x, H.y, H.w, H.h);
+  const round = R.ROUNDS[st.round];
+  text(ctx, `R${st.roundIdx + 1} ${round?.name || ''}`, H.x + 24, H.y + 36, 28, { align: 'left', color: '#c9bfff' });
+  if (st.endsAt) text(ctx, fmtTime((st.endsAt - serverNow()) / 1000), H.x + 24, H.y + 92, 48, { align: 'left', color: st.phase === 'boss' ? '#ff9ac8' : '#fff' });
+  if (!a) return;
+  text(ctx, a.score.toLocaleString('en-US'), H.x + H.w / 2 - 60, H.y + 44, 52, { color: '#ffe14d' });
+  for (let i = 0; i < a.maxHearts; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', H.x + H.w / 2 - 160 + i * 40, H.y + 98, 34, { alpha: i < a.hearts ? 1 : 0.45 });
+  emo(ctx, k, '🪙', H.x + H.w / 2 + 110, H.y + 98, 32);
+  text(ctx, String(a.coins), H.x + H.w / 2 + 132, H.y + 100, 32, { align: 'left', color: '#ffe14d' });
+  // power and special buttons
+  const pw = a.power ? R.POWERS[a.power] : null;
+  const bx = H.x + H.w - 250;
+  panel(ctx, bx, H.y + 10, 110, 110, { line: pw ? '#ff7aa8' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, pw ? pw.icon : '🎁', bx + 55, H.y + 65, 66, { alpha: pw ? 1 : 0.3 });
+  if (pw) hits.push({ x: bx, y: H.y + 10, w: 110, h: 110, fn: () => (wantFire = true) });
+  const hero = R.HEROES[a.hero];
+  const sx = H.x + H.w - 128;
+  const ready = a.specialCd <= 0;
+  panel(ctx, sx, H.y + 10, 110, 110, { line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, hero.special.icon, sx + 55, H.y + 65, 64, { alpha: ready ? 1 : 0.35 });
+  if (!ready) text(ctx, String(Math.ceil(a.specialCd)), sx + 55, H.y + 66, 36);
+  hits.push({ x: sx, y: H.y + 10, w: 110, h: 110, fn: () => (wantSpecial = true) });
+}
+
+// ---------------------------------------------------------------------------
+// The right panel: who you are aiming at, and everybody else's arena
+// ---------------------------------------------------------------------------
+function drawSide(t, k) {
+  const st = store.state;
+  const M = L.minis;
+  const you = st.you || {};
+  const me = player(store.me);
+  let y = M.y;
+  // the target modes
+  if (!you.spectator && me) {
+    const bw = (M.w - 3 * 10) / 4;
+    TARGETS.forEach((tg, i) => {
+      const bx = M.x + i * (bw + 10);
+      const on = me.targetMode === tg.mode && !me.target;
+      panel(ctx, bx, y, bw, 78, { r: 16, fill: on ? 'rgba(255,77,109,0.45)' : 'rgba(20,10,48,0.72)', line: on ? '#ff4d6d' : 'rgba(255,255,255,0.14)', glow: on ? 'rgba(255,77,109,0.5)' : null });
+      emo(ctx, k, tg.icon, bx + bw / 2, y + 30, 34);
+      text(ctx, tg.name, bx + bw / 2, y + 62, 17, { color: on ? '#fff' : '#c9bfff', weight: 800 });
+      hits.push({ x: bx, y, w: bw, h: 78, fn: () => setTarget({ mode: tg.mode }) });
+    });
+    y += 92;
+  }
+  // the tiles
+  const others = st.players.filter((p) => p.id !== store.me);
+  const feedH = L.portrait ? 0 : 236;
+  const area = { x: M.x, y, w: M.w, h: M.y + M.h - y - feedH };
+  const grid = fitGrid(others.length, area.w, area.h);
+  const target = currentTarget(me);
+  others.forEach((p, i) => {
+    const c = i % grid.cols;
+    const r = Math.floor(i / grid.cols);
+    const rect = { x: area.x + c * (grid.w + 10), y: area.y + r * (grid.h + 10), w: grid.w, h: grid.h };
+    tiles.set(p.id, rect);
+    const hover = pointer.vx >= rect.x && pointer.vx <= rect.x + rect.w && pointer.vy >= rect.y && pointer.vy <= rect.y + rect.h;
+    drawMini(ctx, k, rect, p, store.minis.get(p.id), t, { target: target === p.id, hover });
+    hits.push({
+      ...rect,
+      fn: () => {
+        if (arena?.alive && !you.spectator) setTarget({ target: me?.target === p.id ? null : p.id });
+        else watching = p.id;
+      },
+    });
+  });
+  // the kill feed
+  if (feedH) drawFeed(M.x, M.y + M.h - feedH + 10, M.w, feedH - 10, k);
+}
+
+// whom your attacks would go to right now (a guess for the modes that the server decides)
+function currentTarget(me) {
+  if (!me) return null;
+  if (me.target) return me.target;
+  const others = store.state.players.filter((p) => p.alive && p.id !== me.id);
+  if (me.targetMode === 'leader') return [...others].sort((a, b) => b.score - a.score)[0]?.id || null;
+  if (me.targetMode === 'weakest') return [...others].sort((a, b) => (store.minis.get(a.id)?.h ?? 9) - (store.minis.get(b.id)?.h ?? 9))[0]?.id || null;
+  return null;
+}
+
+function fitGrid(n, w, h) {
+  const aspect = (FIELD.h / FIELD.w);
+  let best = { cols: 1, w: 0, h: 0 };
+  for (let cols = 1; cols <= 6; cols++) {
+    const rows = Math.max(1, Math.ceil(n / cols));
+    let tw = (w - (cols - 1) * 10) / cols;
+    let th = (tw - 8) * aspect + 34;
+    if (rows * th + (rows - 1) * 10 > h) {
+      th = (h - (rows - 1) * 10) / rows;
+      tw = (th - 34) / aspect + 8;
+    }
+    if (tw > best.w) best = { cols, w: tw, h: th };
+  }
+  return best;
+}
+
+const EMOTES = ['😂', '😱', '😡', '🥳', '😈', '💩'];
+function drawFeed(x, y, w, h, k) {
+  const st = store.state;
+  // a row of buttons first: emotes, sound, leave
+  const n = EMOTES.length + 2;
+  const bw = (w - (n - 1) * 8) / n;
+  const items = [
+    ...EMOTES.map((e) => ({ icon: e, fn: () => send('emote', { emote: e }).catch(() => {}) })),
+    { icon: S.isMuted() ? '🔇' : '🔊', fn: () => S.setMuted(!S.isMuted()) },
+    { icon: '🚪', fn: () => confirm('Leave this match?') && leaveGame() },
+  ];
+  items.forEach((it, i) => {
+    const bx = x + i * (bw + 8);
+    const hover = pointer.vx >= bx && pointer.vx <= bx + bw && pointer.vy >= y && pointer.vy <= y + 56;
+    panel(ctx, bx, y, bw, 56, { r: 14, fill: hover ? 'rgba(255,255,255,0.18)' : 'rgba(20,10,48,0.72)' });
+    emo(ctx, k, it.icon, bx + bw / 2, y + 28, hover ? 38 : 32);
+    hits.push({ x: bx, y, w: bw, h: 56, fn: it.fn });
+  });
+  y += 66;
+  h -= 66;
+  panel(ctx, x, y, w, h, { r: 16 });
+  const rows = (st.feed || []).slice(-4).reverse();
+  if (!rows.length) {
+    text(ctx, '⚔️  knockouts show up here', x + w / 2, y + h / 2, 18, { color: '#6f6796', weight: 700 });
+    return;
+  }
+  rows.forEach((f, i) => {
+    const ry = y + 24 + i * 36;
+    const from = player(f.from);
+    const to = player(f.to);
+    ctx.globalAlpha = 1 - i * 0.18;
+    if (f.kind === 'ko') {
+      if (from) text(ctx, from.name, x + 20, ry, 20, { align: 'left', color: from.id === store.me ? '#ffe14d' : '#fff' });
+      emo(ctx, k, from ? '💥' : '💀', x + w / 2, ry, 24);
+      if (to) text(ctx, to.name, x + w - 20, ry, 20, { align: 'right', color: to.id === store.me ? '#ffe14d' : '#ff9ab0' });
+    } else if (f.kind === 'boss' && from) {
+      text(ctx, from.name, x + 20, ry, 20, { align: 'left', color: from.id === store.me ? '#ffe14d' : '#fff' });
+      emo(ctx, k, '🏆', x + w / 2, ry, 24);
+      text(ctx, 'boss down', x + w - 20, ry, 18, { align: 'right', color: '#7dffb0', weight: 700 });
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+
+function drawBeam(b, k) {
+  const from = tiles.get(b.from);
+  const to = tiles.get(b.to);
+  if (!from || !to) return;
+  const f = Math.min(1, b.t / 0.6);
+  const x0 = from.x + from.w / 2;
+  const y0 = from.y + from.h / 2;
+  const x1 = to.x + to.w / 2;
+  const y1 = to.y + to.h / 2;
+  const cx = (x0 + x1) / 2;
+  const cy = Math.min(y0, y1) - 160;
+  const at = (s) => ({ x: (1 - s) * (1 - s) * x0 + 2 * (1 - s) * s * cx + s * s * x1, y: (1 - s) * (1 - s) * y0 + 2 * (1 - s) * s * cy + s * s * y1 });
+  ctx.save();
+  ctx.globalAlpha = b.t > 0.6 ? 1 - (b.t - 0.6) / 0.3 : 1;
+  ctx.strokeStyle = '#ff4d6d';
+  ctx.lineWidth = 5;
+  ctx.shadowColor = '#ff4d6d';
+  ctx.shadowBlur = 20;
+  ctx.setLineDash([14, 10]);
+  ctx.lineDashOffset = -b.t * 200;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  for (let s = 0.05; s <= f; s += 0.05) {
+    const p = at(s);
+    ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+  ctx.restore();
+  const p = at(f);
+  emo(ctx, k, R.POWERS[b.kind]?.icon || '💥', p.x, p.y, 56, { rot: b.t * 8 });
+  if (f >= 1 && !b.hit && (b.hit = true)) screenFx.burst(x1, y1, 16, ['#ff4d6d', '#ffe14d', '#ffffff'], { layer: 'screen', speed: 360 });
+}
+
+export function leaveGame() {
+  stopGame();
+  onExit();
+}
+
+// tests (and recording the trailer) can drive the frames by hand: /emoji?test
+if (new URLSearchParams(location.search).has('test')) {
+  window.__emoji = {
+    step(ms = 16.7) {
+      if (!running) return false;
+      const t = lastT + ms;
+      running = false; // one frame, without queuing another
+      try {
+        running = true;
+        frameOnce(t);
+      } finally {
+        running = true;
+      }
+      return true;
+    },
+    arena: () => arena,
+    pointer,
+    fire: () => (wantFire = true),
+    special: () => (wantSpecial = true),
+  };
+}

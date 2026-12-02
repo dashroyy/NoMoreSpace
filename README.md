@@ -7,6 +7,7 @@ Five free multiplayer games that run in the browser, on one site and one server.
 - **[Ruler of the Galaxy](docs/RULER.md)** (`/ruler`): a 3D dice battle for 2 to 6 players (robots fill empty seats), in the spirit of *King of Tokyo*: roll, blast your rivals with lasers and hold the Omni-Throne at the heart of a 3D galaxy.
 - **[Star Bonanza](docs/STAR_BONANZA.md)** (`/bonanza`): a silly trading card game for 3 to 7 players (robots fill empty seats), a cartoon space-farm remake of *Bohnanza*: grow star buddies (one of them farts) on a floating island in a cel-shaded cartoon world, swap them with everyone at once and cash them in for coins.
 - **[Star Charters](docs/STAR_CHARTERS.md)** (`/charters`): a space tile-laying game for 2 to 5 players (robots fill empty seats), in the spirit of *Carcassonne*: lay tiles to build warp lanes and space stations, claim them with tin-rocket probes, open wormholes, slingshot round black holes and grab anomalies, on a 1960s space-age chart table.
+- **[The Emoji Game: Royale](docs/EMOJI_ROYALE.md)** (`/emoji`): a 1 to 12 player emoji shooter battle royale (robots fill in): everybody fights their own arena of 💩🦠👾 and a boss every round, levels up between rounds, shops, and sends sabotage into everybody else's arena. Highest score wins.
 
 The first three share the same fonts and look (Star Bonanza and Star Charters each have a look of their own), and there is an optional custom icon set to replace emoji (`?icons=on`; see [docs/ASSETS.md](docs/ASSETS.md)); older invite and replay links (`/?join=CODE`) still go to No More Space.
 
@@ -34,7 +35,7 @@ A spooky, slightly silly space spin-off of **Blood on the Clocktower**, played o
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000 (the game picker; No More Space is at /nms, Phase to Space at /phase, Ruler of the Galaxy at /ruler, Star Bonanza at /bonanza, Star Charters at /charters)
+npm run dev     # http://localhost:3000 (the game picker; No More Space is at /nms, Phase to Space at /phase, Ruler of the Galaxy at /ruler, Star Bonanza at /bonanza, Star Charters at /charters, The Emoji Game at /emoji)
 npm test        # rules tests, including robot playtests at every player count
 ```
 
@@ -86,6 +87,7 @@ tools/                  pack-models.mjs and pack-animations.mjs (KayKit packs in
 - 🃏 **[Phase to Space](docs/PHASE_TO_SPACE.md)**: the rules, every card, how the engine and the robots work
 - 👑 **[Ruler of the Galaxy](docs/RULER.md)**: the rules, the contenders, the 3D scene, how to add a card
 - 🌟 **[Star Bonanza](docs/STAR_BONANZA.md)**: the rules, every star buddy and what it pays, trading, the robots, the cartoon farm
+- 😀 **[The Emoji Game: Royale](docs/EMOJI_ROYALE.md)**: rounds, bosses, heroes, upgrades, sabotage, the code
 - 🧩 **[Star Charters](docs/STAR_CHARTERS.md)**: the rules, what scores what, wormholes, black holes and anomalies, how tiles are drawn, the robots, the screen
 
 ## Voice chat behind strict networks (optional)
