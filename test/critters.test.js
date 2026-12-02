@@ -1,0 +1,241 @@
+// Star Critters: the critters and their numbers, fights (the same teams and seed always give the same fight),
+// team bonuses, three-of-a-kind evolution, the shared pool, a whole match of robots, a live practice match over
+// the socket, and the arcade page.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+
+const D = require('../server/critters/data');
+const { fight, synergies, hexDist, seeded } = require('../server/critters/combat');
+const { CrittersGame } = require('../server/critters/engine');
+
+const ROOT = path.join(__dirname, '..');
+
+test('the critters: 24 of them, each with a model, three evolved names, an element, a job and a power', () => {
+  assert.strictEqual(D.CRITTERS.length, 24);
+  for (const c of D.CRITTERS) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', `${c.model}.glb`)), c.model);
+    assert.strictEqual(c.evo.length, 3, c.id);
+    assert.strictEqual(new Set(c.evo).size, 3, `${c.id}: three different names`);
+    assert.ok(D.TYPES[c.type] && D.ROLES[c.role], c.id);
+    assert.strictEqual(c.power.p.length, 3, c.id);
+  }
+  // every element and job has enough critters to reach its top bonus
+  for (const k of [...D.TYPE_IDS, ...D.ROLE_IDS]) assert.ok(D.CRITTERS.filter((c) => c.type === k || c.role === k).length >= 4, k);
+  // the elements go round in a circle
+  const seen = new Set();
+  let t = 'blaze';
+  for (let i = 0; i < 5; i++) {
+    seen.add(t);
+    t = D.TYPES[t].beats;
+  }
+  assert.strictEqual(t, 'blaze');
+  assert.strictEqual(seen.size, 5);
+});
+
+test('evolved critters are much stronger, and have their evolved names', () => {
+  for (const c of D.CRITTERS) {
+    const [a, b, s3] = [1, 2, 3].map((s) => D.statsOf(c.id, s));
+    assert.ok(b.hp > a.hp * 1.7 && s3.hp > b.hp * 1.7, c.id);
+    assert.ok(b.atk > a.atk * 1.7 && s3.atk > b.atk * 1.7, c.id);
+    assert.ok(s3.power > b.power && b.power > a.power, c.id);
+    assert.deepStrictEqual([a.name, b.name, s3.name], c.evo);
+  }
+});
+
+const unit = (uid, id, star, c, r) => ({ uid, id, star, c, r });
+
+test('a fight: the same teams and seed give the same fight, and a stronger team wins', () => {
+  const A = { units: [unit(1, 'crab', 2, 3, 0), unit(2, 'chick', 2, 3, 3), unit(3, 'bunny', 2, 2, 0)], treats: [] };
+  const B = { units: [unit(11, 'crab', 1, 3, 0), unit(12, 'chick', 1, 3, 3), unit(13, 'bunny', 1, 2, 0)], treats: [] };
+  const f1 = fight(A, B, 42);
+  const f2 = fight(A, B, 42);
+  assert.deepStrictEqual(f1, f2);
+  assert.strictEqual(f1.winner, 'a', 'evolved critters beat the same critters unevolved');
+  assert.ok(f1.events.some((e) => e.k === 'at') && f1.events.some((e) => e.k === 'die'));
+  assert.ok(f1.duration > 0 && f1.duration <= 30);
+  // the two halves face each other: front rows are next to each other
+  const [a0] = f1.start.filter((u) => u.uid === 1);
+  const [b0] = f1.start.filter((u) => u.uid === 11);
+  assert.ok(hexDist(a0, b0) <= 2);
+});
+
+test('powers fire: energy fills from attacks and each kind of power does its thing', () => {
+  const kinds = new Set();
+  for (const c of D.CRITTERS) {
+    const A = { units: [unit(1, c.id, 2, 3, 0), unit(2, 'koala', 2, 2, 0)], treats: [] };
+    const B = { units: [unit(11, 'crab', 2, 3, 0), unit(12, 'pig', 2, 4, 0), unit(13, 'chick', 1, 3, 3)], treats: [] };
+    const f = fight(A, B, 7);
+    const cast = f.events.find((e) => e.k === 'cast' && e.u === 1);
+    if (cast) kinds.add(cast.kind);
+  }
+  for (const k of ['bolt', 'nova', 'heal', 'shield', 'rally', 'stun', 'chain', 'rain', 'leap']) assert.ok(kinds.has(k), `${k} was used`);
+});
+
+test('team bonuses count different critters, and charms count as one more', () => {
+  const units = [unit(1, 'chick', 1, 0, 0), unit(2, 'chick', 1, 1, 0), unit(3, 'cat', 1, 2, 0)];
+  const s = synergies(units, []);
+  assert.strictEqual(s.count.blaze, 2, 'two chicks are one critter');
+  assert.strictEqual(s.level.blaze, 1);
+  assert.strictEqual(synergies(units, ['charm_blaze']).count.blaze, 3);
+  assert.strictEqual(synergies([...units, unit(4, 'fox', 1, 3, 0), unit(5, 'tiger', 1, 4, 0)], []).level.blaze, 2);
+});
+
+// a match with two people, in the shop, with money to spend
+function shopGame(seed = 3) {
+  const g = new CrittersGame('TEST', { random: seeded(seed) });
+  const a = g.addPlayer('A');
+  const b = g.addPlayer('B');
+  g.start(a.id, 0);
+  g.pickTrainer(a.id, a.trainerOffer[0]);
+  g.pickTrainer(b.id, b.trainerOffer[0]);
+  g.tick(100);
+  assert.strictEqual(g.phase, 'shop');
+  a.gold = 100;
+  return { g, a, b };
+}
+
+test('three of a kind evolve into a ⭐⭐, and three ⭐⭐ into a ⭐⭐⭐ (on the field if one was there)', () => {
+  const { g, a } = shopGame();
+  const buy = (id) => {
+    a.shop[0] = id;
+    g.act(a.id, { type: 'buy', slot: 0 });
+  };
+  buy('chick');
+  g.act(a.id, { type: 'move', from: { bench: 0 }, to: { c: 3, r: 2 } });
+  buy('chick');
+  buy('chick');
+  const all = () => [...a.board, ...a.bench.filter(Boolean)];
+  assert.strictEqual(all().length, 1);
+  assert.strictEqual(a.board[0].star, 2, 'merged into the one on the field');
+  for (let i = 0; i < 6; i++) buy('chick');
+  assert.strictEqual(all().length, 1);
+  assert.strictEqual(all()[0].star, 3);
+  assert.strictEqual(a.bestStar, 3);
+  assert.strictEqual(a.evolutions, 4);
+});
+
+test('the shared pool: buying takes a copy out, selling puts every copy back; levels limit the field', () => {
+  const { g, a } = shopGame();
+  const before = g.pool.bee;
+  a.shop[0] = 'bee';
+  g.act(a.id, { type: 'buy', slot: 0 });
+  assert.strictEqual(g.pool.bee, before - 1);
+  const gold = a.gold;
+  g.act(a.id, { type: 'sell', from: { bench: 0 } });
+  assert.strictEqual(g.pool.bee, before);
+  assert.strictEqual(a.gold, gold + 1);
+  // level 1: one critter on the field
+  a.shop[0] = 'crab';
+  a.shop[1] = 'fish';
+  g.act(a.id, { type: 'buy', slot: 0 });
+  g.act(a.id, { type: 'buy', slot: 1 });
+  g.act(a.id, { type: 'move', from: { bench: 0 }, to: { c: 3, r: 0 } });
+  assert.throws(() => g.act(a.id, { type: 'move', from: { bench: 1 }, to: { c: 2, r: 0 } }), /Only 1/);
+  g.act(a.id, { type: 'xp' });
+  assert.ok(a.level >= 2);
+  g.act(a.id, { type: 'move', from: { bench: 1 }, to: { c: 2, r: 0 } });
+  assert.strictEqual(a.board.length, 2);
+});
+
+test('a whole match of eight robots: rounds, fights, treats, knockouts and a winner', () => {
+  const g = new CrittersGame('TEST', { random: seeded(9) });
+  const events = [];
+  g.onEvent = (e, d, to) => events.push([e, d, to]);
+  for (let i = 0; i < 8; i++) g.addBot(null);
+  let now = 0;
+  g.start(null, now);
+  while (g.phase !== 'ended' && now < 4 * 3600e3) {
+    now += 250;
+    g.tick(now);
+  }
+  assert.strictEqual(g.phase, 'ended');
+  assert.ok(g.round >= 10, `went ${g.round} rounds`);
+  assert.strictEqual(g.results.length, 8);
+  assert.deepStrictEqual(g.results.map((r) => r.place), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.ok(events.some(([e]) => e === 'fight'));
+  assert.ok(events.some(([e]) => e === 'evolve'));
+  assert.ok(g.players.some((p) => p.treats.length), 'treats were picked');
+  // every copy is accounted for: the pool plus what the survivors hold
+  for (const c of D.CRITTERS) {
+    let held = 0;
+    for (const p of g.players.filter((x) => x.alive)) for (const u of [...p.board, ...p.bench.filter(Boolean)]) if (u.id === c.id) held += Math.pow(3, u.star - 1);
+    assert.strictEqual(g.pool[c.id] + held, D.POOL[c.tier], c.id);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Live, over the socket
+// ---------------------------------------------------------------------------
+process.env.PORT = '0';
+process.env.NMS_DATA_DIR = fs.mkdtempSync(path.join(require('os').tmpdir(), 'scr-test-'));
+const { server } = require('../server/index');
+const { io } = require('socket.io-client');
+
+function listen() {
+  return new Promise((resolve) => {
+    if (server.listening) return resolve(server.address().port);
+    server.once('listening', () => resolve(server.address().port));
+  });
+}
+const get = (port, p) =>
+  new Promise((resolve, reject) => {
+    http
+      .get({ port, path: p }, (res) => {
+        let body = '';
+        res.on('data', (c) => (body += c));
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      })
+      .on('error', reject);
+  });
+
+test('the page, the data, and a live practice match: pick a trainer, buy a critter', async () => {
+  const port = await listen();
+  assert.strictEqual((await get(port, '/critters')).status, 200);
+  const data = JSON.parse((await get(port, '/critters-data.json')).body);
+  assert.strictEqual(data.critters.length, 24);
+  assert.strictEqual(data.critters[0].stats.length, 3);
+  const sock = io(`http://localhost:${port}/critters`, { transports: ['websocket'], forceNew: true });
+  try {
+    let st = null;
+    sock.on('state', (s) => (st = s));
+    const emit = (e, d) => new Promise((resolve) => sock.emit(e, d, resolve));
+    const until = async (fn, ms = 8000) => {
+      const end = Date.now() + ms;
+      while (!fn()) {
+        if (Date.now() > end) throw new Error('timed out');
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    };
+    assert.ok((await emit('create', { name: 'Ash-not', practice: true, bots: 3 })).ok);
+    await until(() => st && st.phase === 'pick');
+    assert.strictEqual(st.players.length, 4);
+    assert.ok((await emit('trainer', { id: st.you.trainerOffer[1] })).ok);
+    await until(() => st.phase === 'shop', 20000);
+    assert.strictEqual(st.you.gold, 3);
+    const slot = st.you.shop.findIndex(Boolean);
+    assert.ok((await emit('act', { type: 'buy', slot })).ok);
+    await until(() => st.you.bench.some(Boolean));
+    assert.strictEqual(JSON.parse((await get(port, `/api/code?code=${st.code}`)).body).game, 'critters');
+    const bad = await emit('act', { type: 'buy', slot: 9 });
+    assert.strictEqual(bad.ok, false);
+  } finally {
+    sock.close();
+  }
+});
+
+test('the arcade page lists Star Critters, counts its matches and takes you back to your seat', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+  assert.match(html, /href="\/critters"/);
+  assert.match(html, /data-live="critters"/);
+  const hub = fs.readFileSync(path.join(ROOT, 'public/js/hub.js'), 'utf8');
+  assert.match(hub, /stats\.critters/);
+  const net = fs.readFileSync(path.join(ROOT, 'public/js/critters/net.js'), 'utf8');
+  const key = /SEAT_KEY = '([\w-]+)'/.exec(net)[1];
+  assert.ok(hub.includes(`'${key}'`));
+  for (const f of ['LICENSE-Kenney.txt', 'Textures/colormap.png']) assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', f)), f);
+});
+
+test.after(() => server.close());

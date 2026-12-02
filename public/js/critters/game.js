@@ -1,0 +1,749 @@
+// Star Critters: the match screen. Your critters on the 3D meadow (drag them between the bench and the field, or
+// onto the shop to sell), the shop, your gold and level, team bonuses, everybody's health, the trainer and treat
+// picks, and the fights played back from the server's list of what happened.
+import { store, socket, act, send, serverNow, player } from './net.js';
+import * as S from './sound.js';
+import * as W from './scene.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const TYPE_HEX = { blaze: 0xff7a3d, sprout: 0x5fd068, rock: 0xb08d6a, zap: 0xffd23f, splash: 0x4fb3ff };
+const TIER_COLORS = { 1: '#9aa5b8', 2: '#4fc36a', 3: '#3d9bff', 4: '#b35cff', 5: '#ffb02e' };
+
+let D = null; // the game data
+const mine = new Map(); // uid -> Actor (your own critters, outside fights)
+let fightActors = new Map(); // uid -> { actor, side, hp, maxHp, sh, mana, maxMana }
+let replay = null; // { fight, t, i, done }
+let drag = null;
+let lastPhaseKey = '';
+let banner = null;
+let toastFn = () => {};
+
+export function initGame({ data, toast }) {
+  D = data;
+  toastFn = toast;
+  const cv = $('#stage');
+  cv.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  socket.on('fight', (f) => startReplay(f));
+  socket.on('evolve', ({ uid, id, star }) => {
+    S.sfx('evolve');
+    const a = mine.get(uid);
+    if (a) a.evolveTo(star);
+    const c = critter(id);
+    showBanner(star === 3 ? '⭐⭐⭐ EVOLVED!' : '⭐⭐ EVOLVED!', 'gold', 2, `${c.evo[star - 2]} ➜ ${c.evo[star - 1]}`);
+  });
+  socket.on('levelUp', ({ level }) => {
+    S.sfx('levelup');
+    showBanner(`LEVEL ${level}!`, 'green', 1.2);
+  });
+  socket.on('treat', () => S.sfx('treat'));
+  socket.on('loot', ({ gold }) => {
+    S.sfx('coin');
+    floatText(`+${gold} 🪙`, window.innerWidth / 2, window.innerHeight * 0.4, 'gold big');
+  });
+  socket.on('hurt', ({ dmg }) => {
+    floatText(`-${dmg} ❤️`, window.innerWidth / 2, window.innerHeight * 0.32, 'red big');
+  });
+  socket.on('power', (p) => {
+    S.sfx('cast');
+    if (p.trainer === 'lou') showBanner(`🎲 ${p.roll}! +${p.roll} gold`, 'gold', 1.5);
+    if (p.trainer === 'chef') {
+      const a = mine.get(p.uid);
+      if (a) W.puff(a.group.position, 0xffc46b, 20, { up: 3 });
+      showBanner('🍪 Snack time! +15%', 'gold', 1.2);
+    }
+    if (p.trainer === 'angler') showBanner('🎣 Reeled one in!', 'blue', 1.2);
+  });
+  socket.on('emote', ({ id, emote }) => {
+    const row = document.querySelector(`.prow[data-id="${id}"]`);
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    floatText(emote, r.left - 30, r.top + r.height / 2, 'emote');
+  });
+  W.onFrame(tickReplay);
+  bindHud();
+}
+
+// ---------------------------------------------------------------------------
+// Following the server
+// ---------------------------------------------------------------------------
+export function render(st) {
+  const you = st.you || {};
+  const key = `${st.phase}:${st.round}`;
+  if (key !== lastPhaseKey) {
+    const prev = lastPhaseKey;
+    lastPhaseKey = key;
+    onPhase(st, prev);
+  }
+  if (st.phase !== 'fight' || !replay) syncMine(you, st.phase);
+  else syncBench(you);
+  renderHud(st);
+}
+
+function onPhase(st) {
+  if (st.phase === 'shop') {
+    endReplay();
+    S.music(true);
+    const w = st.wild;
+    if (st.round === 1) showBanner('ROUND 1', 'white', 1.6, '🌱 Buy critters and put them on the field');
+    else showBanner(`ROUND ${st.round}`, 'white', 1.4, w ? `${w.gym ? '🏟️' : '🌳'} Next: ${w.name}` : '');
+  }
+  if (st.phase === 'fight') S.music(false);
+  if (st.phase === 'pick') S.music(true);
+}
+
+function critter(id) {
+  return D.byId[id];
+}
+
+// your critters on the bench and the field
+function syncMine(you, phase) {
+  if (!you || you.spectator) return;
+  const want = new Map();
+  for (const u of you.board || []) want.set(u.uid, { u, pos: W.worldOf(u.c, u.r + 4) });
+  (you.bench || []).forEach((u, i) => u && want.set(u.uid, { u, pos: W.benchOf(i) }));
+  for (const [uid, a] of mine) {
+    if (!want.has(uid)) {
+      a.remove();
+      mine.delete(uid);
+    }
+  }
+  for (const [uid, { u, pos }] of want) {
+    let a = mine.get(uid);
+    if (!a) {
+      a = new W.Actor(critter(u.id), u.star);
+      a.place(pos, { jump: true });
+      a.facing = 0; // facing you (they are cuter from the front)
+      W.puff(pos, 0xffffff, 8, { speed: 2, up: 2 });
+      mine.set(uid, a);
+    } else if (drag && drag.actor === a) continue;
+    else if (a.group.position.distanceTo(pos) > 0.05 && !a.target) a.moveTo(pos, 0.3);
+    if (a.star !== u.star && !a.evolving) a.setStar(u.star);
+    if (!a.target) a.facing = 0;
+    W.setBars(a, { hp: 1, maxHp: 1, show: false });
+    a.label.classList.toggle('show-stars', true);
+  }
+  void phase;
+}
+
+function syncBench(you) {
+  // during a fight only the bench is yours to fiddle with
+  const want = new Map();
+  (you.bench || []).forEach((u, i) => u && want.set(u.uid, { u, pos: W.benchOf(i) }));
+  for (const [uid, a] of mine) {
+    if (!want.has(uid)) {
+      a.remove();
+      mine.delete(uid);
+    }
+  }
+  for (const [uid, { u, pos }] of want) {
+    let a = mine.get(uid);
+    if (!a) {
+      a = new W.Actor(critter(u.id), u.star);
+      a.place(pos, { jump: true });
+      a.facing = 0;
+      mine.set(uid, a);
+    } else if (!(drag && drag.actor === a) && a.group.position.distanceTo(pos) > 0.05 && !a.target) a.moveTo(pos, 0.3);
+    if (a.star !== u.star) a.setStar(u.star);
+    W.setBars(a, { hp: 1, maxHp: 1, show: false });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fights, played back
+// ---------------------------------------------------------------------------
+function startReplay(f) {
+  endReplay();
+  // your field critters step aside for the fight's own copies
+  const you = store.state?.you || {};
+  for (const u of you.board || []) {
+    const a = mine.get(u.uid);
+    if (a) {
+      a.remove();
+      mine.delete(u.uid);
+    }
+  }
+  W.setFlipped(f.you === 'b');
+  const units = new Map();
+  for (const u of f.start) {
+    const a = new W.Actor(critter(u.id), u.star);
+    const pos = W.fieldPos(u.c, u.r);
+    a.place(pos, { jump: u.side !== f.you });
+    a.facing = u.side === f.you ? Math.PI : 0;
+    W.setSide(a, u.side !== f.you);
+    const rec = { actor: a, side: u.side, hp: u.hp, maxHp: u.maxHp, sh: u.shield, mana: u.mana, maxMana: u.maxMana, id: u.id };
+    W.setBars(a, { hp: rec.hp, maxHp: rec.maxHp, shield: rec.sh, mana: rec.mana, maxMana: rec.maxMana });
+    units.set(u.uid, rec);
+  }
+  fightActors = units;
+  replay = { f, t: -1.4, i: 0, done: false };
+  const opp = f.opp;
+  const who = opp.wild ? `${opp.icon || '🌳'} ${opp.name}` : `${D.trainers[opp.trainer]?.icon || '🧢'} ${opp.name}${opp.ghost ? ' 👻' : ''}`;
+  showBanner('⚔️ FIGHT!', 'white', 1.3, `vs ${who}`);
+  S.sfx('go');
+}
+
+function endReplay() {
+  for (const { actor } of fightActors.values()) if (!actor.dead) actor.remove();
+  fightActors = new Map();
+  replay = null;
+  W.setFlipped(false);
+}
+
+function tickReplay(dt) {
+  if (!replay || replay.done) return;
+  replay.t += dt;
+  const ev = replay.f.events;
+  while (replay.i < ev.length && ev[replay.i].t <= replay.t) play(ev[replay.i++]);
+  if (replay.i >= ev.length && replay.t > replay.f.duration + 0.3) finishReplay();
+}
+
+function play(e) {
+  const U = fightActors;
+  const you = replay.f.you;
+  if (e.k === 'mv') {
+    const r = U.get(e.u);
+    if (r && !r.actor.dead) r.actor.moveTo(W.fieldPos(e.c, e.r), 0.42);
+  } else if (e.k === 'at') {
+    const a = U.get(e.u);
+    const v = U.get(e.v);
+    if (!a || !v) return;
+    a.actor.face(v.actor.group.position);
+    const ranged = D.base[critter(a.id).role].range > 1;
+    if (ranged) {
+      W.shoot(a.actor.group.position, v.actor.group.position, TYPE_HEX[critter(a.id).type], { secs: 0.22 });
+      a.actor.play('gesture-positive', { once: true, speed: 2.2 });
+      S.sfx('pew');
+    } else {
+      a.actor.play('eat', { once: true, speed: 1.8 });
+      S.sfx('bite');
+    }
+    setTimeout(() => v.actor.hit(), ranged ? 220 : 120);
+    a.mana = e.m;
+    v.hp = e.hp;
+    v.sh = e.sh;
+    bars(a);
+    bars(v);
+    if (e.d >= 120) numberAt(v.actor, e.d, v.side === you ? 'hurt' : 'dmg');
+  } else if (e.k === 'cast') {
+    const a = U.get(e.u);
+    if (!a) return;
+    a.mana = 0;
+    bars(a);
+    const pw = critter(a.id).power;
+    a.actor.play('dance', { once: true, speed: 2 });
+    a.actor.hop = 1;
+    S.sfx('cast');
+    const col = TYPE_HEX[critter(a.id).type];
+    floatAt(a.actor, `${pw.icon} ${pw.name}`, 'cast');
+    if (e.c != null) {
+      a.actor.place(W.fieldPos(e.c, e.r), { jump: true });
+      W.puff(a.actor.group.position, col, 18, { speed: 4 });
+      S.sfx('boom');
+    }
+    if (pw.kind === 'nova' || (pw.kind === 'stun' && pw.all)) {
+      W.ring(a.actor.group.position, col, pw.all ? 6 : 3);
+      S.sfx('boom');
+    }
+    for (const fx of e.fx || []) {
+      const v = U.get(fx.v);
+      if (!v) continue;
+      v.hp = fx.hp;
+      v.sh = fx.sh;
+      if (fx.d != null) {
+        if (['bolt', 'chain', 'rain', 'stun'].includes(pw.kind)) W.shoot(a.actor.group.position, v.actor.group.position, col, { size: 0.3, secs: 0.3, arc: 1.4 });
+        setTimeout(() => {
+          v.actor.hit();
+          W.puff(v.actor.group.position, col, 8, { speed: 2 });
+        }, 280);
+        numberAt(v.actor, fx.d, 'power');
+      }
+      if (fx.h) {
+        W.puff(v.actor.group.position, 0x7dffb0, 12, { speed: 1.5, up: 3 });
+        numberAt(v.actor, fx.h, 'heal');
+        S.sfx('heal');
+      }
+      if (fx.s) W.ring(v.actor.group.position, 0x7fd8ff, 1.4);
+      if (fx.r) W.puff(v.actor.group.position, 0xffd23f, 8, { speed: 1, up: 3 });
+      if (fx.st) floatAt(v.actor, '💫', 'stun');
+      bars(v);
+    }
+  } else if (e.k === 'die') {
+    const v = U.get(e.u);
+    if (v && !v.actor.dead) {
+      v.actor.die();
+      S.sfx('pop');
+    }
+  } else if (e.k === 'hp') {
+    for (const [uid, hp, sh] of e.list) {
+      const v = U.get(uid);
+      if (!v) continue;
+      v.hp = hp;
+      v.sh = sh;
+      bars(v);
+    }
+  }
+}
+
+function bars(r) {
+  W.setBars(r.actor, { hp: r.hp, maxHp: r.maxHp, shield: r.sh, mana: r.mana, maxMana: r.maxMana });
+}
+
+function finishReplay() {
+  replay.done = true;
+  const f = replay.f;
+  const won = f.winner === f.you;
+  const draw = f.winner === 'draw';
+  for (const r of fightActors.values()) {
+    if (r.actor.dead) continue;
+    const winnerSide = r.side === f.winner;
+    r.actor.play(winnerSide ? 'dance' : 'gesture-negative', { once: false });
+  }
+  if (won) {
+    S.sfx('win');
+    showBanner('VICTORY!', 'gold', 2, '🎉');
+  } else {
+    S.sfx('lose');
+    showBanner(draw ? 'DRAW' : 'DEFEAT', 'red', 2, '');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Words and numbers that float up
+// ---------------------------------------------------------------------------
+function floatText(text, x, y, cls = '') {
+  const el = document.createElement('div');
+  el.className = `float ${cls}`;
+  el.textContent = text;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  $('#floaters').appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+function floatAt(actor, text, cls) {
+  const s = W.screenOf(actor.group.position.clone().add(new W.THREE.Vector3(0, 2.1, 0)));
+  floatText(text, s.x, s.y, cls);
+}
+function numberAt(actor, n, cls) {
+  const s = W.screenOf(actor.group.position.clone().add(new W.THREE.Vector3((Math.random() - 0.5) * 0.6, 1.4, 0)));
+  floatText(String(Math.round(n)), s.x, s.y, `num ${cls}`);
+}
+
+function showBanner(text, color = 'white', secs = 1.5, sub = '') {
+  const el = $('#banner');
+  el.className = `banner ${color}`;
+  el.innerHTML = `<div class="b-main">${esc(text)}</div>${sub ? `<div class="b-sub">${esc(sub)}</div>` : ''}`;
+  void el.offsetWidth;
+  el.classList.add('on');
+  clearTimeout(banner);
+  banner = setTimeout(() => el.classList.remove('on'), secs * 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Dragging critters about
+// ---------------------------------------------------------------------------
+function canMoveBoard() {
+  return store.state?.phase === 'shop' || store.state?.phase === 'pick';
+}
+
+function fromOf(a) {
+  const you = store.state?.you || {};
+  for (const u of you.board || []) if (mine.get(u.uid) === a) return { c: u.c, r: u.r };
+  const i = (you.bench || []).findIndex((u) => u && mine.get(u.uid) === a);
+  return i >= 0 ? { bench: i } : null;
+}
+
+function onDown(e) {
+  S.unlock();
+  const you = store.state?.you;
+  if (!you || you.spectator || !you.alive) return;
+  const list = [...mine.values()].filter((a) => {
+    const f = fromOf(a);
+    return f && (f.bench != null || canMoveBoard());
+  });
+  const a = W.actorAt(e.clientX, e.clientY, list);
+  if (!a) return;
+  drag = { actor: a, from: fromOf(a), x0: e.clientX, y0: e.clientY, moved: false };
+  e.preventDefault();
+}
+
+function overShop(e) {
+  const r = $('#shopbar').getBoundingClientRect();
+  return e.clientY >= r.top && e.clientX >= r.left && e.clientX <= r.right;
+}
+
+function onMove(e) {
+  if (!drag) {
+    // a hint: point at a critter of yours to see what it does
+    return;
+  }
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) {
+    drag.moved = true;
+    S.sfx('lift');
+    drag.actor.play('run', { speed: 1.5 });
+    $('#shopbar').classList.add('selling');
+  }
+  if (!drag.moved) return;
+  const g = W.groundAt(e.clientX, e.clientY);
+  if (g) {
+    drag.actor.target = null;
+    drag.actor.group.position.set(g.x, 0.9, g.z);
+  }
+  const slot = overShop(e) ? null : W.slotAt(e.clientX, e.clientY);
+  const ok = slot && (slot.bench != null || canMoveBoard());
+  W.showMarker(ok ? slot.pos : null, slot?.bench != null ? 0xffd9a0 : 0xffffff);
+  $('#shopbar').classList.toggle('sell-hot', overShop(e));
+}
+
+async function onUp(e) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  W.showMarker(null);
+  $('#shopbar').classList.remove('selling', 'sell-hot');
+  if (!d.moved) {
+    showInfo(d.actor, e);
+    return;
+  }
+  d.actor.play('idle');
+  d.actor.group.position.y = 0;
+  try {
+    if (overShop(e)) {
+      await act({ type: 'sell', from: d.from });
+      S.sfx('sell');
+      return;
+    }
+    const slot = W.slotAt(e.clientX, e.clientY);
+    if (slot && (slot.bench != null || canMoveBoard())) {
+      await act({ type: 'move', from: d.from, to: slot.bench != null ? { bench: slot.bench } : { c: slot.c, r: slot.r } });
+      S.sfx('place');
+      W.puff(slot.pos, 0xffffff, 6, { speed: 1.5, up: 1.5 });
+      return;
+    }
+  } catch (err) {
+    toastFn(err.message);
+    S.sfx('nope');
+  }
+  // back where it was
+  if (store.state) render(store.state);
+  const you = store.state?.you || {};
+  const f = d.from;
+  d.actor.moveTo(f.bench != null ? W.benchOf(f.bench) : W.worldOf(f.c, f.r + 4), 0.25);
+  void you;
+}
+
+// a click on one of your critters: what it is and what it does
+function showInfo(actor, e) {
+  const c = actor.critter;
+  const s = D.byId[c.id].stats[actor.star - 1];
+  const el = $('#info');
+  el.innerHTML = `
+    <div class="i-head"><img src="${W.portrait(c)}" alt="" /><div><div class="i-name">${esc(c.evo[actor.star - 1])} <span class="gold">${'★'.repeat(actor.star)}</span></div>
+    <div class="i-tags">${tagHtml(c)}</div></div></div>
+    ${actor.star < 3 ? `<div class="i-next">3 of these evolve into <b>${esc(c.evo[actor.star])}</b> ${'★'.repeat(actor.star + 1)}</div>` : '<div class="i-next">Fully evolved!</div>'}
+    <div class="i-stats"><span>❤️ ${s.hp}</span><span>⚔️ ${s.atk}</span><span>🏹 ${s.range > 1 ? s.range : 'melee'}</span></div>
+    <div class="i-power"><span class="bigicon">${c.power.icon}</span><div><b>${esc(c.power.name)}</b><br>${esc(powerText(c, actor.star))}</div></div>`;
+  el.hidden = false;
+  const x = Math.min(window.innerWidth - 300, Math.max(10, e.clientX + 16));
+  const y = Math.min(window.innerHeight - 230, Math.max(10, e.clientY - 120));
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => (el.hidden = true), 4000);
+}
+
+export function powerText(c, star = 1) {
+  const p = c.power;
+  const v = Math.round(p.p[star - 1] * (p.kind === 'rally' ? 100 : 1));
+  switch (p.kind) {
+    case 'bolt':
+      return `Hits its target for ${v}`;
+    case 'nova':
+      return `Hits every enemy close by for ${v}`;
+    case 'heal':
+      return p.all ? `Heals the whole team ${v}` : `Heals the weakest friend ${v}`;
+    case 'shield':
+      return `Shields itself for ${v}`;
+    case 'rally':
+      return `Friends close by attack ${v}% faster`;
+    case 'stun':
+      return p.all ? `Hits every enemy for ${v}, stunned ${p.stun}s` : `Hits for ${v} and stuns ${p.stun}s`;
+    case 'chain':
+      return `Bounces through ${p.n} enemies for ${v}`;
+    case 'rain':
+      return `Hits ${p.n} random enemies for ${v}`;
+    case 'leap':
+      return `Leaps onto the farthest enemy for ${v}`;
+    default:
+      return '';
+  }
+}
+
+function tagHtml(c) {
+  const t = D.types[c.type];
+  const r = D.roles[c.role];
+  return `<span class="tag" style="--c:${t.color}">${t.icon} ${esc(t.name)}</span><span class="tag role">${r.icon} ${esc(r.name)}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// The heads-up display
+// ---------------------------------------------------------------------------
+function bindHud() {
+  $('#cards').addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-slot]');
+    if (!card || card.classList.contains('empty')) return;
+    S.unlock();
+    try {
+      await act({ type: 'buy', slot: Number(card.dataset.slot) });
+      S.sfx('buy');
+      card.classList.add('bought');
+    } catch (err) {
+      toastFn(err.message);
+      S.sfx('nope');
+    }
+  });
+  const btn = (sel, a, sound) =>
+    $(sel).addEventListener('click', async () => {
+      S.unlock();
+      try {
+        await act(a());
+        if (sound) S.sfx(sound);
+      } catch (err) {
+        toastFn(err.message);
+        S.sfx('nope');
+      }
+    });
+  btn('#b-reroll', () => ({ type: 'reroll' }), 'reroll');
+  btn('#b-xp', () => ({ type: 'xp' }), 'coin');
+  btn('#b-freeze', () => ({ type: 'freeze' }), 'click');
+  btn('#b-ready', () => ({ type: 'ready', on: !store.state?.you?.ready }), 'click');
+  $('#trainer').addEventListener('click', async (e) => {
+    if (!e.target.closest('.t-power')) return;
+    try {
+      await act({ type: 'power' });
+    } catch (err) {
+      toastFn(err.message);
+      S.sfx('nope');
+    }
+  });
+  $('#overlay').addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-trainer]');
+    const tr = e.target.closest('[data-treat]');
+    try {
+      if (t) {
+        S.unlock();
+        await send('trainer', { id: t.dataset.trainer });
+        S.sfx('treat');
+      }
+      if (tr) {
+        await act({ type: 'treat', id: tr.dataset.treat });
+      }
+    } catch (err) {
+      toastFn(err.message);
+    }
+  });
+  $('#players').addEventListener('click', (e) => {
+    const row = e.target.closest('.prow');
+    if (row) scout(row.dataset.id, row);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('input,textarea') || !store.state || !['shop', 'fight'].includes(store.state.phase)) return;
+    if (e.key === 'd' || e.key === 'D') $('#b-reroll').click();
+    if (e.key === 'f' || e.key === 'F') $('#b-xp').click();
+  });
+  setInterval(() => store.state && renderClock(store.state), 250);
+}
+
+function renderClock(st) {
+  const el = $('#clock');
+  if (!el) return;
+  const left = st.endsAt ? Math.max(0, Math.ceil((st.endsAt - serverNow()) / 1000)) : null;
+  el.textContent = left == null ? '' : String(left);
+  el.classList.toggle('urgent', left != null && left <= 5 && st.phase === 'shop');
+  if (left != null && left <= 3 && left > 0 && st.phase === 'shop' && el.dataset.last !== String(left)) S.sfx('tick');
+  el.dataset.last = String(left);
+}
+
+let lastHud = '';
+function renderHud(st) {
+  const you = st.you || {};
+  const key = JSON.stringify([st.phase, st.round, you, st.players, st.wild]);
+  if (key === lastHud) return;
+  lastHud = key;
+  renderTop(st);
+  renderShop(st);
+  renderSyn(you);
+  renderPlayers(st);
+  renderOverlay(st);
+  renderClock(st);
+}
+
+function renderTop(st) {
+  const phaseName = { pick: 'Pick a trainer', shop: 'Shop', fight: 'Fight!' }[st.phase] || '';
+  const w = st.wild;
+  const fightOpp = replay?.f?.opp;
+  let sub = '';
+  if (st.phase === 'fight' && fightOpp) sub = fightOpp.wild ? `${fightOpp.icon || '🌳'} ${fightOpp.name}` : `vs ${esc(fightOpp.name)}${fightOpp.ghost ? ' 👻' : ''}`;
+  else if (st.phase === 'shop' && w) sub = `${w.gym ? '🏟️' : '🌳'} ${esc(w.name)} next`;
+  else if (st.phase === 'shop' && st.nextWild) sub = '';
+  const you = st.you || {};
+  if (you.alive === false && you.place) sub = `😢 You came #${you.place} · watching the rest`;
+  $('#top').innerHTML = `
+    <div class="round"><span class="r-label">ROUND</span><span class="r-num">${st.round || '–'}</span></div>
+    <div class="phase-pill ${st.phase}">${phaseName}</div>
+    <div id="clock" class="clock"></div>
+    <div class="top-sub">${sub}</div>`;
+}
+
+function renderShop(st) {
+  const you = st.you || {};
+  const bar = $('#shopbar');
+  bar.hidden = !!you.spectator || !you.alive;
+  if (bar.hidden) return;
+  $('#gold').textContent = you.gold ?? 0;
+  $('#level').textContent = you.level ?? 1;
+  const xpPct = you.xpNext ? Math.round((you.xp / you.xpNext) * 100) : 100;
+  $('#xpbar').style.width = `${xpPct}%`;
+  $('#xptext').textContent = you.xpNext ? `${you.xp}/${you.xpNext}` : 'MAX';
+  $('#fieldcount').textContent = `${(you.board || []).length}/${you.cap ?? 1}`;
+  $('#fieldcount').classList.toggle('room', (you.board || []).length < (you.cap ?? 1) && (you.bench || []).some(Boolean));
+  $('#b-freeze').classList.toggle('on', !!you.frozen);
+  $('#b-ready').classList.toggle('on', !!you.ready);
+  $('#b-ready').hidden = st.phase !== 'shop';
+  $('#odds').innerHTML = (you.odds || []).map((v, i) => (v ? `<span style="color:${TIER_COLORS[i + 1]}">${v}%</span>` : '')).join('');
+  const shop = you.shop || [];
+  const owned = [...(you.board || []), ...(you.bench || []).filter(Boolean)];
+  $('#cards').innerHTML = shop
+    .map((id, i) => {
+      if (!id) return `<div class="card empty" data-slot="${i}"></div>`;
+      const c = critter(id);
+      const t = D.types[c.type];
+      const r = D.roles[c.role];
+      const have = owned.filter((u) => u.id === id && u.star === 1).length;
+      const afford = you.gold >= c.tier;
+      return `<button class="card t${c.tier}${afford ? '' : ' poor'}${have >= 2 ? ' triple' : have ? ' pair' : ''}${you.frozen ? ' frozen' : ''}" data-slot="${i}" style="--tc:${TIER_COLORS[c.tier]};--ty:${t.color}" title="${esc(c.power.name)}: ${esc(powerText(c))}">
+        <img src="${W.portrait(c)}" alt="" draggable="false" />
+        <div class="c-tags"><span>${t.icon}</span><span>${r.icon}</span></div>
+        ${have ? `<div class="c-have">${have >= 2 ? '⭐ EVOLVES' : `${have}/3`}</div>` : ''}
+        <div class="c-name">${esc(c.name)}</div>
+        <div class="c-cost">🪙${c.tier}</div>
+      </button>`;
+    })
+    .join('');
+  // the trainer
+  const tr = you.trainer ? D.trainers[you.trainer] : null;
+  $('#trainer').innerHTML = tr
+    ? `<div class="t-icon">${tr.icon}</div><div class="t-name">${esc(tr.name)}</div>
+       ${tr.passive ? `<div class="t-passive">${esc(tr.text)}</div>` : `<button class="t-power${you.powerUsed ? ' used' : ''}" title="${esc(tr.text)}">${you.powerUsed ? '✔ Used' : `Use · 🪙${tr.cost}`}</button><div class="t-passive small">${esc(tr.text)}</div>`}
+       ${(you.treats || []).length || you.twins ? `<div class="t-treats">${(you.treats || []).map((t) => `<span title="${esc(D.treats[t].name)}: ${esc(D.treats[t].text)}">${D.treats[t].icon}</span>`).join('')}${you.twins ? `<span title="Twin Egg: ${you.twins} left">🥚${you.twins}</span>` : ''}</div>` : ''}`
+    : '';
+}
+
+function renderSyn(you) {
+  const syn = you.syn || {};
+  const rows = [];
+  for (const [k, def] of [...Object.entries(D.types), ...Object.entries(D.roles)]) {
+    const n = syn[k] || 0;
+    if (!n) continue;
+    const lvl = def.bonus.filter((x) => n >= x).length;
+    const next = def.bonus.find((x) => n < x);
+    rows.push({ k, def, n, lvl, next });
+  }
+  rows.sort((a, b) => b.lvl - a.lvl || b.n - a.n);
+  $('#syn').innerHTML = rows.length
+    ? rows
+        .map(
+          ({ def, n, lvl, next }) => `<div class="syn-row lvl${lvl}" style="--c:${def.color || '#c9b8ff'}" title="${esc(def.bonus.map((b, i) => `${b}: ${def.text[i]}`).join(' · '))}">
+      <span class="s-icon">${def.icon}</span>
+      <span class="s-name">${esc(def.name)}</span>
+      <span class="s-count">${n}${next ? `<small>/${next}</small>` : ''}</span>
+      ${lvl ? `<span class="s-bonus">${esc(def.text[lvl - 1])}</span>` : ''}
+    </div>`,
+        )
+        .join('')
+    : `<div class="syn-empty">Team bonuses<br><span>2 of an element or job</span></div>`;
+}
+
+function renderPlayers(st) {
+  const opp = replay?.f?.opp?.id;
+  const list = [...st.players].sort((a, b) => (b.alive - a.alive) || b.hp - a.hp || (a.place || 9) - (b.place || 9));
+  $('#players').innerHTML = list
+    .map((p) => {
+      const tr = D.trainers[p.trainer];
+      const pct = Math.max(0, (p.hp / D.startHealth) * 100);
+      return `<div class="prow${p.id === store.me ? ' me' : ''}${p.alive ? '' : ' out'}${p.id === opp ? ' opp' : ''}" data-id="${p.id}">
+        <span class="p-face">${tr?.icon || '🧢'}</span>
+        <span class="p-name">${esc(p.name)}${p.ready && st.phase === 'shop' ? ' ✔' : ''}</span>
+        <span class="p-lvl">${p.level}</span>
+        <span class="p-hp"><i style="width:${pct}%"></i><b>${p.alive ? p.hp : `#${p.place}`}</b></span>
+        ${Math.abs(p.streak) >= 2 ? `<span class="p-streak">${p.streak > 0 ? '🔥' : '🧊'}${Math.abs(p.streak)}</span>` : ''}
+      </div>`;
+    })
+    .join('');
+}
+
+function scout(id, row) {
+  const p = player(id);
+  const el = $('#scout');
+  if (!p || id === store.me) {
+    el.hidden = true;
+    return;
+  }
+  el.innerHTML = `<div class="sc-head">${D.trainers[p.trainer]?.icon || '🧢'} ${esc(p.name)} · LV ${p.level}</div>
+    <div class="sc-units">${p.board.length ? p.board.map((u) => `<span class="sc-u"><img src="${W.portrait(critter(u.id))}" alt="" /><b>${'★'.repeat(u.star)}</b></span>`).join('') : '<i>Nobody on the field yet</i>'}</div>
+    ${p.treats.length ? `<div class="sc-treats">${p.treats.map((t) => D.treats[t].icon).join(' ')}</div>` : ''}`;
+  const r = row.getBoundingClientRect();
+  el.style.top = `${r.top}px`;
+  el.style.right = `${window.innerWidth - r.left + 10}px`;
+  el.hidden = false;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => (el.hidden = true), 4500);
+}
+
+function renderOverlay(st) {
+  const you = st.you || {};
+  const el = $('#overlay');
+  if (st.phase === 'pick' && you.trainerOffer && !you.spectator) {
+    el.hidden = false;
+    el.innerHTML = `<div class="pick">
+      <h2>${you.trainer ? 'Waiting for the others…' : 'Choose your trainer'}</h2>
+      <div class="pick-cards">${you.trainerOffer
+        .map((id) => {
+          const t = D.trainers[id];
+          return `<button class="pick-card${you.trainer === id ? ' on' : ''}${you.trainer && you.trainer !== id ? ' dim' : ''}" data-trainer="${id}">
+            <span class="pc-icon">${t.icon}</span><span class="pc-name">${esc(t.name)}</span>
+            <span class="pc-kind">${t.passive ? 'Always on' : `Once a round · 🪙${t.cost}`}</span>
+            <span class="pc-text">${esc(t.text)}</span></button>`;
+        })
+        .join('')}</div></div>`;
+    return;
+  }
+  if (st.phase === 'shop' && you.treatOffer) {
+    el.hidden = false;
+    el.innerHTML = `<div class="pick treat">
+      <h2>🎁 Pick a treat</h2>
+      <div class="pick-cards">${you.treatOffer
+        .map((id) => {
+          const t = D.treats[id];
+          return `<button class="pick-card" data-treat="${id}"><span class="pc-icon">${t.icon}</span><span class="pc-name">${esc(t.name)}</span><span class="pc-text">${esc(t.text)}</span></button>`;
+        })
+        .join('')}</div></div>`;
+    return;
+  }
+  el.hidden = true;
+  el.innerHTML = '';
+}
+
+export function clearGame() {
+  endReplay();
+  for (const a of mine.values()) a.remove();
+  mine.clear();
+  lastPhaseKey = '';
+  lastHud = '';
+  S.music(false);
+}
+
+// tests (and recording the trailer) can reach the connection: /critters?test
+if (new URLSearchParams(location.search).has('test')) window.__crittersNet = { socket, store };

@@ -84,6 +84,7 @@ body::after {
 .game.sbz { --accent: #ffd36b; }
 .game.sch { --accent: #f08a3c; }
 .game.emo { --accent: #ff7ad9; }
+.game.scr { --accent: #ffc93c; }
 
 /* arrows and dots (the active dot fills up until the next slide) */
 .nav { position: absolute; top: 50%; z-index: 5; width: 54px; height: 54px; margin-top: -40px; display: grid; place-items: center; border: 0; cursor: pointer; background: var(--accent-now); clip-path: var(--cut); opacity: 0.9; transition: transform 0.15s, filter 0.2s, background 0.8s; }

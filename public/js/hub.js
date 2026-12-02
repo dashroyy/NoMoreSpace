@@ -233,6 +233,7 @@ async function counts() {
     set('bonanza', stats.bonanza, 'tables', 'table', 'tables');
     set('charters', stats.charters, 'tables', 'table', 'tables');
     set('emoji', stats.emoji, 'tables', 'match', 'matches');
+    set('critters', stats.critters, 'tables', 'match', 'matches');
   } catch {}
 }
 counts();
@@ -249,6 +250,7 @@ async function resume() {
     { key: 'rotg-seat', game: 'ruler', href: (c) => `/ruler`, label: () => `🌌 ↩ Ruler of the Galaxy` },
     { key: 'sbz-seat', game: 'bonanza', href: (c) => `/bonanza`, label: () => `🌟 ↩ Star Bonanza` },
     { key: 'sch-seat', game: 'charters', href: (c) => `/charters`, label: () => `🧩 ↩ Star Charters` },
+    { key: 'scr-seat', game: 'critters', href: (c) => `/critters?join=${c}`, label: () => `🐾 ↩ Star Critters` },
     { key: 'emo-seat', game: 'emoji', href: (c) => `/emoji?join=${c}`, label: () => `😀 ↩ The Emojii Game 2` },
   ];
   for (const s of seats) {
@@ -292,7 +294,7 @@ async function join() {
       return;
     }
     msg.className = 'msg ok';
-    const where = { phase: ['/phase', 'Phase to Space'], ruler: ['/ruler', 'Ruler of the Galaxy'], bonanza: ['/bonanza', 'Star Bonanza'], charters: ['/charters', 'Star Charters'], emoji: ['/emoji', 'The Emojii Game 2'], nms: ['/nms', 'No More Space'] }[r.game] || ['/nms', 'No More Space'];
+    const where = { phase: ['/phase', 'Phase to Space'], ruler: ['/ruler', 'Ruler of the Galaxy'], bonanza: ['/bonanza', 'Star Bonanza'], charters: ['/charters', 'Star Charters'], emoji: ['/emoji', 'The Emojii Game 2'], critters: ['/critters', 'Star Critters'], nms: ['/nms', 'No More Space'] }[r.game] || ['/nms', 'No More Space'];
     msg.textContent = `Boarding ${where[1]}…`;
     location.href = `${where[0]}?join=${code}`;
   } catch {

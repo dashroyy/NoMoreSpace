@@ -494,7 +494,7 @@ test('Starcade: every game on the front page plays a clip that exists, and clips
   const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
   assert.match(html, /STAR<span>CADE<\/span>/);
   const clips = [...html.matchAll(/<video[^>]*src="\/assets\/hub\/([\w-]+\.webm)"[^>]*poster="\/assets\/hub\/([\w-]+\.webp)"/g)];
-  assert.strictEqual(clips.length, 6, 'one clip per game');
+  assert.strictEqual(clips.length, 7, 'one clip per game');
   for (const [, clip, poster] of clips) {
     assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/hub', clip)), clip);
     assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/hub', poster)), poster);

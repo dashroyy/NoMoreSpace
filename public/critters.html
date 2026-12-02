@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Star Critters</title>
+    <meta name="description" content="Collect cute critters, evolve them three at a time and send them into battle. A creature autobattler for up to 8 trainers, free in your browser." />
+    <meta property="og:title" content="Star Critters" />
+    <meta property="og:description" content="Buy critters, evolve them, find team bonuses and watch them battle the other trainers. Last trainer standing wins." />
+    <meta name="theme-color" content="#f7a8c4" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Quicksand:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/css/critters.css" />
+    <script type="importmap">
+      { "imports": { "three": "/vendor/three/three.module.min.js", "three/addons/": "/vendor/three-addons/" } }
+    </script>
+  </head>
+  <body data-screen="home">
+    <div class="skybg" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="stage" aria-hidden="true"></div>
+    <div id="labels" aria-hidden="true"></div>
+    <main id="app">
+      <section id="screen-home" class="screen"></section>
+      <section id="screen-lobby" class="screen" hidden></section>
+      <section id="screen-game" class="screen" hidden>
+        <div id="top" class="top"></div>
+        <aside id="syn" class="syn"></aside>
+        <aside id="players" class="players"></aside>
+        <div id="shopbar" class="shopbar">
+          <div class="me-box">
+            <div class="gold-big">🪙 <span id="gold">0</span></div>
+            <div class="lvl-row">
+              <span class="lvl">LV <b id="level">1</b></span>
+              <span class="xpb"><i id="xpbar"></i><b id="xptext"></b></span>
+            </div>
+            <div class="field-row">🐾 on field <b id="fieldcount">0/1</b></div>
+            <div id="odds" class="odds"></div>
+          </div>
+          <div class="shop-buttons">
+            <button id="b-xp" class="sbtn xp" title="Buy 4 XP (F)">⬆️<span>XP</span><small>🪙4</small></button>
+            <button id="b-reroll" class="sbtn reroll" title="New critters (D)">🔄<span>Reroll</span><small>🪙2</small></button>
+          </div>
+          <div id="cards" class="cards"></div>
+          <div class="shop-buttons right">
+            <button id="b-freeze" class="sbtn freeze" title="Keep this shop for next round">❄️<span>Freeze</span></button>
+            <button id="b-ready" class="sbtn ready" title="Ready to fight">⚔️<span>Ready</span></button>
+          </div>
+          <div id="trainer" class="trainer"></div>
+          <div class="sell-hint">💰 Drop here to sell</div>
+        </div>
+        <div class="game-corner">
+          <div class="emotes"><button data-emote="👋">👋</button><button data-emote="😂">😂</button><button data-emote="😭">😭</button><button data-emote="😎">😎</button><button data-emote="🔥">🔥</button></div>
+          <button id="quit" class="round-btn" aria-label="Leave the match">🚪</button>
+        </div>
+        <div id="overlay" class="overlay" hidden></div>
+        <div id="banner" class="banner"></div>
+        <div id="info" class="info" hidden></div>
+        <div id="scout" class="scout" hidden></div>
+      </section>
+      <section id="screen-results" class="screen" hidden></section>
+    </main>
+    <div id="floaters" aria-hidden="true"></div>
+    <button id="mute" class="round-btn mute" aria-label="Sound on or off">🔊</button>
+    <div id="modal" class="modal" hidden></div>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+    <div id="loading" class="loading">🐾 Waking the critters…</div>
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/js/critters/main.js"></script>
+  </body>
+</html>
