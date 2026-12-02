@@ -3,6 +3,20 @@
 `/emoji` — a 1–12 player emoji shooter battle royale, grown out of *The Emoji Game: Remastered* (same emoji, the
 purple-and-blue party look, its two tunes and its laugh).
 
+## Every game is different (procedural)
+- The server picks a **seed** for every match (`engine.start`); from it, the same everywhere (clients, server,
+  robots), `rules.js` generates:
+  - the **stage order** (`stageOrder`): Warm-up first, the Sweaty Aubergine last, the stages in between drawn and
+    shuffled (Quick 1, Full 4, Extended all 7);
+  - every round's **plan** (`planRound`): its enemy mix and spawn rates (the stage's own enemies plus more as the
+    game goes on), its length, 1-3 **surprise events** (`EVENTS`: Germ Storm, Meteor Shower, Golden Hour, Coin Rain,
+    Lights Out...), the **boss's version** for this game (attacks re-tuned and re-skinned, often one swapped, and
+    **twists** from `BOSS_MODS`: Swift, Giant, Tiny, Spinning, Summoner, Blinking, Shadow, Shielded, Explosive,
+    Sniper, Berserk, Regenerating, Frosty, Magnetic; the warm-up boss a gentle one at most, the final boss always
+    two or three), and the **look** (colours turned round the colour wheel, weather, scenery) and **music** (key,
+    tempo, chord order, melodies).
+- Difficulty (`tierFor`) goes by how far into the game a round is, so any stage can turn up anywhere.
+
 ## Extended (9 rounds)
 - Quick (3), Full (6) or **Extended (9)**. Extended slips three arcade stages in between and keeps the Sweaty
   Aubergine last: Warm-up, Stinky Skies, **Butterfly Swarm** (🐞 Lady Bugzilla), Invasion, **Asteroid Belt**

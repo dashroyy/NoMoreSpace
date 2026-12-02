@@ -3,7 +3,7 @@
 /* global EmojiRules */
 import { store, socket, send, serverNow, player } from './net.js';
 import * as S from './sound.js';
-import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, THEMES } from './render.js';
+import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, THEMES, themeFor } from './render.js';
 
 const R = EmojiRules;
 const { FIELD, AREA } = R;
@@ -163,6 +163,7 @@ export function sync() {
   applied = ph === 'countdown' ? 'countdown' : key;
   const a = arena;
   const round = R.ROUNDS[st.round];
+  const plan = st.seed ? R.planRound(st.seed, st.roundIdx, st.round, st.tier ?? st.round) : R.classicPlan(st.round, st.tier ?? st.round);
   if (ph === 'countdown') {
     const mut = R.MUTATORS[st.mutator];
     showBanner(mut ? { text: mut.name.toUpperCase(), sub: mut.text, icon: mut.icon, life: 3.5, color: '#7dffb0' } : { text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
@@ -170,22 +171,22 @@ export function sync() {
   } else if (ph === 'wave') {
     if (a.alive) {
       if (a.cards) a.autoPick();
-      a.startRound(st.round, st.tier ?? st.round);
+      a.startRound(st.round, st.tier ?? st.round, plan);
     }
     const grace = st.roundIdx === 0 && st.rounds.length > 3;
-    const th = THEMES[st.round] || THEMES[0];
+    const th = themeFor(st.round, plan.look);
     // a stage card in the stage's own colours (and its own music)
     showBanner({ text: `STAGE ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: th.decor[0], life: 2.8, color: th.accent });
     stageWipe = { t: 0, color: th.accent };
-    S.score({ style: round.music || 'wave', round: st.round, roundIdx: st.roundIdx });
+    S.score({ style: round.music || 'wave', round: st.round, roundIdx: st.roundIdx, variant: plan.music });
     S.stinger('round');
     warpT = 1.1;
   } else if (ph === 'boss') {
     if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
-      if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round, st.tier ?? st.round);
+      if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round, st.tier ?? st.round, plan);
       a.startBoss();
     }
-    S.score({ style: R.BOSSES[round.boss].final ? 'final' : 'boss', boss: round.boss, round: st.round, roundIdx: st.roundIdx, urgent: true });
+    S.score({ style: R.BOSSES[round.boss].final ? 'final' : 'boss', boss: round.boss, round: st.round, roundIdx: st.roundIdx, urgent: true, variant: plan.music });
   } else if (ph === 'cleared') {
     /* the moment between the boss and the break */
   } else if (ph === 'break') {
@@ -319,7 +320,8 @@ function handle(e) {
     case 'boss': {
       const def = R.BOSSES[e.boss];
       // the old arcade warning: a huge something is approaching fast
-      showBanner({ text: def.name, sub: 'IS APPROACHING FAST!', icon: def.icon, color: def.color || '#ff7ab6', life: 3.2, size: 58 });
+      const twists = (e.mods || []).map((m) => R.BOSS_MODS[m]).filter(Boolean);
+      showBanner({ text: def.name, sub: twists.length ? twists.map((m) => `${m.icon} ${m.name}`).join(' · ') : 'IS APPROACHING FAST!', icon: def.icon, color: def.color || '#ff7ab6', life: twists.length ? 3.8 : 3.2, size: 58 });
       warn = { text: '⚠  WARNING  ⚠', life: 2.8 };
       if (e.boss === 'aubergine') S.sfx('laugh');
       S.stinger('boss');
@@ -423,6 +425,19 @@ function handle(e) {
     case 'blast':
       fx.burst(e.x, e.y, e.big ? 30 : 8, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
       if (!e.big && Math.random() < 0.35) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#fff', s: 16, e: '💥', r: 0, layer: 'arena' });
+      break;
+    case 'happening': {
+      // a surprise in the middle of the wave
+      const ev = R.EVENTS[e.id];
+      if (ev) {
+        warn = { text: `${ev.icon}  ${ev.name}  ${ev.icon}`, life: 2.2, good: !!ev.good };
+        fx.float(ev.icon, FIELD.w / 2, 300, { size: 80, life: 1.2, color: '#fff' });
+      }
+      break;
+    }
+    case 'bossBlink':
+      fx.burst(e.fromX, e.fromY, 16, ['#b9a6ff', '#ffffff'], { speed: 260, emoji: '💨' });
+      S.sfx('slash', e.fromX);
       break;
     case 'smartbomb': {
       // every bullet on screen turns into a sparkle, and a ring of light rolls out

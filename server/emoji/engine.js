@@ -42,6 +42,9 @@ class EmojiGame {
     this.endsAt = null;
     this.startedAt = null;
     this.results = null;
+    this.seed = 0;
+    this.order = null;
+    this.planKey = null;
     for (const p of this.players) {
       p.alive = true;
       p.score = 0;
@@ -55,8 +58,20 @@ class EmojiGame {
     }
   }
 
+  // the stages this match plays, in order (generated from the match's seed; in the lobby, just how many)
   rounds() {
-    return LENGTHS[this.settings.length] || LENGTHS.full;
+    return this.order || LENGTHS[this.settings.length] || LENGTHS.full;
+  }
+
+  // everything about the current round (its enemies, surprises, boss and look), the same for every arena
+  plan() {
+    if (!this.seed) return R.classicPlan(this.round, this.tier());
+    const key = `${this.roundIdx}:${this.round}`;
+    if (this.planKey !== key) {
+      this.planKey = key;
+      this.planCache = R.planRound(this.seed, this.roundIdx, this.round, this.tier());
+    }
+    return this.planCache;
   }
 
   // how hard the current round is (see R.tierFor)
@@ -166,6 +181,9 @@ class EmojiGame {
     if (this.phase !== 'lobby' && this.phase !== 'ended') throw new Error('Already playing.');
     if (this.players.length < MIN_PLAYERS) throw new Error('Need at least one player.');
     this.resetMatch();
+    // a fresh game every time: the seed decides the stages, the waves, the bosses' twists, the look and the music
+    this.seed = 1 + Math.floor(this.random() * 2 ** 31);
+    this.order = R.stageOrder(this.seed, (LENGTHS[this.settings.length] || LENGTHS.full).length);
     const m = this.settings.mutator;
     this.mutator = m === 'none' ? null : R.own(R.MUTATORS, m) ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
     for (const p of this.players) if (p.isBot) this.makeBotArena(p);
@@ -186,7 +204,7 @@ class EmojiGame {
     for (const p of this.players) {
       const a = p.arena;
       if (!p.isBot || !a || !p.alive) continue;
-      if (phase === 'wave') a.startRound(this.round, this.tier());
+      if (phase === 'wave') a.startRound(this.round, this.tier(), this.plan());
       if (phase === 'boss') a.startBoss();
       if (phase === 'break') a.startBreak();
     }
@@ -204,7 +222,7 @@ class EmojiGame {
     if (this.phase === 'countdown' && over) {
       this.roundIdx = 0;
       this.round = this.rounds()[0];
-      this.setPhase('wave', R.ROUNDS[this.round].wave, now);
+      this.setPhase('wave', this.plan().wave, now);
     } else if (this.phase === 'wave' && over) this.setPhase('boss', TIMES.bossMax, now);
     else if (this.phase === 'boss') {
       // everybody still standing has beaten their boss: a moment to enjoy it, then the break
@@ -216,7 +234,7 @@ class EmojiGame {
       if (this.roundIdx + 1 >= this.rounds().length) return this.end(now);
       this.roundIdx += 1;
       this.round = this.rounds()[this.roundIdx];
-      this.setPhase('wave', R.ROUNDS[this.round].wave, now);
+      this.setPhase('wave', this.plan().wave, now);
     }
   }
 
@@ -369,6 +387,7 @@ class EmojiGame {
       roundIdx: this.roundIdx,
       rounds: this.rounds(),
       tier: this.tier(),
+      seed: this.seed,
       endsAt: this.endsAt,
       hostId: this.hostId,
       settings: this.settings,

@@ -75,9 +75,175 @@
   // How hard a round is: Quick and Full go by which round it is (as they always have); Extended keeps climbing, one
   // step per round played, so its later rounds (with nine rounds of upgrades behind you) get properly tough.
   function tierFor(rounds, idx) {
-    if (!rounds || !rounds.length) return 0;
-    const i = Math.max(0, Math.min(rounds.length - 1, idx | 0));
-    return rounds.length > 6 ? i : rounds[i];
+    const n = rounds ? rounds.length : 0;
+    if (!n) return 0;
+    const i = Math.max(0, Math.min(n - 1, idx | 0));
+    return n === 3 ? [0, 2, 5][i] : i; // (Quick jumps ahead; Full and Extended climb a step a round)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Procedural games. Every match gets a seed; the order of the stages, every wave's enemies and surprise events,
+  // every boss's attacks and twists, the look and the music all come from it. So no two games are the same, but
+  // everybody in a match (robots included) plays the very same game.
+  // ---------------------------------------------------------------------------
+  function rng32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // (a proper hash, so seeds next to each other give completely different games)
+  function mix(a, b) {
+    let h = ((a >>> 0) ^ Math.imul((b >>> 0) + 0x9e3779b9, 0x85ebca6b)) >>> 0;
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+
+  // Warm-up always opens and the Sweaty Aubergine always closes; the stages in between are drawn and shuffled
+  const MIDDLE = [1, 2, 3, 4, 6, 7, 8];
+  function stageOrder(seed, count) {
+    const r = rng32(mix(seed, 7));
+    const mid = [...MIDDLE];
+    for (let i = mid.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [mid[i], mid[j]] = [mid[j], mid[i]];
+    }
+    return [0, ...mid.slice(0, Math.max(0, count - 2)), 5];
+  }
+
+  // what each stage always brings, the usual rates (seconds between, most at once, group), and how far into a
+  // game an enemy can turn up uninvited
+  const ROSTERS = { 0: ['poo', 'germ'], 1: ['poo', 'bomb', 'ghost'], 2: ['invader', 'germ'], 3: ['aub', 'ghost', 'poo'], 4: ['germ', 'invader', 'bomb'], 5: ['poo', 'ghost', 'bee'], 6: ['butterfly', 'germ'], 7: ['rock', 'mine'], 8: ['rock', 'butterfly', 'bomb'] };
+  const SPAWN_BASE = { poo: [2, 6, 1], germ: [1.3, 99, 2], ghost: [4, 4, 1], bomb: [6, 2, 1], butterfly: [6, 10, 5], invader: [5.5, 10, 5], bee: [8, 3, 1], rock: [3.8, 5, 1], mine: [5, 4, 1], ufo: [9, 1, 1], aub: [14, 1, 1] };
+  const ENEMY_MIN_TIER = { poo: 0, germ: 0, ghost: 1, bomb: 1, butterfly: 1, invader: 2, bee: 2, rock: 2, mine: 3, ufo: 3, aub: 4 };
+
+  // surprise events in the middle of a wave
+  const EVENTS = {
+    storm: { icon: '🦠', name: 'GERM STORM', desc: 'Germs pour down from the sky', min: 0 },
+    hands: { icon: '👋', name: 'HIGH FIVE RAIN', desc: 'Hands everywhere: points, coins and healing', good: true, min: 0 },
+    coins: { icon: '🪙', name: 'COIN RAIN', desc: 'Coins shower down', good: true, min: 0 },
+    gifts: { icon: '🎁', name: 'GIFT DROP', desc: 'Three power-ups fall from the sky', good: true, min: 1 },
+    golden: { icon: '👑', name: 'GOLDEN HOUR', desc: 'Golden elites everywhere for a while: big points', good: true, min: 1 },
+    squadron: { icon: '🦋', name: 'SQUADRON!', desc: 'Two butterfly squadrons swoop in', min: 1 },
+    bombs: { icon: '💣', name: 'BOMB DROP', desc: 'Four bombs land around you', min: 1 },
+    meteors: { icon: '☄️', name: 'METEOR SHOWER', desc: 'Meteors rain down (with gaps to slip through)', min: 2 },
+    rockslide: { icon: '🌑', name: 'ROCK SLIDE', desc: 'Big rocks tumble in', min: 2 },
+    invaders: { icon: '👾', name: 'INVADERS!', desc: 'Two rows of invaders march in', min: 2 },
+    blackout: { icon: '🔦', name: 'LIGHTS OUT', desc: 'For a few seconds you can only see near yourself', min: 4 },
+  };
+
+  // boss twists: every game each boss gets a few of these (the warm-up boss gets a gentle one at most)
+  const BOSS_MODS = {
+    swift: { icon: '⚡', name: 'Swift', desc: 'Moves and attacks faster', speed: 1.3, hp: 0.9, gentle: true },
+    giant: { icon: '🍄', name: 'Giant', desc: 'Huge, tougher and a little slower', size: 1.35, hp: 1.35, speed: 0.88, gentle: true },
+    tiny: { icon: '🐜', name: 'Tiny', desc: 'Small, quick and hard to hit', size: 0.7, hp: 0.8, speed: 1.2, gentle: true },
+    spinner: { icon: '🌪️', name: 'Spinning', desc: 'Sprays a spiral of bullets', gentle: true },
+    summoner: { icon: '🥚', name: 'Summoner', desc: 'Keeps calling for backup', gentle: true },
+    blink: { icon: '🌀', name: 'Blinking', desc: 'Teleports around the sky', gentle: true },
+    shadow: { icon: '👤', name: 'Shadow', desc: 'Fades in and out of sight', gentle: true },
+    shielded: { icon: '🛡️', name: 'Shielded', desc: 'Now and then a bubble makes it untouchable' },
+    explosive: { icon: '💥', name: 'Explosive', desc: 'Its shots burst into three' },
+    sniper: { icon: '🎯', name: 'Sniper', desc: 'Fires lasers (a red line shows where first)' },
+    berserk: { icon: '💢', name: 'Berserk', desc: 'Gets angry early and fights even faster' },
+    regen: { icon: '💚', name: 'Regenerating', desc: 'Heals itself if you stop hitting it' },
+    frost: { icon: '🧊', name: 'Frosty', desc: 'Its shots slow you down' },
+    magnetic: { icon: '🧲', name: 'Magnetic', desc: 'Pulls you towards it' },
+  };
+
+  // what each boss can throw instead (bullet looks), and attacks it can swap in
+  const BOSS_ALTS = {
+    meownicide: { icons: ['🧶', '🐟', '🐭', '🐾'], alt: [['ring', 2.8, { n: 10, spd: 180, icon: '🐟' }], ['rain', 3.2, { n: 5, spd: 280, icon: '🐾' }], ['sweep', 4, { n: 10, spd: 240, icon: '🧶', arc: 1.2 }]] },
+    megabomb: { icons: ['💣', '🧨'], alt: [['rain', 3, { n: 6, spd: 300, icon: '🧨' }], ['aimed', 2.4, { n: 4, spd: 320 }]] },
+    clown: { icons: ['🥧', '🎈', '🃏', '🤹'], alt: [['sweep', 3.6, { n: 12, spd: 260, icon: '🎈', arc: 1.4 }], ['spiral', 0.2, { arms: 3, spd: 200, icon: '🃏' }]] },
+    mothership: { icons: [], alt: [['laser', 4, { n: 1 }], ['ring', 2.6, { n: 14, spd: 190 }]] },
+    octo: { icons: ['💧', '🐚'], alt: [['ring', 2.4, { n: 12, spd: 190, icon: '💧' }], ['summon', 5, { kind: 'ghost', n: 2 }]] },
+    aubergine: { icons: ['💦', '💧'], alt: [['sweep', 3.8, { n: 14, spd: 280, icon: '💦', arc: 1.6 }], ['laser', 4.2, { n: 2, spread: 0.5 }]] },
+    bugzilla: { icons: ['🌸', '🌼', '🐞'], alt: [['rain', 3, { n: 6, spd: 260, icon: '🌸' }], ['aimed', 2, { n: 4, spd: 320, icon: '🐞' }]] },
+    watcher: { icons: ['💧'], alt: [['spiral', 0.2, { arms: 3, spd: 200, icon: '💧' }], ['spread', 1.8, { n: 7, spd: 240, icon: '💧' }]] },
+    dragoon: { icons: ['🔥', '☄️'], alt: [['ring', 2.4, { n: 14, spd: 220, icon: '🔥' }], ['laser', 3.6, { n: 1, w: 40 }]] },
+  };
+
+  function tweakAttack(r, [kind, every, o], icon) {
+    const t = { ...o };
+    if (t.n && !['summon', 'laser', 'bombs'].includes(kind)) t.n = Math.max(2, t.n + Math.floor(r() * 3) - 1);
+    if (t.spd) t.spd = Math.round(t.spd * (0.92 + r() * 0.18));
+    if (t.arms && r() < 0.3) t.arms += 1;
+    if (t.icon) t.icon = icon(t.icon);
+    return [kind, +(every * (0.88 + r() * 0.24)).toFixed(2), t];
+  }
+
+  function planBoss(r, id, tier, roster) {
+    const def = BOSSES[id];
+    const alts = BOSS_ALTS[id] || {};
+    const icon = (ic) => (alts.icons && alts.icons.length && r() < 0.5 ? alts.icons[Math.floor(r() * alts.icons.length)] : ic);
+    const attacks = def.attacks.map((a) => tweakAttack(r, a, icon));
+    // usually one of its moves is swapped for another
+    if (tier >= 1 && alts.alt && alts.alt.length && r() < 0.65) {
+      const slots = attacks.map((a, i) => (a[0] === 'summon' ? -1 : i)).filter((i) => i >= 0);
+      if (slots.length) attacks[slots[Math.floor(r() * slots.length)]] = tweakAttack(r, alts.alt[Math.floor(r() * alts.alt.length)], icon);
+    }
+    const rage = (def.rage || []).map((a) => tweakAttack(r, a, icon));
+    // its twists for this game
+    const n = def.final ? 2 + (tier >= 7 ? 1 : 0) : tier === 0 ? (r() < 0.6 ? 1 : 0) : tier < 4 ? 1 : 2;
+    const pool = Object.keys(BOSS_MODS).filter((m) => tier > 0 || BOSS_MODS[m].gentle);
+    const mods = [];
+    while (mods.length < n && pool.length) {
+      const m = pool.splice(Math.floor(r() * pool.length), 1)[0];
+      if ((m === 'giant' && mods.includes('tiny')) || (m === 'tiny' && mods.includes('giant'))) continue;
+      mods.push(m);
+    }
+    const light = roster.filter((k) => ['poo', 'germ', 'ghost', 'bee', 'butterfly'].includes(k));
+    for (const m of mods) {
+      if (m === 'summoner') attacks.push(['summon', 5.5, { kind: light.length ? light[Math.floor(r() * light.length)] : 'germ', n: 3 }]);
+      if (m === 'sniper') attacks.push(['laser', 4.6, { n: 1 }]);
+      if (m === 'spinner') attacks.push(['spiral', 0.24, { arms: 2, spd: 200 }]);
+    }
+    return { id, attacks, rage, mods };
+  }
+
+  // the whole plan for one round of one game
+  function planRound(seed, idx, stage, tier) {
+    const r = rng32(mix(seed >>> 0, idx * 131 + stage * 17 + 1));
+    const base = ROUNDS[stage];
+    // the enemies: the stage's own, plus a few more the further into the game you are
+    const kinds = [...ROSTERS[stage]];
+    const want = Math.min(7, 2 + Math.floor(tier * 0.6) + (r() < 0.4 ? 1 : 0));
+    const pool = Object.keys(SPAWN_BASE).filter((k) => !kinds.includes(k) && ENEMY_MIN_TIER[k] <= tier);
+    while (kinds.length < want && pool.length) kinds.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+    const f = Math.max(0.5, 1.15 - tier * 0.06);
+    const spawns = {};
+    for (const k of kinds) {
+      const [every, max, group] = SPAWN_BASE[k];
+      const early = ENEMY_MIN_TIER[k] > tier ? 1.6 : 1; // (a stage's own tough enemy, met early: rarer)
+      spawns[k] = [+(every * f * early * (0.85 + r() * 0.3)).toFixed(2), max === 99 ? 99 : max + Math.floor(tier / 2), k === 'germ' ? Math.min(5, group + Math.floor(tier / 2)) : group];
+    }
+    const wave = base.wave + Math.floor(r() * 7) - 3;
+    // surprise events, spread through the wave
+    const nEv = tier === 0 ? 1 : tier < 4 ? 2 : 3;
+    const evPool = Object.keys(EVENTS).filter((id) => EVENTS[id].min <= tier);
+    const happenings = [];
+    for (let i = 0; i < nEv && evPool.length; i++) {
+      const id = evPool.splice(Math.floor(r() * evPool.length), 1)[0];
+      happenings.push({ id, at: +(wave * (0.18 + (0.62 * (i + r() * 0.8)) / nEv)).toFixed(1) });
+    }
+    const boss = planBoss(r, base.boss, tier, kinds);
+    // the look and the music shift a little every game
+    const look = { hue: Math.round((r() - 0.5) * 70), weather: r(), decor: Math.floor(r() * 4) };
+    const music = { key: Math.floor(r() * 6) - 2, bpm: Math.floor(r() * 15) - 6, prog: Math.floor(r() * 4), seed: Math.floor(r() * 1e6) };
+    return { stage, tier, wave, spawns, happenings, boss, look, music };
+  }
+
+  // the classic, hand-made round (when there is no seed: tests, and anything older)
+  function classicPlan(stage, tier = stage) {
+    const def = BOSSES[ROUNDS[stage].boss];
+    return { stage, tier, wave: ROUNDS[stage].wave, spawns: ROUNDS[stage].spawns, happenings: [], boss: { id: ROUNDS[stage].boss, attacks: def.attacks, rage: def.rage || [], mods: [] }, look: null, music: null };
   }
 
   // Weapons fire by themselves; you collect them and level them up (5 levels each, 4 weapons at most)
@@ -303,10 +469,13 @@
 
     // ---- the rhythm of a match (the server tells everybody when) ----
 
-    startRound(i, tier = i) {
+    startRound(i, tier = i, plan = null) {
       if (!this.alive) return;
       this.round = i;
       this.tier = tier;
+      this.plan = plan || classicPlan(i, tier);
+      this.happenings = this.plan.happenings.map((h) => ({ ...h, done: false }));
+      this.goldenUntil = 0;
       this.beams = [];
       this.bombs = Math.max(this.bombs, BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
       this.phase = 'wave';
@@ -329,14 +498,30 @@
       for (const e of this.enemies) if (e.kind !== 'bomb') this.burst(e, 6);
       this.enemies = this.enemies.filter((e) => e.kind === 'bomb');
       this.beams = [];
-      // a boss met later than usual (Extended) is tougher, as you will be too
+      // this game's version of the boss: its attacks and its twists come from the round's plan
+      const pb = (this.plan && this.plan.boss) || classicPlan(this.round, this.tier).boss;
+      const mods = {};
+      let hpMul = 1;
+      let scale = 1;
+      let speedMul = 1;
+      for (const m of pb.mods) {
+        const md = BOSS_MODS[m];
+        if (!md) continue;
+        mods[m] = true;
+        hpMul *= md.hp || 1;
+        scale *= md.size || 1;
+        speedMul *= md.speed || 1;
+      }
+      // a boss met later than usual is tougher, as you will be too
       const nominal = ROUNDS[this.round].tier ?? this.round;
-      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (this.mutator === 'giants' ? 1.5 : 1));
+      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
-        r: def.r, t: 0, cd: def.attacks.map(([, every]) => every * 0.6), rcd: (def.rage || []).map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
+        r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
+        t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
+        rageAt: mods.berserk ? 0.75 : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
       };
-      this.emit({ type: 'boss', boss: this.boss.id });
+      this.emit({ type: 'boss', boss: this.boss.id, mods: pb.mods });
       this.emit({ type: 'sfx', name: 'warning' });
     }
 
@@ -715,6 +900,14 @@
         this.incoming = this.incoming.filter((a) => this.t < a.at);
       }
 
+      if (this.phase === 'wave' && this.happenings) {
+        for (const h of this.happenings) {
+          if (!h.done && this.phaseT >= h.at) {
+            h.done = true;
+            this.runHappening(h.id);
+          }
+        }
+      }
       if (this.phase === 'wave') {
         this.spawner(dt * slow);
         if (this.mutator === 'poo') {
@@ -765,6 +958,12 @@
         if (this.effects.mirror) x = FIELD.w - x;
         p.tx = clamp(x, PLAYER.r, FIELD.w - PLAYER.r);
         p.ty = clamp(input.y, PLAYER.r, AREA.h - PLAYER.r);
+        const mb = this.boss;
+        if (mb && mb.mods && mb.mods.magnetic && !mb.entering && p.ty < FIELD.h) {
+          // a Magnetic boss drags you a good way towards it
+          p.tx += (mb.x - p.tx) * 0.15;
+          p.ty += (mb.y - p.ty) * 0.1;
+        }
       }
       // a docked stay has a limit; after that the strip pushes you out for a while
       if (this.dockBan > 0) {
@@ -799,8 +998,8 @@
     // ---- spawning ----
 
     spawner(dt) {
-      const r = ROUNDS[this.round];
-      for (const [kind, [every, max, group]] of Object.entries(r.spawns)) {
+      const spawns = (this.plan && this.plan.spawns) || ROUNDS[this.round].spawns;
+      for (const [kind, [every, max, group]] of Object.entries(spawns)) {
         this.spawnT[kind] = (this.spawnT[kind] ?? every * this.rand(0.3, 1)) - dt;
         if (this.spawnT[kind] > 0) continue;
         this.spawnT[kind] = every * this.rand(0.8, 1.2);
@@ -840,6 +1039,38 @@
       }
     }
 
+    // A surprise in the middle of a wave (the same for everybody in the match, at the same moment)
+    runHappening(id) {
+      const p = this.player;
+      if (id === 'storm') for (let i = 0; i < 18; i++) this.spawn('germ', { x: this.rand(30, FIELD.w - 30), y: -20 - i * 28 });
+      else if (id === 'hands') for (let i = 0; i < 6; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, FIELD.w - 60), y: this.rand(220, FIELD.h - 80), vx: 0, vy: 0, t: 0, life: 7 });
+      else if (id === 'coins') for (let i = 0; i < 20; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: this.rand(30, FIELD.w - 30), y: -20 - this.rand(0, 200), vx: 0, vy: 140, t: 0, life: 12 });
+      else if (id === 'gifts') for (let i = 0; i < 3; i++) this.pickups.push({ id: this.nextId++, kind: 'box', x: 120 + i * 200, y: -20, vx: 0, vy: 70, t: 0, life: 14 });
+      else if (id === 'golden') this.goldenUntil = this.t + 8;
+      else if (id === 'squadron') {
+        this.spawnFormation(5);
+        setTimeoutLike(this, 1.5, () => this.phase === 'wave' && this.spawnFormation(5));
+      } else if (id === 'bombs') for (let i = 0; i < 4; i++) this.spawn('bomb');
+      else if (id === 'meteors') {
+        for (let k = 0; k < 3; k++) {
+          setTimeoutLike(this, k * 1.2, () => {
+            if (this.phase !== 'wave') return;
+            const gap = this.rand(80, FIELD.w - 80);
+            for (let i = 0; i < 6; i++) {
+              let x = this.rand(20, FIELD.w - 20);
+              if (Math.abs(x - gap) < 75) x = gap + (x < gap ? -75 : 75);
+              this.foes.push({ x, y: -10 - this.rand(0, 120), vx: this.rand(-20, 20), vy: 300 * this.rand(0.85, 1.15), r: 12, icon: '☄️', life: 5 });
+            }
+          });
+        }
+      } else if (id === 'rockslide') for (let i = 0; i < 5; i++) this.spawn('rock', { x: 70 + i * 125, y: -40 - i * 30 });
+      else if (id === 'invaders') {
+        for (const row of [150, 230]) for (let i = 0; i < 6; i++) this.spawn('invader', { x: 90 + i * 92, y: -30, row });
+      } else if (id === 'blackout') this.effects.fog = Math.max(this.effects.fog || 0, 5);
+      this.emit({ type: 'happening', id, x: p.x });
+      this.emit({ type: 'sfx', name: EVENTS[id] && EVENTS[id].good ? 'powerup' : 'incoming' });
+    }
+
     // Galaga: a squadron swoops in from one side, loops through the middle and takes its place in formation
     spawnFormation(n) {
       const side = this.random() < 0.5 ? -1 : 1;
@@ -867,7 +1098,8 @@
         r: def.r, t: 0, flash: 0, sent: !!o.sent, life: o.life || 0, hitT: {},
       };
       // now and then a golden elite: tougher, bigger, and it drops a lot more
-      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && this.tier >= 1 && this.random() < 0.025 + spT * 0.012) {
+      const golden = this.goldenUntil > this.t;
+      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && (this.tier >= 1 || golden) && this.random() < (golden ? 0.35 : 0.025 + spT * 0.012)) {
         e.elite = true;
         e.hp *= 3;
         e.r = Math.round(e.r * 1.25);
@@ -1291,9 +1523,18 @@
     hurtBoss(d) {
       const b = this.boss;
       if (!b || b.hp <= 0 || b.entering) return;
+      if (b.shieldT > 0) {
+        // a Shielded boss's bubble takes it
+        if (this.t - (b.lastBlock || 0) > 0.5) {
+          b.lastBlock = this.t;
+          this.emit({ type: 'text', text: 'BLOCKED', x: b.x, y: b.y - b.r - 20, color: '#9be7ff' });
+        }
+        return;
+      }
       b.hp -= d;
       b.flash = 0.1;
-      if (!b.enraged && b.hp < b.maxHp / 2) {
+      b.lastHit = b.t;
+      if (!b.enraged && b.hp < b.maxHp * (b.rageAt || 0.5)) {
         b.enraged = true;
         this.emit({ type: 'text', text: b.def.sweat ? 'SWEATY MODE! 💦' : 'ENRAGED!', x: b.x, y: b.y - 90, color: b.def.sweat ? '#7fd8ff' : '#ff5a5a', big: true });
         this.emit({ type: 'sfx', name: 'roar' });
@@ -1510,11 +1751,33 @@
         if (b.t > 2.2) b.entering = false;
         return;
       }
-      const speed = b.enraged ? 1.4 : 1;
+      const speed = (b.enraged ? b.rageSpeed : 1) * b.speedMul;
+      // its twists for this game
+      if (b.mods.shielded) {
+        if (b.shieldT > 0) b.shieldT -= dt;
+        else if ((b.shieldCd -= dt) <= 0) {
+          b.shieldT = 2;
+          b.shieldCd = 7;
+          this.emit({ type: 'sfx', name: 'shield', x: b.x });
+        }
+      }
+      if (b.mods.blink && !b.hold && (b.blinkCd -= dt) <= 0) {
+        b.blinkCd = 4.5;
+        const fromX = b.x;
+        const fromY = b.y;
+        if (b.def.move === 'sway') b.swayPhase += this.rand(1, 3);
+        else {
+          b.x = this.rand(b.r + 20, FIELD.w - b.r - 20);
+          b.y = this.rand(110, 300);
+          if (b.hopTo) b.hopTo = { x: b.x, y: b.y };
+        }
+        this.emit({ type: 'bossBlink', fromX, fromY });
+      }
+      if (b.mods.regen && b.t - b.lastHit > 2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.015 * dt);
       if (b.hold) {
         // holding still (a tractor beam)
       } else if (b.def.move === 'sway') {
-        b.x = FIELD.w / 2 + Math.sin(b.t * 0.7 * speed) * (FIELD.w / 2 - b.r - 20);
+        b.x = FIELD.w / 2 + Math.sin(b.t * 0.7 * speed + b.swayPhase) * (FIELD.w / 2 - b.r - 20);
         b.y = b.ty + Math.sin(b.t * 1.3) * 26;
       } else if (b.def.move === 'hop') {
         if (!b.hopTo || b.t > b.hopAt) {
@@ -1539,14 +1802,14 @@
         b.y = clamp(b.y, b.r, FIELD.h - b.r - 40);
       }
       // attacks
-      b.def.attacks.forEach(([kind, every, o], i) => {
+      b.attacks.forEach(([kind, every, o], i) => {
         b.cd[i] -= dt * speed;
         if (b.cd[i] > 0) return;
         b.cd[i] = every;
         this.bossAttack(b, kind, o);
       });
-      if (b.enraged && b.def.rage) {
-        b.def.rage.forEach(([kind, every, o], i) => {
+      if (b.enraged && b.rage.length) {
+        b.rage.forEach(([kind, every, o], i) => {
           b.rcd[i] -= dt;
           if (b.rcd[i] > 0) return;
           b.rcd[i] = every;
@@ -1559,7 +1822,13 @@
     bossAttack(b, kind, o) {
       const p = this.player;
       const icon = o.icon || null;
-      const bullet = (a, spd) => this.foes.push({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: o.r || (icon ? 13 : 8), icon, life: 7 });
+      const tag = (f) => {
+        if (b.mods && b.mods.explosive && !f.icon) f.split = 0.85;
+        if (b.mods && b.mods.explosive && f.icon) f.split = 1.1;
+        if (b.mods && b.mods.frost) f.frost = true;
+        return f;
+      };
+      const bullet = (a, spd) => this.foes.push(tag({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: o.r || (icon ? 13 : 8), icon, life: 7 }));
       if (kind === 'spread') {
         const aim = Math.atan2(p.y - b.y, p.x - b.x);
         for (let i = 0; i < o.n; i++) bullet(aim + (i - (o.n - 1) / 2) * 0.22, o.spd);
@@ -1578,7 +1847,7 @@
         for (let i = 0; i < o.n; i++) {
           let x = this.rand(20, FIELD.w - 20);
           if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
-          this.foes.push({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 });
+          this.foes.push(tag({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 }));
         }
       } else if (kind === 'laser') {
         // a laser: a red line shows where (fixed when it starts), then it fires along it
@@ -1662,12 +1931,21 @@
         f.x += f.vx * dt * fs;
         f.y += f.vy * dt * fs;
         f.life -= dt;
+        if (f.split && f.life > 0 && (f.age = (f.age || 0) + dt) >= f.split) {
+          // an Explosive boss's shot bursts into three
+          f.life = 0;
+          const a0 = Math.atan2(f.vy, f.vx);
+          const sp = Math.hypot(f.vx, f.vy) * 0.9;
+          for (const da of [-0.45, 0, 0.45]) this.foes.push({ x: f.x, y: f.y, vx: Math.cos(a0 + da) * sp, vy: Math.sin(a0 + da) * sp, r: 6, life: 3, frost: f.frost });
+          continue;
+        }
         // the shop strip is out of reach of enemy fire
         if (f.y > FIELD.h - 4) f.life = 0;
         const d = Math.hypot(f.x - p.x, f.y - p.y);
         if (f.life > 0 && d < f.r + PLAYER.r - 3) {
           f.life = 0;
           this.hurtPlayer('bullet');
+          if (f.frost) this.effects.slow = Math.max(this.effects.slow || 0, 2.5); // a Frosty boss's shot slows you
         } else if (f.life > 0 && !f.grazed && d < f.r + PLAYER.r + 18 && p.inv <= 0 && !this.docked) {
           f.grazed = true;
           this.grazes += 1;
@@ -1897,6 +2175,7 @@
 
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, tierFor,
+    stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
   };

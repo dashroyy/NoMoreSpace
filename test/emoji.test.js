@@ -586,4 +586,132 @@ test('the soundtrack: a style for every stage, a theme for every boss, and every
   assert.ok(sound.includes('createStereoPanner'), 'sounds come from where they happen');
 });
 
+test('procedural games: a seed decides the stage order and every round; the same seed, the same game', () => {
+  for (const n of [3, 6, 9]) {
+    for (let seed = 1; seed < 40; seed++) {
+      const o = R.stageOrder(seed, n);
+      assert.strictEqual(o.length, n);
+      assert.strictEqual(o[0], 0, 'Warm-up opens');
+      assert.strictEqual(o.at(-1), 5, 'the Sweaty Aubergine closes');
+      assert.strictEqual(new Set(o).size, n, 'no stage twice');
+    }
+  }
+  const orders = new Set();
+  for (let seed = 1; seed <= 50; seed++) orders.add(R.stageOrder(seed, 6).join());
+  assert.ok(orders.size > 30, `different games get different orders (${orders.size} of 50)`);
+  // a round's plan: the same for everybody with the seed, and always something the game can play
+  assert.deepStrictEqual(R.planRound(99, 2, 7, 2), R.planRound(99, 2, 7, 2));
+  assert.notDeepStrictEqual(R.planRound(99, 2, 7, 2), R.planRound(100, 2, 7, 2));
+  for (let seed = 1; seed <= 60; seed++) {
+    const order = R.stageOrder(seed, 9);
+    order.forEach((stage, i) => {
+      const plan = R.planRound(seed, i, stage, R.tierFor(order, i));
+      for (const k of Object.keys(plan.spawns)) assert.ok(R.ENEMIES[k], k);
+      for (const h of plan.happenings) {
+        assert.ok(R.EVENTS[h.id], h.id);
+        assert.ok(h.at > 0 && h.at < plan.wave, `${h.id} at ${h.at}`);
+      }
+      assert.strictEqual(plan.boss.id, R.ROUNDS[stage].boss);
+      for (const m of plan.boss.mods) assert.ok(R.BOSS_MODS[m], m);
+      assert.ok(!(plan.boss.mods.includes('giant') && plan.boss.mods.includes('tiny')));
+      for (const [kind, every] of plan.boss.attacks) assert.ok(['spread', 'ring', 'aimed', 'spiral', 'rain', 'summon', 'bombs', 'laser', 'tractor', 'sweep'].includes(kind) && every > 0, kind);
+      if (i === 0) assert.ok(plan.boss.mods.every((m) => R.BOSS_MODS[m].gentle), 'the warm-up boss gets a gentle twist at most');
+      if (R.BOSSES[plan.boss.id].final) assert.ok(plan.boss.mods.length >= 2, 'the final boss always has twists');
+    });
+  }
+});
+
+test('a round follows its plan: surprise events go off, Golden Hour brings elites', () => {
+  const plan = R.planRound(7, 1, 1, 1);
+  plan.happenings = [{ id: 'hands', at: 1 }, { id: 'golden', at: 2 }, { id: 'storm', at: 3 }];
+  const a = new R.Arena({ random: seeded(13) });
+  a.startRound(1, 1, plan);
+  a.hurtPlayer = () => {};
+  const seen = [];
+  for (let i = 0; i < 250; i++) {
+    a.update(0.016, { x: 320, y: 700 });
+    for (const e of a.drain()) if (e.type === 'happening') seen.push(e.id);
+  }
+  assert.deepStrictEqual(seen, ['hands', 'golden', 'storm']);
+  assert.ok(a.goldenUntil > a.t);
+  let elites = 0;
+  for (let i = 0; i < 40; i++) if (a.spawn('poo').elite) elites++;
+  assert.ok(elites >= 6, `Golden Hour: ${elites} of 40 elites`);
+});
+
+test('boss twists change the fight: Giant, Tiny, Shielded, Explosive, Frosty, Magnetic, Regenerating, Blinking', () => {
+  const fight = (mods, stage = 2) => {
+    const plan = R.planRound(5, 2, stage, 2);
+    plan.boss = { ...plan.boss, mods, attacks: [['spread', 0.5, { n: 3, spd: 200 }]], rage: [] };
+    const a = new R.Arena({ random: seeded(14) });
+    a.startRound(stage, 2, plan);
+    a.enemies = [];
+    a.startBoss();
+    a.boss.entering = false;
+    return a;
+  };
+  const plain = fight([]);
+  const giant = fight(['giant']);
+  const tiny = fight(['tiny']);
+  assert.ok(giant.boss.r > plain.boss.r && giant.boss.maxHp > plain.boss.maxHp);
+  assert.ok(tiny.boss.r < plain.boss.r && tiny.boss.maxHp < plain.boss.maxHp);
+  // Shielded: its bubble takes the hits
+  const sh = fight(['shielded']);
+  sh.boss.shieldT = 1;
+  const hp = sh.boss.hp;
+  sh.hurtBoss(50);
+  assert.strictEqual(sh.boss.hp, hp);
+  // Explosive: its shots burst into three
+  const ex = fight(['explosive']);
+  ex.hurtPlayer = () => {};
+  ex.bossAttack(ex.boss, 'spread', { n: 1, spd: 100 });
+  for (let i = 0; i < 60; i++) ex.updateFoes(0.016);
+  assert.strictEqual(ex.foes.length, 3);
+  // Frosty: getting hit slows you
+  const fr = fight(['frost']);
+  fr.foes.push({ x: fr.player.x, y: fr.player.y, vx: 0, vy: 0, r: 8, life: 2, frost: true });
+  fr.updateFoes(0.016);
+  assert.ok(fr.effects.slow > 0);
+  // Magnetic: your face is dragged towards it
+  const mg = fight(['magnetic']);
+  mg.movePlayer(0.016, { x: 320, y: 800 });
+  assert.ok(mg.player.ty < 800, 'pulled up towards the boss');
+  // Regenerating: it heals when left alone
+  const rg = fight(['regen']);
+  rg.boss.hp = rg.boss.maxHp / 2;
+  rg.boss.lastHit = -10;
+  rg.hurtPlayer = () => {};
+  for (let i = 0; i < 60; i++) rg.updateBoss(0.05);
+  assert.ok(rg.boss.hp > rg.boss.maxHp / 2);
+  // Blinking: it teleports
+  const bl = fight(['blink'], 7);
+  bl.hurtPlayer = () => {};
+  const x0 = bl.boss.x + ',' + bl.boss.y;
+  let blinked = false;
+  for (let i = 0; i < 120; i++) {
+    bl.updateBoss(0.05);
+    if (bl.drain().some((e) => e.type === 'bossBlink')) blinked = true;
+  }
+  assert.ok(blinked && bl.boss.x + ',' + bl.boss.y !== x0);
+});
+
+test('every match on the server is a new game: a fresh seed, its own stage order, the robots on the same plan', () => {
+  const g = new EmojiGame('TEST', { random: Math.random });
+  const h = g.addPlayer('Host');
+  g.addBot(h.id);
+  const seeds = new Set();
+  for (let i = 0; i < 5; i++) {
+    g.start(h.id, 0);
+    seeds.add(g.seed);
+    assert.strictEqual(g.viewFor(h.id).seed, g.seed);
+    assert.deepStrictEqual(g.viewFor(h.id).rounds, R.stageOrder(g.seed, 6));
+    g.tick(5000); // into the first wave
+    const bot = g.players.find((p) => p.isBot);
+    assert.deepStrictEqual(bot.arena.plan, R.planRound(g.seed, 0, g.round, 0), 'the robot plays what the players play');
+    g.end(6000);
+    g.toLobby(h.id);
+  }
+  assert.ok(seeds.size >= 4, 'a new seed every match');
+});
+
 test.after(() => server.close());

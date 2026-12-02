@@ -162,6 +162,7 @@ const WIKI_TABS = [
   ['shop', '🛒', 'Shop'],
   ['enemies', '💩', 'Enemies'],
   ['bosses', '😼', 'Bosses'],
+  ['surprises', '🎰', 'Surprises'],
   ['effects', '🌀', 'Effects'],
   ['twists', '🎲', 'Twists'],
   ['scoring', '🏆', 'Scoring'],
@@ -201,6 +202,14 @@ function wikiPage(tab) {
         return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">${esc(r.name)} · ❤️ ${b.hp}${i >= 6 ? ' · 🌌 Extended' : ''}</span>`);
       })
       .join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack') + card('🔆', 'Lasers', 'A red line shows where a laser will fire: get out of it');
+  if (tab === 'surprises')
+    return (
+      `<p class="wnote">🎲 Every game is different: the stages come in a new order, every wave changes, surprises go off, and every boss gets new twists</p>` +
+      `<p class="wnote">Boss twists</p>` +
+      Object.values(R.BOSS_MODS).map((m) => card(m.icon, m.name, m.desc)).join('') +
+      `<p class="wnote">Surprise events</p>` +
+      Object.values(R.EVENTS).map((e) => card(e.icon, e.name, e.desc, e.good ? '<span class="wmeta">🟢 good news</span>' : '')).join('')
+    );
   if (tab === 'effects')
     return [
       card('🛡️', 'Shield', 'Blocks one hit and keeps your multiplier'),
@@ -282,6 +291,7 @@ function howTo() {
       <div><span class="big">😤</span><b>Revenge</b><span>whoever hit you</span></div>
       <div><span class="big">🩹</span><b>Weakest</b><span>fewest hearts</span></div>
     </div>
+    <p class="hint">🎲 Every game is different: new stage order, new surprises, new boss twists.</p>
     <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);

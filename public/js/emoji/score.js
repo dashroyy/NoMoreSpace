@@ -305,9 +305,15 @@ export function createScore(ac, out) {
     st.styleId = p.style;
     const base = STYLES[p.style] || STYLES.wave;
     st.style = p.style === 'boss' && BOSS_STYLES[p.boss] ? { ...base, ...BOSS_STYLES[p.boss] } : base;
-    st.key = KEYS[(p.round || 0) % KEYS.length] + (p.style === 'boss' ? -3 : 0);
-    st.bpm = st.style.bpm + (p.style === 'wave' || p.style === 'dark' ? (p.roundIdx || 0) * 6 : 0);
-    st.seed = 7 + (p.round || 0) * 31 + p.style.length * 13 + (p.boss ? p.boss.length * 7 : 0);
+    // every game shifts it a little: another key, another tempo, the chords in another order, new melodies
+    const v = p.variant || {};
+    if (v.prog) {
+      const pr = st.style.prog;
+      st.style = { ...st.style, prog: pr.slice(v.prog % pr.length).concat(pr.slice(0, v.prog % pr.length)) };
+    }
+    st.key = KEYS[(p.round || 0) % KEYS.length] + (p.style === 'boss' ? -3 : 0) + (v.key || 0);
+    st.bpm = st.style.bpm + (p.style === 'wave' || p.style === 'dark' ? (p.roundIdx || 0) * 6 : 0) + (v.bpm || 0);
+    st.seed = 7 + (p.round || 0) * 31 + p.style.length * 13 + (p.boss ? p.boss.length * 7 : 0) + (v.seed || 0);
     st.bar = 0;
     st.lastRound = p.round;
     st.lastBoss = p.boss;

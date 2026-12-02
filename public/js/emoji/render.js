@@ -290,6 +290,51 @@ const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow
 const GEM_COLORS = { gem: '#5ee6ff', gem5: '#b98bff' };
 
 // fx: the renderer's own particles, floating texts and flashes (see Fx below)
+// '#rrggbb' or 'r,g,b' turned round the colour wheel by `deg` (cached)
+const hueCache = new Map();
+function hueShift(c, deg) {
+  if (!deg) return c;
+  const key = c + '|' + deg;
+  if (hueCache.has(key)) return hueCache.get(key);
+  let r, g, b;
+  if (c[0] === '#') {
+    const n = parseInt(c.slice(1), 16);
+    r = (n >> 16) & 255;
+    g = (n >> 8) & 255;
+    b = n & 255;
+  } else [r, g, b] = c.split(',').map(Number);
+  // rotate in RGB space around the grey axis
+  const a = (deg * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const m = [
+    cos + (1 - cos) / 3, (1 - cos) / 3 - Math.sqrt(1 / 3) * sin, (1 - cos) / 3 + Math.sqrt(1 / 3) * sin,
+    (1 - cos) / 3 + Math.sqrt(1 / 3) * sin, cos + (1 - cos) / 3, (1 - cos) / 3 - Math.sqrt(1 / 3) * sin,
+    (1 - cos) / 3 - Math.sqrt(1 / 3) * sin, (1 - cos) / 3 + Math.sqrt(1 / 3) * sin, cos + (1 - cos) / 3,
+  ];
+  const cl = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const R2 = cl(r * m[0] + g * m[1] + b * m[2]);
+  const G2 = cl(r * m[3] + g * m[4] + b * m[5]);
+  const B2 = cl(r * m[6] + g * m[7] + b * m[8]);
+  const out = c[0] === '#' ? '#' + [R2, G2, B2].map((v) => v.toString(16).padStart(2, '0')).join('') : `${R2},${G2},${B2}`;
+  hueCache.set(key, out);
+  return out;
+}
+const WEATHERS = [[null, 'sparkles', 'petals'], ['bubbles', 'bubbles', 'drops'], ['scan', 'dust', 'sparkles'], ['sparkles', 'petals', 'bubbles'], ['embers', 'dust', 'drops'], ['drops', 'sparkles', 'bubbles'], ['petals', 'sparkles', 'bubbles'], ['dust', 'sparkles', 'embers'], ['embers', 'dust', 'sparkles']];
+const lookCache = new Map();
+export function themeFor(round, look) {
+  const th = THEMES[round] || THEMES[0];
+  if (!look) return th;
+  const key = round + '|' + look.hue + '|' + look.weather + '|' + look.decor;
+  if (lookCache.has(key)) return lookCache.get(key);
+  const opts = WEATHERS[round] || [th.ambient];
+  const decor = th.decor.slice(look.decor % th.decor.length).concat(th.decor.slice(0, look.decor % th.decor.length));
+  const out = { ...th, top: hueShift(th.top, look.hue), bottom: hueShift(th.bottom, look.hue), glow: hueShift(th.glow, look.hue), accent: hueShift(th.accent, look.hue), ambient: opts[Math.floor(look.weather * opts.length) % opts.length], decor };
+  if (lookCache.size > 60) lookCache.clear();
+  lookCache.set(key, out);
+  return out;
+}
+
 export function drawArena(ctx, k, a, fx, t, opts = {}) {
   const { hold = null, warn = null } = opts;
   const p = a.player;
@@ -298,7 +343,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
   ctx.clip();
   const bossy = a.boss || a.phase === 'boss';
-  const th = THEMES[a.round] || THEMES[0];
+  const th = themeFor(a.round, a.plan && a.plan.look);
   const g = ctx.createLinearGradient(0, 0, 0, FIELD.h);
   g.addColorStop(0, th.top);
   g.addColorStop(1, th.bottom);
@@ -649,12 +694,20 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...)
   for (const f of a.foes) {
     if (f.icon) {
+      if (f.frost || f.split) {
+        ctx.strokeStyle = f.frost ? 'rgba(127,216,255,0.8)' : 'rgba(255,159,28,0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       emo(ctx, k, f.icon, f.x, f.y, 30, { rot: t * 5 });
       continue;
     }
+    const rgb = f.frost ? '127,216,255' : f.split ? '255,159,28' : '255,79,142';
     const tail = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 0.06, f.y - f.vy * 0.06);
-    tail.addColorStop(0, 'rgba(255,79,142,0.55)');
-    tail.addColorStop(1, 'rgba(255,79,142,0)');
+    tail.addColorStop(0, `rgba(${rgb},0.55)`);
+    tail.addColorStop(1, `rgba(${rgb},0)`);
     ctx.strokeStyle = tail;
     ctx.lineWidth = f.r * 1.4;
     ctx.lineCap = 'round';
@@ -663,9 +716,9 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.lineTo(f.x - f.vx * 0.06, f.y - f.vy * 0.06);
     ctx.stroke();
     ctx.save();
-    ctx.shadowColor = '#ff3d7f';
+    ctx.shadowColor = `rgb(${rgb})`;
     ctx.shadowBlur = 14;
-    ctx.fillStyle = '#ff4f8e';
+    ctx.fillStyle = `rgb(${rgb})`;
     ctx.beginPath();
     ctx.arc(f.x, f.y, f.r + 1, 0, Math.PI * 2);
     ctx.fill();
@@ -772,16 +825,22 @@ function drawBomb(ctx, k, e, t) {
 
 function drawBoss(ctx, k, b, t) {
   const def = b.def;
+  const mods = b.mods || {};
+  const size = def.size * (b.scale || 1); // (Giant / Tiny)
   const wob = Math.sin(t * (b.enraged ? 14 : 6)) * 0.06;
-  const col = def.color || '#ff7ad9';
+  const col = mods.frost ? '#9be7ff' : def.color || '#ff7ad9';
+  // a Shadow boss fades in and out of sight
+  const seen = mods.shadow ? 0.22 + 0.78 * Math.abs(Math.sin(b.t * 1.4)) : 1;
+  ctx.save();
+  ctx.globalAlpha = seen;
   // its aura: slow rays of its own colour (spikier and red-hot when enraged)
   ctx.save();
   ctx.translate(b.x, b.y);
-  ctx.rotate(t * (b.enraged ? 1.2 : 0.4));
+  ctx.rotate(t * (b.enraged ? 1.2 : 0.4) * (mods.swift ? 2 : 1));
   ctx.globalCompositeOperation = 'lighter';
-  const rays = 12;
-  const R0 = def.size * 0.42;
-  const R1 = def.size * (b.enraged ? 1.05 + Math.sin(t * 10) * 0.08 : 0.85);
+  const rays = mods.spinner ? 16 : 12;
+  const R0 = size * 0.42;
+  const R1 = size * (b.enraged ? 1.05 + Math.sin(t * 10) * 0.08 : 0.85);
   for (let i = 0; i < rays; i++) {
     const a0 = (i / rays) * Math.PI * 2;
     ctx.fillStyle = hexA(b.enraged && i % 2 ? '#ff3030' : col, 0.13);
@@ -799,14 +858,27 @@ function drawBoss(ctx, k, b, t) {
   ctx.arc(0, 0, R1, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  if (mods.magnetic) {
+    // rings pulling in towards it
+    ctx.save();
+    ctx.strokeStyle = 'rgba(160,200,255,0.35)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const f = 1 - ((t * 0.6 + i / 3) % 1);
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, size * 0.5 + f * size * 1.6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.shadowColor = b.enraged ? '#ff3030' : col;
   ctx.shadowBlur = 40;
-  shadow(ctx, b.x, b.y, def.r * 1.1);
+  shadow(ctx, b.x, b.y, b.r * 1.1);
   const flip = def.move === 'dash' && b.dash ? (b.dash.vx < 0 ? -1 : 1) : 1;
-  emo(ctx, k, def.icon, b.x + (b.enraged ? (Math.random() - 0.5) * 4 : 0), b.y, def.size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
+  emo(ctx, k, def.icon, b.x + (b.enraged ? (Math.random() - 0.5) * 4 : 0), b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
   ctx.restore();
-  if (def.hat) emo(ctx, k, def.hat, b.x, b.y - def.size * 0.52, def.size * 0.42, { rot: wob * 2 });
+  if (def.hat) emo(ctx, k, def.hat, b.x, b.y - size * 0.52, size * 0.42, { rot: wob * 2 });
   if (def.sweat) {
     // sweat drops fly off it (faster when it is in its sweaty mode)
     const n = b.enraged ? 8 : 5;
@@ -814,16 +886,48 @@ function drawBoss(ctx, k, b, t) {
       const f = (t * (b.enraged ? 1.6 : 1) + i / n) % 1;
       const side = i % 2 ? 1 : -1;
       const a0 = -Math.PI / 2 + side * (0.5 + (i % 3) * 0.35);
-      const dist = def.size * (0.35 + f * 0.55);
+      const dist = size * (0.35 + f * 0.55);
       emo(ctx, k, '💦', b.x + Math.cos(a0) * dist, b.y + Math.sin(a0) * dist + f * f * 60, 30 * (1 - f * 0.4), { alpha: 1 - f, rot: side * 0.4 });
     }
+  }
+  if (mods.regen && b.hp < b.maxHp && b.t - b.lastHit > 2) {
+    // healing: green pluses float up off it
+    for (let i = 0; i < 4; i++) {
+      const f = (t * 0.8 + i / 4) % 1;
+      text(ctx, '+', b.x + Math.sin(i * 2.1) * size * 0.4, b.y - f * size * 0.7, 28, { color: `rgba(125,255,140,${1 - f})`, stroke: false });
+    }
+  }
+  if (mods.frost) {
+    // frost glitters around it
+    for (let i = 0; i < 6; i++) {
+      const a0 = t * 0.7 + (i / 6) * Math.PI * 2;
+      emo(ctx, k, '❄️', b.x + Math.cos(a0) * size * 0.62, b.y + Math.sin(a0) * size * 0.62, 20, { alpha: 0.7, rot: t });
+    }
+  }
+  if (b.shieldT > 0) {
+    // a Shielded boss's bubble
+    ctx.save();
+    const pulse = 1 + Math.sin(t * 12) * 0.03;
+    const g = ctx.createRadialGradient(b.x - size * 0.2, b.y - size * 0.25, size * 0.1, b.x, b.y, size * 0.7 * pulse);
+    g.addColorStop(0, 'rgba(255,255,255,0.35)');
+    g.addColorStop(0.7, 'rgba(120,220,255,0.15)');
+    g.addColorStop(1, 'rgba(120,220,255,0.45)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, size * 0.7 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(180,240,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
   }
   if (b.flash > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    emo(ctx, k, def.icon, b.x, b.y, def.size, { rot: wob, sx: flip, alpha: Math.min(1, b.flash * 9) });
+    emo(ctx, k, def.icon, b.x, b.y, size, { rot: wob, sx: flip, alpha: Math.min(1, b.flash * 9) });
     ctx.restore();
   }
+  ctx.restore();
 }
 
 // '#rrggbb' -> 'rgba(r,g,b,a)'
@@ -1246,9 +1350,9 @@ function drawWarning(ctx, k, w, t) {
   ctx.save();
   ctx.globalAlpha = a;
   const y = 112; // (below the cinema bars of a boss entrance)
-  ctx.fillStyle = 'rgba(160,10,40,0.85)';
+  ctx.fillStyle = w.good ? 'rgba(20,120,70,0.88)' : 'rgba(160,10,40,0.85)';
   ctx.fillRect(0, y - 34, FIELD.w, 68);
-  ctx.fillStyle = 'rgba(255,220,0,0.9)';
+  ctx.fillStyle = w.good ? 'rgba(160,255,190,0.9)' : 'rgba(255,220,0,0.9)';
   for (let x = -40 + ((t * 120) % 40); x < FIELD.w; x += 40) {
     ctx.beginPath();
     ctx.moveTo(x, y - 34);
@@ -1285,6 +1389,7 @@ export function drawArenaOverlay(ctx, k, a, banner, t) {
     panel(ctx, 20, 14, FIELD.w - 40, 58, { r: 16, fill: 'rgba(30,6,24,0.85)', line: 'rgba(255,90,140,0.6)' });
     emo(ctx, k, b.def.icon, 52, 43, 38);
     text(ctx, b.def.name, 82, 33, 20, { align: 'left', color: '#ffd0e0' });
+    Object.keys(b.mods || {}).forEach((m, i) => R.BOSS_MODS[m] && emo(ctx, k, R.BOSS_MODS[m].icon, FIELD.w - 46 - i * 28, 31, 22));
     bar(ctx, 82, 48, FIELD.w - 130, 12, Math.max(0, b.hp / b.maxHp), b.enraged ? '#ff3030' : b.def.color || '#ff5ab4');
   }
   if (banner) {
