@@ -129,7 +129,7 @@ export function sync() {
   // a fresh arena for a fresh match (or after coming back to the page mid-match)
   if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
     const meP = player(store.me);
-    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '' });
+    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator });
     fx = new Fx();
     rings = [];
     banner = null;
@@ -146,14 +146,16 @@ export function sync() {
   const a = arena;
   const round = R.ROUNDS[st.round];
   if (ph === 'countdown') {
-    showBanner({ text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
+    const mut = R.MUTATORS[st.mutator];
+    showBanner(mut ? { text: mut.name.toUpperCase(), sub: mut.text, icon: mut.icon, life: 3.5, color: '#7dffb0' } : { text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
     S.music('m1', 1);
   } else if (ph === 'wave') {
     if (a.alive) {
       if (a.cards) a.autoPick();
       a.startRound(st.round);
     }
-    showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
+    const grace = st.roundIdx === 0 && st.rounds.length > 3;
+    showBanner({ text: `ROUND ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: st.round >= 3 ? '🍆' : '😀', life: 2.6, color: '#ffe14d' });
     S.music(st.round >= 3 ? 'm2' : 'm1', 1 + st.roundIdx * 0.025);
   } else if (ph === 'boss') {
     if (a.alive && (a.phase === 'wave' || a.phase === 'break')) {
@@ -619,6 +621,12 @@ function drawHud(t, k) {
   text(ctx, `ROUND ${Math.min(total, st.roundIdx + 1)} / ${total}`, x + 24, y + 34, 24, { align: 'left', color: '#c9bfff' });
   text(ctx, round?.name || '', x + 24, y + 72, 32, { align: 'left' });
   text(ctx, phaseName, x + 24, y + 108, 22, { align: 'left', color: phaseColor });
+  const mut = R.MUTATORS[st.mutator];
+  if (mut) {
+    // this match's twist, as a little badge
+    emo(ctx, k, mut.icon, x + w - 196, y + 108, 24);
+    text(ctx, mut.name, x + w - 178, y + 109, 18, { align: 'left', color: '#7dffb0', weight: 800 });
+  }
   if (st.endsAt) text(ctx, fmtTime((st.endsAt - serverNow()) / 1000), x + w - 24, y + 72, 58, { align: 'right', color: st.phase === 'boss' ? '#ff9ac8' : '#fff' });
   y += 148;
 

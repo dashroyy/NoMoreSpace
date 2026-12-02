@@ -107,12 +107,23 @@
   };
   const HERO_IDS = Object.keys(HEROES);
 
+  // Mutators: one twist for the whole match, the same for everybody (picked at random unless the host chooses)
+  const MUTATORS = {
+    gold: { icon: '💰', name: 'Gold Rush', text: 'Double coins' },
+    gifts: { icon: '🎁', name: 'Gift Party', text: 'Power-ups everywhere' },
+    glass: { icon: '🩸', name: 'Glass Cannon', text: 'One heart less, +50% damage' },
+    poo: { icon: '💩', name: 'Poo Party', text: 'Extra poos, double poo points' },
+    giants: { icon: '🐘', name: 'Big Bosses', text: 'Tougher bosses, double boss points' },
+    turbo: { icon: '⏩', name: 'Turbo', text: 'Faster shots, faster bullets' },
+  };
+  const MUTATOR_IDS = Object.keys(MUTATORS);
+
   // Power-ups (🎁): one held at a time, used with a click or Space. Attacks land in someone else's arena.
   const POWERS = {
     poos: { icon: '💩', name: 'Poo Squad', attack: true, n: 3 },
     bombs: { icon: '💣', name: 'Bomb Rain', attack: true, n: 2 },
     aub: { icon: '🍆', name: 'Aubergine', attack: true, n: 1 },
-    swarm: { icon: '🦠', name: 'Germ Swarm', attack: true, n: 8 },
+    swarm: { icon: '🦠', name: 'Germ Swarm', attack: true, n: 6 },
     fog: { icon: '☁️', name: 'Fog', attack: true, dur: 8 },
     mirror: { icon: '🔄', name: 'Mirror', attack: true, dur: 6 },
     slow: { icon: '🐢', name: 'Sticky', attack: true, dur: 7 },
@@ -155,8 +166,9 @@
   // The arena
   // ---------------------------------------------------------------------------
   class Arena {
-    constructor({ random = Math.random, name = '', hero = 'classic' } = {}) {
+    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null } = {}) {
       this.random = random;
+      this.mutator = MUTATORS[mutator] ? mutator : null;
       this.name = name;
       this.hero = HEROES[hero] ? hero : 'classic';
       this.events = []; // for whoever runs the arena: sounds, effects, attacks to send, a KO...
@@ -171,8 +183,8 @@
       this.phaseT = 0;
       this.player = { x: FIELD.w / 2, y: FIELD.h * 0.8, tx: FIELD.w / 2, ty: FIELD.h * 0.8, squash: 0, inv: 0, tilt: 0 };
       const hero = HEROES[this.hero];
-      this.hearts = hero.hearts;
-      this.maxHearts = hero.hearts;
+      this.hearts = this.mutator === 'glass' ? Math.max(1, hero.hearts - 1) : hero.hearts;
+      this.maxHearts = this.hearts;
       this.specialCd = 4;
       this.specialFx = 0; // seconds left of the special's own effect (the Knight's bulwark, the Archer's volley)
       this.shield = 0;
@@ -256,7 +268,7 @@
       for (const e of this.enemies) if (e.kind !== 'bomb') this.burst(e, 6);
       this.enemies = this.enemies.filter((e) => e.kind === 'bomb');
       this.boss = {
-        id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp: def.hp, maxHp: def.hp,
+        id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp: def.hp * (this.mutator === 'giants' ? 1.5 : 1), maxHp: def.hp * (this.mutator === 'giants' ? 1.5 : 1),
         r: def.r, t: 0, cd: def.attacks.map(([, every]) => every * 0.6), rcd: (def.rage || []).map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
       };
       this.emit({ type: 'boss', boss: this.boss.id });
@@ -518,7 +530,11 @@
       if (a.kind === 'poos') for (let i = 0; i < n; i++) this.spawn('poo', { sent: true });
       if (a.kind === 'swarm') for (let i = 0; i < n; i++) this.spawn('germ', { sent: true, x: this.rand(40, FIELD.w - 40) });
       if (a.kind === 'bombs') for (let i = 0; i < n; i++) this.spawn('bomb', { sent: true });
-      if (a.kind === 'aub') for (let i = 0; i < n; i++) this.spawn('aub', { sent: true, life: 14 });
+      if (a.kind === 'aub') {
+        // at most two sent aubergines at a time (the rest arrive as poos)
+        const have = this.enemies.filter((e) => e.kind === 'aub' && e.sent).length;
+        for (let i = 0; i < n; i++) this.spawn(have + i < 2 ? 'aub' : 'poo', { sent: true, life: 10 });
+      }
     }
 
     // ---- the frame ----
@@ -553,7 +569,16 @@
         this.incoming = this.incoming.filter((a) => this.t < a.at);
       }
 
-      if (this.phase === 'wave') this.spawner(dt);
+      if (this.phase === 'wave') {
+        this.spawner(dt);
+        if (this.mutator === 'poo') {
+          this.pooT = (this.pooT ?? 1.4) - dt;
+          if (this.pooT <= 0) {
+            this.pooT = 1.4;
+            if (this.enemies.filter((e) => e.kind === 'poo').length < 10) this.spawn('poo');
+          }
+        }
+      }
       this.spawnExtras(dt);
       this.fire(dt);
       this.updateShots(dt);
@@ -642,7 +667,7 @@
         } while (Math.hypot(x - this.player.x, y - this.player.y) < 200 && n++ < 30);
         this.pickups.push({ id: this.nextId++, kind: 'hand', x, y, vx: 0, vy: 0, t: 0, life: 7 });
       }
-      this.boxT -= dt * (1 + (this.passives.luck || 0) * 0.25) * (this.passives.luck ? 1 : 1);
+      this.boxT -= dt * (1 + (this.passives.luck || 0) * 0.25) * (this.mutator === 'gifts' ? 3 : 1);
       if (this.boxT <= 0) {
         this.boxT = this.rand(15, 21);
         this.pickups.push({ id: this.nextId++, kind: 'box', x: this.rand(60, FIELD.w - 60), y: -20, vx: 0, vy: 70, t: 0, life: 14 });
@@ -711,11 +736,11 @@
     // ---- weapons ----
 
     fireRate() {
-      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1);
+      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.mutator === 'turbo' ? 1.3 : 1);
     }
 
     might() {
-      return 1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0);
+      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1);
     }
 
     fire(dt) {
@@ -914,7 +939,7 @@
       this.chainT = CHAIN_WINDOW + (this.passives.streak || 0) * 0.5;
       this.bestChain = Math.max(this.bestChain, this.chain);
       const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1);
-      this.addScore(def.pts * mult);
+      this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1));
       const steal = HEROES[this.hero].lifesteal;
       if (steal && this.kills % steal === 0 && this.hearts < this.maxHearts) {
         this.hearts += 1;
@@ -964,7 +989,7 @@
     bossDown() {
       const b = this.boss;
       this.bosses += 1;
-      this.addScore(SCORE.boss * (this.round + 1));
+      this.addScore(SCORE.boss * (this.round + 1) * (this.mutator === 'giants' ? 2 : 1));
       this.burst(b, 60, true);
       this.emit({ type: 'bossDown', boss: b.id });
       this.emit({ type: 'sfx', name: 'bossdown' });
@@ -1008,7 +1033,7 @@
           case 'ghost':
           case 'aub': {
             const a = Math.atan2(p.y - e.y, p.x - e.x);
-            const sp = e.kind === 'aub' ? 120 + this.round * 14 : 70 + this.round * 8;
+            const sp = e.kind === 'aub' ? (e.sent ? 96 + this.round * 10 : 120 + this.round * 14) : 70 + this.round * 8;
             e.x += Math.cos(a) * sp * dt;
             e.y += Math.sin(a) * sp * dt;
             e.ang = a;
@@ -1184,9 +1209,10 @@
         for (const l of this.later.filter((x) => x.t <= 0)) l.fn();
         this.later = this.later.filter((x) => x.t > 0);
       }
+      const fs = this.mutator === 'turbo' ? 1.15 : 1;
       for (const f of this.foes) {
-        f.x += f.vx * dt;
-        f.y += f.vy * dt;
+        f.x += f.vx * dt * fs;
+        f.y += f.vy * dt * fs;
         f.life -= dt;
         // the shop strip is out of reach of enemy fire
         if (f.y > FIELD.h - 4) f.life = 0;
@@ -1262,7 +1288,7 @@
         this.gainXp(k.value || 1);
         this.emit({ type: 'sfx', name: 'gem', quiet: true });
       } else if (k.kind === 'coin') {
-        const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25));
+        const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25) * (this.mutator === 'gold' ? 2 : 1));
         this.coins += v;
         this.emit({ type: 'sfx', name: 'coin', quiet: true });
       } else if (k.kind === 'hand') {
@@ -1359,6 +1385,6 @@
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CHAIN_WINDOW,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
-    EVOLUTIONS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
   };
 });

@@ -92,6 +92,7 @@ function renderHome() {
         <div class="orbit" aria-hidden="true"><span>💩</span><span>👋</span><span>🍆</span><span>💣</span><span>👾</span><span>😼</span></div>
         <div class="logo-face" aria-hidden="true">😀</div>
         <h1><span class="t1">THE EMOJII GAME</span><span class="t2">2</span></h1>
+        ${Number(saved.get('best', 0)) ? `<div class="best">🏆 Best ${Number(saved.get('best', 0)).toLocaleString('en-US')}</div>` : ''}
       </header>
       <div class="home-card">
         <label class="name"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" value="${esc(saved.get('name', ''))}" placeholder="Smiley" /></label>
@@ -209,6 +210,14 @@ function renderLobby(st) {
             .join('')}
         </div>
       </div>
+      <div class="mutators" aria-label="This match's twist">
+        ${['random', 'none', ...R.MUTATOR_IDS]
+          .map((id) => {
+            const m = R.MUTATORS[id] || { icon: id === 'random' ? '🎲' : '🚫', name: id === 'random' ? 'Surprise' : 'No twist', text: '' };
+            return `<button data-mut="${id}" class="mut${st.settings.mutator === id ? ' on' : ''}" ${isHost ? '' : 'disabled'} title="${esc(m.text)}"><span class="big">${m.icon}</span><span>${esc(m.name)}</span></button>`;
+          })
+          .join('')}
+      </div>
       <div class="seats">${slots.join('')}</div>
       ${you.spectator ? '<div class="watching">👀 You are watching this match</div>' : `<div class="lobby-heroes">${R.HERO_IDS.map((id) => heroCard(id, { small: true })).join('')}</div>`}
       <div class="lobby-go">
@@ -229,6 +238,7 @@ function renderLobby(st) {
   $('#start')?.addEventListener('click', () => attempt(() => send('start')));
   screens.lobby.querySelectorAll('[data-kick]').forEach((b) => b.addEventListener('click', () => attempt(() => send('remove-bot', { id: b.dataset.kick }))));
   screens.lobby.querySelectorAll('[data-len]').forEach((b) => b.addEventListener('click', () => attempt(() => send('settings', { length: b.dataset.len }))));
+  screens.lobby.querySelectorAll('[data-mut]').forEach((b) => b.addEventListener('click', () => attempt(() => send('settings', { mutator: b.dataset.mut }))));
 }
 
 // ---------------------------------------------------------------------------
@@ -239,9 +249,14 @@ function renderResults(st) {
   const isHost = st.you?.isHost;
   const mine = res.find((r) => r.id === store.me);
   const podium = [res[1], res[0], res[2]].filter(Boolean);
+  // your best score ever (on this device)
+  const best = Number(saved.get('best', 0)) || 0;
+  const newBest = mine && mine.score > best;
+  if (newBest) saved.set('best', String(mine.score));
   screens.results.innerHTML = `
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
+      ${newBest ? `<div class="new-best">🎉 NEW BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
       <div class="podium">
         ${podium
           .map(

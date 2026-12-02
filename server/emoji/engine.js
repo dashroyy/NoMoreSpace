@@ -25,7 +25,8 @@ class EmojiGame {
     this.players = [];
     this.spectators = [];
     this.hostId = null;
-    this.settings = { length: 'full' };
+    this.settings = { length: 'full', mutator: 'random' }; // mutator: 'random', 'none' or one of R.MUTATOR_IDS
+    this.mutator = null; // the one in play this match
     this.chat = [];
     this.feed = []; // the kill feed: { t, kind, from, to, text }
     this.onChange = () => {};
@@ -137,6 +138,7 @@ class EmojiGame {
     this.requireHost(pid);
     if (this.phase !== 'lobby') throw new Error('Only in the lobby.');
     if (LENGTHS[s.length]) this.settings.length = s.length;
+    if (s.mutator === 'random' || s.mutator === 'none' || R.MUTATORS[s.mutator]) this.settings.mutator = s.mutator;
     this.changed();
   }
 
@@ -158,13 +160,15 @@ class EmojiGame {
     if (this.phase !== 'lobby' && this.phase !== 'ended') throw new Error('Already playing.');
     if (this.players.length < MIN_PLAYERS) throw new Error('Need at least one player.');
     this.resetMatch();
+    const m = this.settings.mutator;
+    this.mutator = m === 'none' ? null : R.MUTATORS[m] ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
     for (const p of this.players) if (p.isBot) this.makeBotArena(p);
     this.startedAt = now;
     this.setPhase('countdown', TIMES.countdown, now);
   }
 
   makeBotArena(p) {
-    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name });
+    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator });
     p.brain = newBrain(p.skill ?? 0.6, this.random);
   }
 
@@ -259,7 +263,7 @@ class EmojiGame {
     const p = this.get(pid);
     const def = R.POWERS[kind];
     if (!p || !p.alive || !def || !def.attack || !['wave', 'boss', 'cleared'].includes(this.phase)) return null;
-    if (this.roundIdx === 0 && this.phase === 'wave' && this.rounds().length > 3) return null; // the warm-up wave is a grace period
+    if (this.roundIdx === 0 && this.rounds().length > 3) return null; // the whole warm-up round is a grace period
     const to = this.targetFor(p);
     if (!to) return null;
     const boost = Math.min(3, Math.floor(p.badges / 2) + (p.badges ? 1 : 0));
@@ -361,6 +365,7 @@ class EmojiGame {
       endsAt: this.endsAt,
       hostId: this.hostId,
       settings: this.settings,
+      mutator: this.mutator,
       players: this.players.map((p) => ({
         id: p.id, name: p.name, hero: p.hero, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
         badges: p.badges, kos: p.kos, place: p.place, bossDown: p.bossDown, targetMode: p.targetMode, target: p.target,

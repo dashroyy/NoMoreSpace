@@ -111,7 +111,7 @@ test('a whole match of robots on the server clock: rounds, attacks, knockouts an
   assert.ok(g.feed.some((f) => f.kind === 'ko') || g.players.every((p) => p.alive));
 });
 
-test('targets: modes and a chosen target, and the warm-up wave is a grace period', () => {
+test('targets: modes and a chosen target, and the whole warm-up round is a grace period', () => {
   const g = new EmojiGame('TEST', { random: seeded(5) });
   const a = g.addPlayer('A');
   const b = g.addPlayer('B');
@@ -126,6 +126,10 @@ test('targets: modes and a chosen target, and the warm-up wave is a grace period
   g.tick(5000); // into the first wave
   assert.strictEqual(g.phase, 'wave');
   assert.strictEqual(g.attack(a.id, { kind: 'poos', n: 3 }, 5000), null, 'no sabotage in the warm-up');
+  g.setPhase('boss', 45, 5500);
+  assert.strictEqual(g.attack(a.id, { kind: 'poos', n: 3 }, 5500), null, 'nor at the warm-up boss');
+  g.roundIdx = 1;
+  g.round = 1;
   g.setPhase('boss', 45, 6000);
   assert.strictEqual(g.attack(a.id, { kind: 'poos', n: 3 }, 6000), c.id);
   // a knockout soon after an attack earns the attacker a badge
@@ -236,6 +240,34 @@ test('evolutions: a maxed weapon plus its partner upgrade is offered as an evolu
   assert.ok(minion, 'it spits out sweaty little aubergines');
   a.hurtBoss(a.boss.hp - a.boss.maxHp / 2 + 1);
   assert.ok(a.boss.enraged, 'SWEATY MODE at half health');
+});
+
+test('mutators: the host picks one (or a surprise), every arena in the match plays by it', () => {
+  const g = new EmojiGame('TEST', { random: seeded(4) });
+  const h = g.addPlayer('Host');
+  g.addBot(h.id);
+  g.setSettings(h.id, { mutator: 'glass' });
+  g.start(h.id, 0);
+  assert.strictEqual(g.mutator, 'glass');
+  assert.strictEqual(g.viewFor(h.id).mutator, 'glass');
+  const bot = g.players.find((p) => p.isBot);
+  assert.strictEqual(bot.arena.mutator, 'glass');
+  assert.strictEqual(bot.arena.maxHearts, Math.max(1, R.HEROES[bot.hero].hearts - 1));
+  // a surprise is one of them; "none" is none
+  g.end(1000);
+  g.toLobby(h.id);
+  g.setSettings(h.id, { mutator: 'random' });
+  g.start(h.id, 2000);
+  assert.ok(R.MUTATORS[g.mutator]);
+  g.end(3000);
+  g.toLobby(h.id);
+  g.setSettings(h.id, { mutator: 'none' });
+  g.start(h.id, 4000);
+  assert.strictEqual(g.mutator, null);
+  // gold rush doubles coins
+  const a = new R.Arena({ random: seeded(2), mutator: 'gold' });
+  a.collect({ kind: 'coin', value: 3 });
+  assert.strictEqual(a.coins, 6);
 });
 
 test.after(() => server.close());

@@ -893,3 +893,56 @@ body[data-screen='game'] .mute {
     display: flex;
   }
 }
+
+/* this match's twist (lobby), your best score (home and results) */
+.mutators {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+}
+.mut {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--soft);
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.mut .big {
+  font-size: 32px;
+}
+.mut.on {
+  color: #fff;
+  border-color: var(--green);
+  background: rgba(125, 255, 176, 0.16);
+}
+.mut:disabled {
+  cursor: default;
+}
+.mut:disabled:not(.on) {
+  opacity: 0.45;
+}
+.best {
+  position: relative;
+  z-index: 1;
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--yellow);
+}
+.new-best {
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--green);
+  animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), pulse 1.4s ease-in-out 0.5s infinite;
+}
+@media (max-width: 760px) {
+  .mutators {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

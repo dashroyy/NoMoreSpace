@@ -19,6 +19,11 @@ purple-and-blue party look, its two tunes and its laugh).
   🪐+🧲 Galaxy 🌌, ⚡+🍀 Thunder God 🌩️, 🧄+🛡️ Stink Cloud 🤢, 💘+❤️ Cupid Storm 💞.
 - **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a red line, then dive) and golden 👑 elites
   (3× health, score and loot).
+- **Mutators:** one twist per match, chosen by the host or a surprise: 💰 Gold Rush, 🎁 Gift Party, 🩸 Glass Cannon,
+  💩 Poo Party, 🐘 Big Bosses, ⏩ Turbo (or 🚫 none).
+- **Grace round:** in a full game, nobody can sabotage anybody during round 1 (wave and boss). Sent aubergines are
+  slower, last 10 s, and at most two chase you at once.
+- **Best score:** kept on your device, shown on the home screen, with a NEW BEST on the results.
 - **Feel:** damage numbers and 8% crits (with a tiny hit-stop), knockback, muzzle flash and recoil, shot trails, death
   pops, slow motion and a camera punch on specials and boss kills, a sound per weapon.
 - **Sabotage:** 🎁 power-ups (click / Space), kill streaks (15 / 30 / 50) and the shop send 💩💣🍆🦠☁️🔄🐢 to your
