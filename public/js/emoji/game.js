@@ -39,7 +39,8 @@ let warn = null;
 let rings = [];
 let warpT = 0;
 let redFlash = 0; // the screen flashes red when you are hit // seconds of warp speed left (a new round)
-const hud = { score: 0, coins: 0, coinBump: 0, scoreBump: 0, broken: [] }; // the panel's own animations
+const hud = { score: 0, coins: 0, coinBump: 0, scoreBump: 0, broken: [], multPop: 0, multLost: 0 };
+const MULT_COLORS = { 1: '#9a92c4', 1.5: '#7dffb0', 2: '#5ee6ff', 3: '#ffe14d', 4: '#ff9f4a', 5: '#ff5ab4' }; // the panel's own animations
 let slashes = []; // the Ninja's dash cut
 let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
 let slowmo = 0; // seconds of slow motion left (specials, a boss going down)
@@ -78,7 +79,7 @@ export function initGame({ el, exit }) {
   socket.on('zap', ({ from, to, kind }) => beams.push({ from, to, kind, t: 0 }));
   socket.on('bonus', ({ score, why, of }) => {
     if (!arena) return;
-    arena.addScore(score);
+    arena.addScore(score, true);
     if (why === 'ko') {
       const who = player(of);
       showBanner({ text: 'KNOCKOUT!', sub: who ? `You finished off ${who.name} · +${score}` : `+${score}`, icon: '⭐', color: '#ffe14d', life: 2.2 });
@@ -410,6 +411,18 @@ function handle(e) {
       fx.burst(e.x, e.y, e.big ? 30 : 8, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
       if (!e.big && Math.random() < 0.35) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#fff', s: 16, e: '💥', r: 0, layer: 'arena' });
       break;
+    case 'multUp': {
+      const col = MULT_COLORS[e.mult] || '#ffe14d';
+      fx.float(`×${e.mult} NO-HIT BONUS!`, a.player.x, a.player.y - 90, { color: col, size: e.mult >= 3 ? 36 : 30, life: 1.4 });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 140, life: 0.5, max: 0.5, color: '255,225,77' });
+      hud.multPop = 1;
+      if (e.mult >= 3) S.stinger('level');
+      break;
+    }
+    case 'multLost':
+      fx.float(`×${e.mult} LOST`, a.player.x, a.player.y - 105, { color: '#ff6b81', size: 28, life: 1.3 });
+      hud.multLost = 1;
+      break;
     case 'evolved': {
       const ev = R.EVOLUTIONS[e.id];
       showBanner({ text: `${ev.name.toUpperCase()}!`, sub: 'EVOLVED', icon: ev.icon, color: '#ff9ad9', life: 2.4 });
@@ -507,6 +520,8 @@ function frameOnce(now) {
   }
   hud.scoreBump = Math.max(0, hud.scoreBump - realDt * 4);
   hud.coinBump = Math.max(0, hud.coinBump - realDt * 5);
+  hud.multPop = Math.max(0, hud.multPop - realDt * 2.5);
+  hud.multLost = Math.max(0, hud.multLost - realDt * 1.5);
   hud.broken = hud.broken.filter((b) => (b.t += realDt) < 0.8);
   beamsUp = beamsUp.filter((b) => (b.life -= dt) > 0);
   beams = beams.filter((b) => (b.t += realDt) < 0.9);
@@ -538,6 +553,42 @@ function musicIntensity(a, st) {
 }
 
 // the picture of whatever just hit you
+// The no-hit multiplier badge: ×N in a coin that gets hotter, with a ring filling up to the next step
+function drawMultiplier(a, cx, cy, t, k) {
+  const m = a.noHitMult();
+  const { f, next } = a.noHitProgress();
+  const col = MULT_COLORS[m] || '#ffe14d';
+  const fighting = a.phase === 'wave' || a.phase === 'boss';
+  const pop = 1 + hud.multPop * 0.35 + (m >= 4 ? Math.sin(t * 8) * 0.04 : 0);
+  const shake = hud.multLost > 0 ? (Math.random() - 0.5) * 8 * hud.multLost : 0;
+  ctx.save();
+  ctx.translate(cx + shake, cy);
+  ctx.scale(pop, pop);
+  if (m > 1) {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 10 + m * 5;
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.stroke();
+  if (next) {
+    ctx.strokeStyle = fighting ? MULT_COLORS[next] : 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f);
+    ctx.stroke();
+  }
+  text(ctx, `×${m}`, 0, 2, m === 1.5 ? 30 : 36, { color: hud.multLost > 0.3 ? '#ff6b81' : col });
+  ctx.restore();
+  void k;
+}
+
 function hitIcon(by, a) {
   if (R.ENEMIES[by]) return R.ENEMIES[by].icon;
   if (by === 'boss') return R.BOSSES[a.boss?.id || R.ROUNDS[a.round].boss]?.icon || '💥';
@@ -784,6 +835,7 @@ function drawHud(t, k) {
   text(ctx, Math.round(hud.score).toLocaleString('en-US'), 0, 0, 64, { align: 'left', color: '#ffe14d' });
   ctx.restore();
   const rank = rankOf(store.me);
+  drawMultiplier(a, x + w - 150, y + 56, t, k);
   text(ctx, `#${rank}`, x + w - 24, y + 46, 46, { align: 'right', color: rank === 1 ? '#ffe14d' : '#fff' });
   text(ctx, `of ${st.players.length}`, x + w - 24, y + 86, 20, { align: 'right', color: '#c9bfff', weight: 700 });
   for (let i = 0; i < Math.min(me?.badges || 0, 6); i++) emo(ctx, k, '⭐', x + 30 + i * 28, y + 98, 22);

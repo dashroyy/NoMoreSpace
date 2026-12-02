@@ -936,7 +936,7 @@ export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = fals
   ctx.rect(x + 30, y, w - 34, head);
   ctx.clip();
   text(ctx, pl.name, x + 31, y + 11, 14, { align: 'left', weight: 800, color: you ? '#ffe14d' : '#fff' });
-  text(ctx, (pl.score || 0).toLocaleString('en-US'), x + 31, y + 25, 12, { align: 'left', weight: 700, color: '#ffd36b' });
+  text(ctx, (pl.score || 0).toLocaleString('en-US') + (snap && snap.m > 1 ? `  ×${snap.m}` : ''), x + 31, y + 25, 12, { align: 'left', weight: 700, color: snap && snap.m >= 3 ? '#ff9f4a' : '#ffd36b' });
   ctx.restore();
   for (let i = 0; i < Math.min(pl.badges || 0, 5); i++) emo(ctx, k, '⭐', x + w - 12 - i * 11, y + 10, 11);
   // the arena itself

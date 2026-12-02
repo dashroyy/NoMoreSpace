@@ -304,7 +304,7 @@ class EmojiGame {
     if (by && by.alive) {
       by.badges += 1;
       by.kos += 1;
-      if (by.isBot && by.arena) by.arena.addScore(R.SCORE.ko);
+      if (by.isBot && by.arena) by.arena.addScore(R.SCORE.ko, true);
       else this.onEvent('bonus', { score: R.SCORE.ko, why: 'ko', of: p.id }, by.id);
       by.score += R.SCORE.ko;
     }
@@ -324,7 +324,7 @@ class EmojiGame {
     const ranked = [...this.players].sort((a, b) => b.score - a.score);
     this.results = ranked.map((p, i) => ({
       id: p.id, name: p.name, hero: p.hero, isBot: p.isBot, score: p.score, rank: i + 1, kos: p.kos, alive: p.alive,
-      kills: p.snap?.k || 0, bosses: p.snap?.bo || 0, level: p.snap?.lv || 1, ascended: !!p.snap?.asc,
+      kills: p.snap?.k || 0, bestMult: p.snap?.bm || 1, bosses: p.snap?.bo || 0, level: p.snap?.lv || 1, ascended: !!p.snap?.asc,
     }));
     this.onEvent('phase', { phase: 'ended' }, null);
     this.changed();
@@ -409,7 +409,7 @@ function sanitizeSnap(s) {
     fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
     b: Array.isArray(s.b) && R.own(R.BOSSES, s.b[0]) ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
     w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, num(v, 5)])) : {},
-    k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.own(R.HEROES, s.hero) ? s.hero : null, sp: num(s.sp, 60),
+    m: Math.max(1, Math.min(5, Number(s.m) || 1)), bm: Math.max(1, Math.min(5, Number(s.bm) || 1)), k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.own(R.HEROES, s.hero) ? s.hero : null, sp: num(s.sp, 60),
   };
 }
 

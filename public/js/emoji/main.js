@@ -163,7 +163,7 @@ function howTo() {
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
       <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability.</span></div>
-      <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Highest score at the end wins.</span></div>
+      <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Don't get hit: points multiply up to ×5.</span></div>
     </div>
     <h3>Aim your attacks</h3>
     <div class="steps four">
@@ -278,7 +278,7 @@ function renderResults(st) {
         mine
           ? `<div class="mine">
         <span>#${mine.rank}</span>
-        <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span><span>⬆️ ${mine.level}</span>${mine.ascended ? '<span>🗿</span>' : ''}
+        <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span><span>⬆️ ${mine.level}</span>${mine.bestMult > 1 ? `<span>✖️${mine.bestMult}</span>` : ''}${mine.ascended ? '<span>🗿</span>' : ''}
       </div>`
           : ''
       }

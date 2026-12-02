@@ -149,6 +149,16 @@
     [50, 'aub', 1],
   ];
 
+  // The no-hit multiplier: every point is worth more the longer you go without losing a heart (seconds of fighting
+  // without a hit -> multiplier). A hit drops it back to ×1; a shield that takes the hit for you saves it.
+  const NO_HIT = [
+    [0, 1],
+    [10, 1.5],
+    [22, 2],
+    [36, 3],
+    [52, 4],
+    [70, 5],
+  ];
   const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000 };
 
   // is `k` really one of this table's own entries? (not something every object has, like "constructor" or "__proto__")
@@ -208,6 +218,8 @@
       this.chain = 0;
       this.chainT = 0;
       this.bestChain = 0;
+      this.clean = 0; // seconds of fighting since you last lost a heart (the no-hit multiplier)
+      this.bestMult = 1;
       this.streakSent = 0;
       this.kills = 0;
       this.bosses = 0;
@@ -396,8 +408,24 @@
 
     // ---- scoring and resources ----
 
-    addScore(n) {
-      this.score += Math.round(n);
+    // points from playing are multiplied by the no-hit multiplier (`raw` for bonuses that come from outside)
+    addScore(n, raw = false) {
+      this.score += Math.round(raw ? n : n * this.noHitMult());
+    }
+
+    noHitMult() {
+      let m = 1;
+      for (const [secs, mult] of NO_HIT) if (this.clean >= secs) m = mult;
+      return m;
+    }
+
+    // how far along to the next step of the multiplier (0..1), and what that next step is
+    noHitProgress() {
+      const i = NO_HIT.findIndex(([secs]) => this.clean < secs);
+      if (i < 0) return { f: 1, next: null };
+      const [from] = NO_HIT[i - 1];
+      const [to, mult] = NO_HIT[i];
+      return { f: (this.clean - from) / (to - from), next: mult };
     }
 
     gainXp(n) {
@@ -605,6 +633,17 @@
       this.updatePickups(dt);
       this.updateShop(dt);
       this.updateCards(dt);
+      // the no-hit clock runs while you fight
+      if (this.phase === 'wave' || this.phase === 'boss') {
+        const before = this.noHitMult();
+        this.clean += dt;
+        const now = this.noHitMult();
+        if (now > before) {
+          this.bestMult = Math.max(this.bestMult, now);
+          this.emit({ type: 'multUp', mult: now });
+          this.emit({ type: 'sfx', name: 'levelup' });
+        }
+      }
       this.chainT -= dt;
       if (this.chainT <= 0 && this.chain) {
         this.chain = 0;
@@ -1272,6 +1311,8 @@
       }
       this.hearts -= 1;
       p.inv = 2;
+      if (this.noHitMult() > 1) this.emit({ type: 'multLost', mult: this.noHitMult() });
+      this.clean = 0;
       this.breathingRoom(150);
       p.squash = 1;
       this.chain = 0;
@@ -1441,7 +1482,7 @@
         x: Math.round(p.x), y: Math.round(p.y), h: this.hearts, mh: this.maxHearts, s: this.shield, sc: this.score, c: this.coins, lv: this.level,
         al: this.alive ? 1 : 0, ph: this.phase, ch: this.chain, pw: this.power, fx: Object.keys(this.effects), e, f,
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
-        w: this.weapons, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
+        w: this.weapons, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
       };
     }
   }
@@ -1454,6 +1495,6 @@
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
   };
 });

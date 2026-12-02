@@ -358,4 +358,34 @@ test('a hit gives you room: bullets around you vanish, enemies touching you are 
   assert.ok(main.includes('you have become stone'), 'the ascended ending');
 });
 
+test('the no-hit multiplier: points multiply the longer you go without losing a heart; a hit resets it, a shield saves it', () => {
+  const a = new R.Arena({ random: seeded(12), hero: 'knight' });
+  a.startRound(1);
+  a.hurtPlayer = a.hurtPlayer.bind(a);
+  assert.strictEqual(a.noHitMult(), 1);
+  a.clean = 36;
+  assert.strictEqual(a.noHitMult(), 3);
+  const before = a.score;
+  a.addScore(100);
+  assert.strictEqual(a.score - before, 300, 'points are tripled');
+  a.addScore(100, true);
+  assert.strictEqual(a.score - before, 400, 'outside bonuses are not');
+  // it climbs while you fight
+  a.clean = 21.99;
+  a.enemies = [];
+  a.update(0.05, { x: 320, y: 700 });
+  assert.strictEqual(a.noHitMult(), 2);
+  assert.ok(a.drain().some((e) => e.type === 'multUp' && e.mult === 2));
+  // a shield takes the hit and keeps it; a lost heart resets it
+  a.shield = 1;
+  a.player.inv = 0;
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.noHitMult(), 2);
+  a.player.inv = 0;
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.noHitMult(), 1);
+  assert.ok(a.drain().some((e) => e.type === 'multLost' && e.mult === 2));
+  assert.strictEqual(sanitizeSnap(a.snapshot()).bm, 2, 'the best multiplier reaches the results');
+});
+
 test.after(() => server.close());
