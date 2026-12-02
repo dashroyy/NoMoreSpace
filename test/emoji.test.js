@@ -297,9 +297,10 @@ test('quick picks mid-fight, healing high-fives, and a quick shop', () => {
 
 test('the soundtrack: one live band with styles for waves, bosses, the final and the break, wired to the game', () => {
   const score = fs.readFileSync(path.join(ROOT, 'public/js/emoji/score.js'), 'utf8');
-  for (const style of ['intro', 'wave', 'dark', 'boss', 'final', 'break']) assert.ok(score.includes(`  ${style}: { bpm`), style);
+  // (and Classic's chiptunes)
+  for (const style of ['intro', 'wave', 'dark', 'boss', 'final', 'break', 'chipboss', 'chipfinal', 'chipbreak']) assert.ok(score.includes(`  ${style}: { bpm`), style);
   const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
-  for (const call of ["style: 'intro'", "'final' : 'boss'", "style: 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
+  for (const call of ["'chipbreak' : 'intro'", "'final' : 'boss'", "'chipfinal' : 'chipboss'", "'chipbreak' : 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
 });
 
 test('junk from a client is refused: names every object has ("constructor", "__proto__") are not heroes, lengths or mutators', () => {
@@ -1188,6 +1189,271 @@ test('later rounds are tougher, to match the treasure you carry: tougher enemies
   const late = at(6);
   assert.ok(late.hp > early.hp);
   assert.ok(late.boss.maxHp > early.boss.maxHp && late.boss.fury > early.boss.fury && early.boss.fury === 1);
+});
+
+test("a shield that takes a hit puts out the fire under you and keeps you safe a moment: the multiplier lives on", () => {
+  const a = new R.Arena({ random: seeded(31), hero: 'classic' });
+  a.startRound(0, 0);
+  a.spawnT = { poo: 99, germ: 99 };
+  a.handT = 99;
+  a.enemies = [];
+  a.clean = 40;
+  a.shield = 1;
+  const p = a.player;
+  const hearts = a.hearts;
+  // a bomb goes off right where you stand (its fire burns on afterwards)
+  const b = a.spawn('bomb');
+  b.x = p.x;
+  b.y = p.y;
+  b.stage = 'boom';
+  b.timer = 0.05;
+  a.drain();
+  const seen = [];
+  for (let i = 0; i < 240; i++) {
+    a.update(1 / 60, { x: p.tx, y: p.ty });
+    seen.push(...a.drain());
+  }
+  assert.ok(seen.some((e) => e.type === 'shieldPop' && e.mult === 3), 'the shield took the blast');
+  assert.ok(!seen.some((e) => e.type === 'hurt' || e.type === 'multLost'), 'and nothing got through after it');
+  assert.strictEqual(a.hearts, hearts);
+  assert.strictEqual(a.shield, 0);
+  assert.ok(a.noHitMult() >= 3);
+});
+
+// ---------------------------------------------------------------------------
+// Classic: the simple old arcade game
+// ---------------------------------------------------------------------------
+function classicArena(seed = 40, round = 1, tier = round) {
+  const a = new R.Arena({ random: seeded(seed), hero: 'robo', mutator: 'giants', classic: true });
+  a.startRound(round, tier, R.planRound(1234, round, round, tier));
+  a.enemies = [];
+  a.spawnT = {};
+  for (const k of Object.keys(a.plan.spawns)) a.spawnT[k] = 999;
+  a.handT = 999;
+  a.player.inv = 0;
+  a.drain();
+  return a;
+}
+
+test('Classic: everybody flies the same ship, plays the hand-made stage, and has no shop, cards, coins or twists', () => {
+  const a = classicArena();
+  assert.ok(a.classic);
+  assert.strictEqual(a.hero, 'classic', 'everybody is Smiley (asked for Robo)');
+  assert.strictEqual(a.mutator, null, 'no twists');
+  assert.strictEqual(a.hearts, R.CLASSIC.hearts);
+  assert.strictEqual(a.maxHearts, R.CLASSIC.hearts);
+  assert.deepStrictEqual(a.weapons, { beam: 1 });
+  assert.strictEqual(a.gun(), 1);
+  assert.strictEqual(a.bombs, R.CLASSIC.bombs);
+  assert.deepStrictEqual(a.shop, []);
+  assert.deepStrictEqual(a.plan.happenings, [], 'the hand-made stage, not the procedural one');
+  assert.strictEqual(a.plan.wave, R.ROUNDS[1].wave);
+  // kills drop no gems, coins or gifts
+  for (let i = 0; i < 5; i++) a.kill(a.spawn('poo', { x: 200, y: 200 }));
+  assert.ok(!a.pickups.some((k) => ['gem', 'gem5', 'coin', 'box'].includes(k.kind)));
+  // no docking at the bottom: the whole field is yours
+  for (let i = 0; i < 60; i++) a.update(1 / 30, { x: 320, y: R.FIELD.h + 200 });
+  assert.ok(a.player.y > R.FIELD.h - 40 && !a.docked);
+  // the break hands out no picks
+  a.startBreak();
+  assert.strictEqual(a.picks, 0);
+  assert.strictEqual(a.cards, null);
+});
+
+test('Classic: every button is the bomb (with a moment between two), and there is no special', () => {
+  const a = classicArena(41);
+  const cd = a.specialCd;
+  a.update(0.05, { x: 320, y: 700, special: true });
+  assert.strictEqual(a.bombs, R.CLASSIC.bombs - 1);
+  assert.strictEqual(a.specialCd, cd);
+  a.update(0.05, { x: 320, y: 700, fire: true });
+  assert.strictEqual(a.bombs, R.CLASSIC.bombs - 1, 'a double-click does not waste a second bomb');
+  for (let i = 0; i < 14; i++) a.update(0.05, { x: 320, y: 700 });
+  a.update(0.05, { x: 320, y: 700, bomb: true });
+  assert.strictEqual(a.bombs, R.CLASSIC.bombs - 2);
+  assert.strictEqual(a.useSpecial(), false);
+  // and the robots never reach for a special
+  const brain = newBrain(1, seeded(3));
+  a.boss = { x: 320, y: 150, r: 50 };
+  for (let i = 0; i < 50; i++) assert.ok(!botInput(a, brain, 0.5).special);
+});
+
+test('Classic: kills fill the bar that drops a 🆙 (longer every level), catching it powers the gun up to the Mega Grin', () => {
+  const a = classicArena(42);
+  assert.strictEqual(a.upNeed(), R.CLASSIC.upFirst);
+  for (let i = 0; i < R.CLASSIC.upFirst - 1; i++) a.kill(a.spawn('germ', { x: 300, y: 300 }));
+  assert.ok(!a.pickups.some((k) => k.kind === 'up'));
+  a.kill(a.spawn('germ', { x: 300, y: 300 }));
+  const up = a.pickups.find((k) => k.kind === 'up');
+  assert.ok(up, 'a full bar drops a 🆙');
+  assert.strictEqual(a.upKills, 0);
+  a.collect(up);
+  assert.strictEqual(a.gun(), 2);
+  assert.ok(a.drain().some((e) => e.type === 'gunUp' && e.level === 2));
+  assert.strictEqual(a.upNeed(), R.CLASSIC.upFirst + R.CLASSIC.upStep, 'the next bar is longer');
+  // the gun: one more beam at every level, then five piercing lasers
+  for (let lv = 1; lv <= R.CLASSIC.gunMax; lv++) {
+    a.setGun(lv);
+    a.shots = [];
+    a.cool = {};
+    a.fire(0.01);
+    const kinds = a.shots.map((s) => s.kind);
+    if (lv < 6) assert.deepStrictEqual(kinds, Array(lv).fill('beam'), `level ${lv}`);
+    else assert.deepStrictEqual(kinds, Array(5).fill('mega'), 'the Mega Grin');
+  }
+  assert.ok(a.evolved.beam && a.gun() === 6);
+  // a 🆙 at full power pays out instead
+  const before = a.score;
+  a.dropUp(300, 300);
+  a.collect(a.pickups[a.pickups.length - 1]);
+  assert.strictEqual(a.gun(), 6);
+  assert.ok(a.score > before);
+  // a hit knocks a level off, and the 🆙 pops out to be caught again
+  a.drain();
+  a.player.inv = 0;
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.gun(), 5);
+  assert.ok(!a.evolved.beam);
+  const popped = a.pickups.find((k) => k.kind === 'up' && k.pop > 0 && !k.gone);
+  assert.ok(popped, 'the 🆙 pops out');
+  assert.ok(a.drain().some((e) => e.type === 'gunDown' && e.level === 5));
+  // at the bottom of the gun, a hit costs only the heart
+  a.setGun(1);
+  a.player.inv = 0;
+  const n = a.pickups.length;
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.gun(), 1);
+  assert.strictEqual(a.pickups.length, n);
+});
+
+test('Classic: a beaten boss sends a 🆙 and a ❤️ straight to you (no chest), and bosses stop getting tougher after the Full game', () => {
+  const a = classicArena(43);
+  a.startBoss();
+  a.boss.entering = false;
+  a.hurtBoss(a.boss.hp + 1);
+  const up = a.pickups.find((k) => k.kind === 'up');
+  const heart = a.pickups.find((k) => k.kind === 'heart');
+  assert.ok(up && up.home && heart && heart.home);
+  assert.ok(!a.pickups.some((k) => k.kind === 'chest'));
+  // (they fly home on their own)
+  a.hearts = 2;
+  for (let i = 0; i < 120; i++) a.update(1 / 30, { x: a.player.x, y: a.player.y });
+  assert.strictEqual(a.gun(), 2);
+  assert.strictEqual(a.hearts, 3);
+  // tougher a step a stage, up to the last stage of a Full game
+  const at = (tier) => {
+    const b = classicArena(44, 2, tier);
+    b.spawn('aub', { x: 300, y: 300 });
+    const hp = b.enemies[0].hp;
+    b.enemies = [];
+    b.startBoss();
+    return { hp, boss: b.boss };
+  };
+  const t2 = at(2);
+  const t5 = at(5);
+  const t8 = at(8);
+  assert.ok(t5.hp > t2.hp && t5.boss.maxHp > t2.boss.maxHp);
+  assert.strictEqual(t8.hp, t5.hp);
+  assert.strictEqual(t8.boss.maxHp, t5.boss.maxHp);
+  assert.strictEqual(t8.boss.fury, t5.boss.fury);
+});
+
+test('Classic: beating the final boss ascends you: you have become stone', () => {
+  const a = classicArena(48, 5, 5);
+  a.startBoss();
+  a.boss.entering = false;
+  a.hurtBoss(a.boss.hp + 1);
+  assert.ok(a.ascended);
+  assert.ok(a.drain().some((e) => e.type === 'ascended'));
+  assert.strictEqual(sanitizeSnap(a.snapshot()).asc, 1, 'the results hear about it');
+  // the phrase on the screen, whatever the mode
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  assert.ok(game.includes("text: 'YOU HAVE ASCENDED'") && game.includes('You have become stone'));
+  assert.ok(main.includes('mine && mine.ascended ?') && main.includes('You have ascended,<br>you have become stone'));
+});
+
+test("Classic: the final boss's dashes keep to the top of the screen (your gun only shoots up)", () => {
+  const lowest = (classic) => {
+    const a = new R.Arena({ random: seeded(45), hero: 'classic', classic });
+    a.startRound(5, 5);
+    a.startBoss();
+    a.boss.entering = false;
+    a.boss.hp = a.boss.maxHp = 1e9;
+    let low = 0;
+    for (let i = 0; i < 1200; i++) {
+      a.player.inv = 99;
+      a.update(1 / 30, { x: 320, y: R.FIELD.h - 30 });
+      low = Math.max(low, a.boss.y);
+    }
+    return low;
+  };
+  assert.ok(lowest(true) <= R.FIELD.h * R.CLASSIC.bossLow + 0.01);
+  assert.ok(lowest(false) > R.FIELD.h * R.CLASSIC.bossLow + 20, 'Party keeps the whole screen');
+});
+
+test('Classic matches on the server: the mode setting, the same stages in order, no twist, robots in Classic, short breaks', () => {
+  const g = new EmojiGame('TEST', { random: seeded(46) });
+  const h = g.addPlayer('Host', 'ninja');
+  g.setSettings(h.id, { mode: 'nonsense' });
+  assert.strictEqual(g.settings.mode, 'party');
+  g.setSettings(h.id, { mode: 'classic', length: 'extended', mutator: 'giants' });
+  assert.strictEqual(g.settings.mode, 'classic');
+  g.addBot(h.id);
+  assert.strictEqual(g.viewFor(h.id).players[0].hero, 'ninja', 'the lobby shows your own pick (kept for Party)');
+  g.start(h.id, 0);
+  assert.deepStrictEqual(g.order, LENGTHS.extended, 'the stages in their usual order');
+  assert.strictEqual(g.mutator, null);
+  const view = g.viewFor(h.id);
+  assert.strictEqual(view.classic, true);
+  assert.ok(view.players.every((p) => p.hero === 'classic') && view.you.hero === 'classic', 'everybody is Smiley in the match');
+  assert.strictEqual(h.hero, 'ninja');
+  const bot = g.players.find((p) => p.isBot);
+  assert.ok(bot.arena.classic);
+  assert.strictEqual(bot.arena.hero, 'classic');
+  assert.strictEqual(bot.arena.hearts, R.CLASSIC.hearts);
+  // the break is short (nothing to pick)
+  g.setPhase('break', g.breakTime(), 1000);
+  assert.strictEqual(g.endsAt - 1000, 5000);
+  // a whole Classic match of robots plays out
+  const m = new EmojiGame('TEST', { random: seeded(47) });
+  m.settings.length = 'quick';
+  m.settings.mode = 'classic';
+  for (let i = 0; i < 4; i++) m.addBot(null);
+  let now = 0;
+  m.start(null, now);
+  while (m.phase !== 'ended' && now < 15 * 60000) {
+    now += 50;
+    m.tick(now);
+  }
+  assert.strictEqual(m.phase, 'ended');
+  assert.strictEqual(m.results.length, 4);
+  assert.ok(m.results.every((r) => r.hero === 'classic'));
+  for (const p of m.players) assert.ok(p.arena.classic && p.arena.gun() >= 1 && !Object.keys(p.arena.relics).length);
+  // and back in the lobby, everybody has their own hero again
+  m.toLobby(null);
+  assert.ok(m.viewFor(m.players[0].id).players.every((p, i) => p.hero === m.players[i].hero));
+});
+
+test('a Classic practice match over the socket', async () => {
+  const port = await listen();
+  const sock = io(`http://localhost:${port}/emoji`, { transports: ['websocket'], forceNew: true });
+  try {
+    let latest = null;
+    sock.on('state', (s) => (latest = s));
+    const reply = await new Promise((resolve) => sock.emit('create', { name: 'Tester', hero: 'robo', practice: true, bots: 2, length: 'quick', mode: 'classic' }, resolve));
+    assert.ok(reply.ok, reply.error);
+    const end = Date.now() + 8000;
+    while (!(latest && latest.phase === 'countdown')) {
+      if (Date.now() > end) throw new Error('timed out');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.strictEqual(latest.classic, true);
+    assert.strictEqual(latest.settings.mode, 'classic');
+    assert.strictEqual(latest.mutator, null);
+  } finally {
+    sock.close();
+  }
 });
 
 test.after(() => server.close());

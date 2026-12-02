@@ -1,6 +1,6 @@
 // The Emojii Game 2, the live connections. Its own Socket.IO namespace ("/emoji") and its own list of matches,
 // next to the other games on the same server. The match is in engine.js; this file seats people and passes things on.
-const { EmojiGame, MAX_PLAYERS, LENGTHS } = require('./engine');
+const { EmojiGame, MAX_PLAYERS, LENGTHS, MODES } = require('./engine');
 const R = require('../../public/js/emoji/rules.js');
 
 const MAX_MATCHES = 100;
@@ -90,13 +90,14 @@ function attach(io, { isCodeTaken = () => false } = {}) {
       r.game.changed();
     }
 
-    on('create', ({ name, hero, hat, practice, bots, length }) => {
+    on('create', ({ name, hero, hat, practice, bots, length, mode }) => {
       const r = makeRoom();
       const g = r.game;
       seat(r, g.addPlayer(name, hero, hat));
       if (practice) {
         g.practice = true;
         if (R.own(LENGTHS, length)) g.settings.length = length;
+        if (MODES.includes(mode)) g.settings.mode = mode;
         const n = Math.max(1, Math.min(MAX_PLAYERS - 1, Number(bots) || 7));
         for (let i = 0; i < n; i++) g.addBot(me);
         g.start(me);

@@ -30,6 +30,10 @@ const STYLES = {
   boss: { bpm: 132, scale: 'minor', prog: [0, 0, 5, 6], drums: 'four', bass: 'saw', bassEvery: 1, lead: 'saw' },
   final: { bpm: 140, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'four', bass: 'wobble', bassEvery: 1, lead: 'saw' },
   break: { bpm: 86, scale: 'major', prog: [0, 3, 5, 4], drums: 'soft', bass: 'sub', bassEvery: 4, lead: 'triangle', chill: true },
+  // Classic mode: all 8-bit, like the old arcade machines (a chiptune for the waves, a faster one for the bosses)
+  chipboss: { bpm: 152, scale: 'minor', prog: [0, 5, 6, 4], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
+  chipfinal: { bpm: 160, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
+  chipbreak: { bpm: 100, scale: 'major', prog: [0, 3, 4, 0], drums: 'none', bass: 'pulse', bassEvery: 4, lead: 'chip', chill: true },
 };
 // every boss its own theme (changes made to the boss style)
 const BOSS_STYLES = {
@@ -312,7 +316,8 @@ export function createScore(ac, out) {
       st.style = { ...st.style, prog: pr.slice(v.prog % pr.length).concat(pr.slice(0, v.prog % pr.length)) };
     }
     st.key = KEYS[(p.round || 0) % KEYS.length] + (p.style === 'boss' ? -3 : 0) + (v.key || 0);
-    st.bpm = st.style.bpm + (p.style === 'wave' || p.style === 'dark' ? (p.roundIdx || 0) * 6 : 0) + (v.bpm || 0);
+    // (the tempo climbs through the game: the pop and dark waves, and every Classic stage)
+    st.bpm = st.style.bpm + (p.style === 'wave' || p.style === 'dark' ? (p.roundIdx || 0) * 6 : p.climb ? (p.roundIdx || 0) * 4 : 0) + (v.bpm || 0);
     st.seed = 7 + (p.round || 0) * 31 + p.style.length * 13 + (p.boss ? p.boss.length * 7 : 0) + (v.seed || 0);
     st.bar = 0;
     st.lastRound = p.round;

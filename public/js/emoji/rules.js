@@ -361,6 +361,23 @@
   const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000, graze: 4, bombBullet: 10 };
   const BOMBS = 2; // smart bombs you get every round (more with the Bomb Bag)
 
+  // Classic mode: the game the way the old arcades played. Everybody flies the same ship (Smiley, with five hearts and
+  // the Smile Beam), and that one gun powers up whenever you catch a 🆙: kills fill a bar that drops one (a longer bar every
+  // level: `upFirst` kills, then `upStep` more each time), golden elites now and then drop one, and every beaten boss
+  // gives one. Level 6 is the Mega Grin. A hit knocks a level off, but the 🆙 pops out and you can catch it again.
+  // No XP, cards, coins, shop, gifts, specials or treasure; the bomb is the only button; the same hand-made stages
+  // every time; short breaks.
+  const CLASSIC = { hearts: 5, bombs: 3, gunMax: 6, upFirst: 20, upStep: 20, eliteUp: 0.2, upBonus: 500, killPts: 0.75, megaDmg: 1.2, hpPerTier: 0.12, bossHp: 1, tierMax: 5, bossLow: 0.8, bombLock: 0.6 };
+  // (Classic) the gun at levels 1..5: one more beam at every level, fanning out wider and wider (seconds between
+  // volleys, then each beam's [sideways offset, sideways speed]). Level 6 is the Mega Grin.
+  const CLASSIC_GUN = [
+    [0.24, [[0, 0]]],
+    [0.22, [[-8, 0], [8, 0]]],
+    [0.2, [[-12, -70], [0, 0], [12, 70]]],
+    [0.19, [[-7, 0], [7, 0], [-16, -120], [16, 120]]],
+    [0.17, [[-20, -210], [-10, -90], [0, 0], [10, 90], [20, 210]]],
+  ];
+
   // ---- roguelite treasures ----
   // Relics: treasures that last the whole game. A beaten boss drops a chest 🧰 (and shrines ⛩️ grant them): pick 1 of 3.
   const RARITY = {
@@ -451,11 +468,13 @@
   // The arena
   // ---------------------------------------------------------------------------
   class Arena {
-    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null } = {}) {
+    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false } = {}) {
       this.random = random;
-      this.mutator = own(MUTATORS, mutator) ? mutator : null;
+      this.classic = !!classic; // Classic mode (see CLASSIC)
+      this.mutator = !this.classic && own(MUTATORS, mutator) ? mutator : null;
       this.name = name;
-      this.hero = own(HEROES, hero) ? hero : 'classic';
+      // (in Classic everybody flies Smiley: the same ship for all, no hero's perks)
+      this.hero = this.classic ? 'classic' : own(HEROES, hero) ? hero : 'classic';
       this.events = []; // for whoever runs the arena: sounds, effects, attacks to send, a KO...
       this.nextId = 1;
       this.reset();
@@ -532,6 +551,15 @@
       this.src = 'beam'; // what is doing the damage right now
       this.stormT = 1;
       this.dealSeen = false;
+      this.upKills = 0; // (Classic) kills since the last 🆙 dropped
+      this.lastBomb = -9;
+      if (this.classic) {
+        // everybody flies the same ship: five hearts, the Smile Beam, three bombs, no shop
+        this.hearts = this.maxHearts = CLASSIC.hearts;
+        this.weapons = { beam: 1 };
+        this.bombs = CLASSIC.bombs;
+        this.shop = [];
+      }
     }
 
     emit(e) {
@@ -554,17 +582,18 @@
       if (!this.alive) return;
       this.round = i;
       this.tier = tier;
-      this.plan = plan || classicPlan(i, tier);
+      // (Classic always plays the hand-made stage: no surprises, no boss twists)
+      this.plan = this.classic || !plan ? classicPlan(i, tier) : plan;
       this.happenings = this.plan.happenings.map((h) => ({ ...h, done: false }));
       this.goldenUntil = 0;
       this.beams = [];
-      this.bombs = Math.max(this.bombs, BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
+      this.bombs = Math.max(this.bombs, this.classic ? CLASSIC.bombs : BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
       this.phase = 'wave';
       this.phaseT = 0;
       this.cards = null;
       this.cardHold = null;
       this.spawnT = {};
-      this.shop = shopFor(i, tier);
+      this.shop = this.classic ? [] : shopFor(i, tier);
       this.handT = 2;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
       if (this.relics.piggy) {
@@ -601,12 +630,17 @@
       // a boss met later than usual is tougher, as you will be too
       const nominal = ROUNDS[this.round].tier ?? this.round;
       // (and a little tougher again the further in you are, as you carry more relics)
-      const hp = Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
+      // (Classic: one gun, so the bosses keep to their own health, a little more when met late in a long game, and
+      // they stop getting tougher past the last stage of a Full game)
+      const bossTier = this.classic ? Math.min(this.tier, CLASSIC.tierMax) : this.tier;
+      const hp = this.classic
+        ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05))
+        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
         t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
-        fury: 1 + Math.max(0, this.tier - 2) * 0.05, // (later bosses attack faster)
+        fury: 1 + Math.max(0, bossTier - 2) * 0.05, // (later bosses attack faster)
         rageAt: mods.berserk ? 0.75 : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
       };
       this.emit({ type: 'boss', boss: this.boss.id, mods: pb.mods });
@@ -619,7 +653,7 @@
       if (this.phase === 'wave' || this.phase === 'boss' || this.phase === 'cleared') {
         this.survived += 1;
         this.addScore(SCORE.survive * (this.tier + 1));
-        this.picks += 1; // a pick for surviving the round
+        if (!this.classic) this.picks += 1; // a pick for surviving the round
       }
       if (this.boss) this.boss = null;
       for (const e of this.enemies) this.burst(e, 5);
@@ -958,7 +992,7 @@
 
     // The hero's own ability (right-click / E), when it has recharged.
     useSpecial(input = {}) {
-      if (!this.alive || this.specialCd > 0 || this.phase === 'break' || this.phase === 'idle') return false;
+      if (this.classic || !this.alive || this.specialCd > 0 || this.phase === 'break' || this.phase === 'idle') return false;
       const hero = HEROES[this.hero];
       this.specialCd = hero.special.cd;
       this.src = 'special';
@@ -1056,6 +1090,47 @@
       this.emit({ type: 'shake', n: 18 });
       this.emit({ type: 'sfx', name: 'smartbomb', x: p.x });
       return true;
+    }
+
+    // ---- Classic mode ----
+
+    // (Classic) the bomb button: a moment between two bombs, so a double-click never wastes one
+    classicBomb() {
+      if (this.t - this.lastBomb < CLASSIC.bombLock) return false;
+      if (!this.useBomb()) return false;
+      this.lastBomb = this.t;
+      return true;
+    }
+
+    // (Classic) how strong your gun is: 1..5 are the Smile Beam's levels, 6 is the Mega Grin
+    gun() {
+      return Math.min(5, this.weapons.beam || 1) + (this.evolved.beam ? 1 : 0);
+    }
+
+    setGun(n) {
+      const lv = clamp(Math.round(n), 1, CLASSIC.gunMax);
+      this.weapons.beam = Math.min(5, lv);
+      if (lv >= 6) this.evolved.beam = true;
+      else delete this.evolved.beam;
+    }
+
+    // (Classic) the kills it takes to drop the next 🆙 (more at every level)
+    upNeed() {
+      return CLASSIC.upFirst + (this.gun() - 1) * CLASSIC.upStep;
+    }
+
+    // (Classic) no gems or coins: a full kill bar drops a 🆙, and now and then a golden elite drops one too
+    classicDrop(e) {
+      this.upKills += 1;
+      if (e.elite && this.random() < CLASSIC.eliteUp) this.dropUp(e.x, e.y);
+      if (this.upKills < this.upNeed()) return;
+      this.upKills = 0;
+      this.dropUp(e.x, e.y);
+    }
+
+    // a 🆙 floats down slowly (`pop`: it flies free for a moment first; `home`: it flies straight to you)
+    dropUp(x, y, o = {}) {
+      this.pickups.push({ id: this.nextId++, kind: 'up', x: clamp(x, 30, FIELD.w - 30), y: clamp(y, 30, FIELD.h - 60), vx: o.vx ?? this.rand(-50, 50), vy: o.vy ?? -110, t: 0, life: o.life ?? 14, pop: o.pop || 0, home: !!o.home });
     }
 
     tickSpecial(dt) {
@@ -1173,12 +1248,17 @@
       this.warpT = Math.max(0, this.warpT - dt);
 
       this.movePlayer(dt, input);
-      if (input.fire) this.usePower();
-      if (input.bomb) this.useBomb();
-      if (input.buy != null) this.buySlot(input.buy);
-      if (input.pick != null) this.pickCard(input.pick);
-      this.specialCd = Math.max(0, this.specialCd - dt * (this.relics.battery ? 1.3 : 1));
-      if (input.special) this.useSpecial(input);
+      if (this.classic) {
+        // Classic has one button: every button is the bomb
+        if (input.fire || input.special || input.bomb) this.classicBomb();
+      } else {
+        if (input.fire) this.usePower();
+        if (input.bomb) this.useBomb();
+        if (input.buy != null) this.buySlot(input.buy);
+        if (input.pick != null) this.pickCard(input.pick);
+        this.specialCd = Math.max(0, this.specialCd - dt * (this.relics.battery ? 1.3 : 1));
+        if (input.special) this.useSpecial(input);
+      }
       if (this.specialFx > 0) this.tickSpecial(dt);
 
       if (this.phase === 'break') {
@@ -1252,7 +1332,7 @@
         let x = input.x;
         if (this.effects.mirror) x = FIELD.w - x;
         p.tx = clamp(x, PLAYER.r, FIELD.w - PLAYER.r);
-        p.ty = clamp(input.y, PLAYER.r, AREA.h - PLAYER.r);
+        p.ty = clamp(input.y, PLAYER.r, (this.classic ? FIELD.h : AREA.h) - PLAYER.r); // (Classic has no shop to fly down into)
         const mb = this.boss;
         if (mb && mb.mods && mb.mods.magnetic && !mb.entering && p.ty < FIELD.h) {
           // a Magnetic boss drags you a good way towards it
@@ -1275,7 +1355,7 @@
         if (p.ty < p.y) p.y += (p.ty - p.y) * k;
       } else p.y += (p.ty - p.y) * k;
       p.tilt += ((clamp((p.x - ox) / Math.max(dt, 0.001) / 900, -0.35, 0.35)) - p.tilt) * Math.min(1, dt * 10);
-      const docked = p.y > FIELD.h - 2;
+      const docked = !this.classic && p.y > FIELD.h - 2;
       if (docked && !this.docked) this.emit({ type: 'sfx', name: 'dock' });
       this.docked = docked;
       if (docked && this.phase !== 'break') {
@@ -1327,6 +1407,7 @@
         } while (Math.hypot(x - this.player.x, y - this.player.y) < 200 && n++ < 30);
         this.pickups.push({ id: this.nextId++, kind: 'hand', x, y, vx: 0, vy: 0, t: 0, life: 7 });
       }
+      if (this.classic) return; // (no gifts in Classic)
       this.boxT -= dt * (1 + (this.passives.luck || 0) * 0.25) * (this.mutator === 'gifts' ? 3 : 1);
       if (this.boxT <= 0) {
         this.boxT = this.rand(15, 21);
@@ -1390,7 +1471,9 @@
 
     spawn(kind, o = {}) {
       const def = ENEMIES[kind];
-      const hpScale = (1 + this.tier * 0.42) * (this.pacts.chaos ? 1.3 : 1);
+      // (enemies toughen up round by round, as you do; Classic's single gun gets gentler steps)
+      // (Classic: tougher by a little every stage, up to the last stage of a Full game)
+      const hpScale = this.classic ? 1 + Math.min(this.tier, CLASSIC.tierMax) * CLASSIC.hpPerTier : (1 + this.tier * 0.42) * (this.pacts.chaos ? 1.3 : 1);
       const spT = Math.min(this.tier, 6); // (speeds stop climbing after a while; health keeps going)
       const e = {
         id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
@@ -1547,10 +1630,15 @@
         }
       }
       if (docked || this.phase === 'cleared') return;
-      if (W.beam && cd('beam', E.beam ? 0.15 : W.beam >= 3 ? 0.18 : 0.24)) {
-        const lanes = E.beam ? [-32, -16, 0, 16, 32] : W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
+      // (Classic: below the Mega Grin, the gun fans out one more beam at every level)
+      const cg = this.classic && !E.beam ? CLASSIC_GUN[clamp(W.beam || 1, 1, 5) - 1] : null;
+      if (W.beam && cd('beam', cg ? cg[0] : E.beam ? 0.15 : W.beam >= 3 ? 0.18 : 0.24)) {
         p.recoil = 1;
-        for (const o of lanes) shot(p.x + o, p.y - 26, 0, -1000, E.beam ? 1.6 : 1, E.beam ? { pierce: 5, kind: 'mega', r: 9 } : { pierce: W.beam >= 5 ? 2 : 0 });
+        if (cg) for (const [o, vx] of cg[1]) shot(p.x + o, p.y - 26, vx, -1000, 1);
+        else {
+          const lanes = E.beam ? [-32, -16, 0, 16, 32] : W.beam >= 4 ? [-14, 0, 14] : W.beam >= 2 ? [-8, 8] : [0];
+          for (const o of lanes) shot(p.x + o, p.y - 26, 0, -1000, E.beam ? (this.classic ? CLASSIC.megaDmg : 1.6) : 1, E.beam ? { pierce: 5, kind: 'mega', r: 9 } : { pierce: W.beam >= 5 ? 2 : 0 });
+        }
         // Starlight: every other volley throws a pair of stars too
         if (this.syn.starlight && (this.starTick = (this.starTick || 0) + 1) % 2 === 0) for (const s of [-1, 1]) shot(p.x + s * 10, p.y - 22, s * 240, -780, 0.8, { kind: 'star', r: 8 });
         this.emit({ type: 'sfx', name: 'pew', quiet: true, x: p.x });
@@ -1799,7 +1887,9 @@
       this.chainT = CHAIN_WINDOW + (this.passives.streak || 0) * 0.5;
       this.bestChain = Math.max(this.bestChain, this.chain);
       const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1) * (e.small ? 0.4 : 1);
-      this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1));
+      // (Classic's spread gun mows down far more, so each kill there is worth a little less: scores, and the hat
+      // tickets they win, come out about the same in both modes)
+      this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1) * (this.classic ? CLASSIC.killPts : 1));
       if (e.kind === 'mine' && !this.noPop) {
         // a mine bursts into a ring of bullets (shoot it from afar)
         const off = this.rand(0, Math.PI);
@@ -1818,14 +1908,16 @@
           bit.vy = Math.max(60, e.vy * 0.8);
         }
       }
-      const steal = HEROES[this.hero].lifesteal;
+      const steal = !this.classic && HEROES[this.hero].lifesteal; // (in Classic the heroes are just faces)
       if (steal && this.kills % steal === 0 && this.hearts < this.maxHearts) {
         this.hearts += 1;
         this.emit({ type: 'text', text: '🩸 +1 ❤️', x: this.player.x, y: this.player.y - 50, color: '#ff6b81' });
       }
       if (e.elite) {
-        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 2, x: e.x + this.rand(-30, 30), y: e.y, vx: this.rand(-120, 120), vy: this.rand(-200, -60), t: 0, life: 10 });
-        if (this.random() < 0.3) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+        if (!this.classic) {
+          for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 2, x: e.x + this.rand(-30, 30), y: e.y, vx: this.rand(-120, 120), vy: this.rand(-200, -60), t: 0, life: 10 });
+          if (this.random() < 0.3) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+        }
         this.emit({ type: 'text', text: 'ELITE!', x: e.x, y: e.y - 30, color: '#ffd23f', big: true });
       }
       // a defused bomb: no blast
@@ -1844,11 +1936,14 @@
       if (this.relics.bone && this.random() < 0.01) this.pickups.push({ id: this.nextId++, kind: 'heart', x: e.x, y: e.y, vx: 0, vy: -60, t: 0, life: 10 });
       this.burst(e, 14);
       this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true, x: e.x });
-      // drops: XP always, sometimes a coin, now and then a gift
-      const luck = this.passives.luck || 0;
-      this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: e.small ? 1 : def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
-      if (this.random() < 0.32 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
-      if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+      // drops: XP always, sometimes a coin, now and then a gift (Classic: now and then a 🆙, and that is all)
+      if (this.classic) this.classicDrop(e);
+      else {
+        const luck = this.passives.luck || 0;
+        this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: e.small ? 1 : def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
+        if (this.random() < 0.32 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
+        if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+      }
       // streaks send things at your target all by themselves
       for (const [at, kind, n] of STREAK_ATTACKS) {
         if (this.chain >= at && this.streakSent < at) {
@@ -1895,10 +1990,16 @@
       this.emit({ type: 'bossDown', boss: b.id });
       this.emit({ type: 'sfx', name: 'bossdown' });
       this.emit({ type: 'flash' });
-      // a shower of loot
-      for (let i = 0; i < 14; i++) this.pickups.push({ id: this.nextId++, kind: i % 3 ? 'gem5' : 'coin', value: i % 3 ? 5 : 3, x: b.x + this.rand(-60, 60), y: b.y + this.rand(-40, 40), vx: this.rand(-160, 160), vy: this.rand(-200, 0), t: 0, life: 14 });
+      if (this.classic) {
+        // Classic: the boss leaves a 🆙 and a ❤️, and both fly straight to you
+        this.dropUp(b.x - 30, b.y, { vx: -90, vy: -220, pop: 0.6, home: true, life: 60 });
+        this.pickups.push({ id: this.nextId++, kind: 'heart', x: clamp(b.x + 30, 30, FIELD.w - 30), y: clamp(b.y, 30, FIELD.h - 60), vx: 90, vy: -220, t: 0, life: 60, pop: 0.6, home: true });
+      } else {
+        // a shower of loot
+        for (let i = 0; i < 14; i++) this.pickups.push({ id: this.nextId++, kind: i % 3 ? 'gem5' : 'coin', value: i % 3 ? 5 : 3, x: b.x + this.rand(-60, 60), y: b.y + this.rand(-40, 40), vx: this.rand(-160, 160), vy: this.rand(-200, 0), t: 0, life: 14 });
+      }
       // and a treasure chest 🧰: open it for a relic (rarer ones later in the game)
-      if (!b.def.final) {
+      if (!b.def.final && !this.classic) {
         const roll = this.random();
         const rarity = roll < 0.05 + this.tier * 0.035 ? 'legendary' : roll < 0.4 + this.tier * 0.055 ? 'rare' : 'common';
         this.pickups.push({ id: this.nextId++, kind: 'chest', rarity, x: clamp(b.x, 80, FIELD.w - 80), y: clamp(b.y, 60, 400), vx: 0, vy: 0, t: 0, life: 999 });
@@ -2146,12 +2247,14 @@
           const sp = this.rand(260, 520) * speed;
           b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + this.rand(0.5, 1.1) };
         }
+        // (in Classic, where your gun only shoots up, it keeps to the top of the screen like an old arcade boss)
+        const low = this.classic ? FIELD.h * CLASSIC.bossLow : FIELD.h - b.r - 40;
         b.x += b.dash.vx * dt;
         b.y += b.dash.vy * dt;
         if (b.x < b.r || b.x > FIELD.w - b.r) b.dash.vx *= -1;
-        if (b.y < b.r || b.y > FIELD.h - b.r - 40) b.dash.vy *= -1;
+        if (b.y < b.r || b.y > low) b.dash.vy *= -1;
         b.x = clamp(b.x, b.r, FIELD.w - b.r);
-        b.y = clamp(b.y, b.r, FIELD.h - b.r - 40);
+        b.y = clamp(b.y, b.r, low);
       }
       // attacks
       b.attacks.forEach(([kind, every, o], i) => {
@@ -2318,7 +2421,11 @@
       const p = this.player;
       this.foes = this.foes.filter((f) => Math.hypot(f.x - p.x, f.y - p.y) > radius);
       for (const e of this.enemies) {
-        if (e.kind === 'bomb') continue;
+        if (e.kind === 'bomb') {
+          // a blast or a fire right where you are goes out (or it would just hit you again a moment later)
+          if (e.stage !== 'fuse' && Math.hypot(e.x - p.x, e.y - p.y) < radius) e.gone = true;
+          continue;
+        }
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d > radius * 0.9 || d < 1) continue;
         const push = (radius * 0.9 - d + 40) / d;
@@ -2334,18 +2441,21 @@
     hurtPlayer(by) {
       const p = this.player;
       if (p.inv > 0 || !this.alive || this.docked) return;
+      // a shield (or the Teddy Bear) takes the hit, then clears the space around you and keeps you safe for a moment:
+      // otherwise whatever hit you (a bomb's fire, a boss you are touching) hits again a moment later and takes the
+      // heart, and your multiplier, after all
       if (this.shield > 0) {
         this.shield -= 1;
-        p.inv = 1.2;
-        this.breathingRoom(110);
-        this.emit({ type: 'shieldPop' });
+        p.inv = 1.5;
+        this.breathingRoom(150);
+        this.emit({ type: 'shieldPop', mult: this.noHitMult() });
         this.emit({ type: 'sfx', name: 'shield', x: p.x });
         return;
       }
       // the Teddy Bear shrugs off one hit in seven
       if (this.relics.teddy && this.random() < 1 / 7) {
-        p.inv = 1.2;
-        this.breathingRoom(110);
+        p.inv = 1.5;
+        this.breathingRoom(150);
         this.emit({ type: 'teddy', x: p.x, y: p.y });
         this.emit({ type: 'sfx', name: 'shield', x: p.x });
         return;
@@ -2361,6 +2471,12 @@
       this.emit({ type: 'hurt', by, hearts: this.hearts });
       this.emit({ type: 'shake', n: 16 });
       this.emit({ type: 'sfx', name: 'hurt', x: p.x });
+      if (this.classic && this.hearts > 0 && this.gun() > 1) {
+        // Classic: a hit knocks a level off your gun, and its 🆙 pops out of you: catch it again!
+        this.setGun(this.gun() - 1);
+        this.dropUp(p.x, p.y - 20, { vx: this.random() < 0.5 ? -150 : 150, vy: -330, pop: 0.7, life: 8 });
+        this.emit({ type: 'gunDown', level: this.gun(), x: p.x, y: p.y });
+      }
       if (this.hearts <= 0 && this.relics.chick && !this.chick) {
         // the Phoenix Egg hatches: you are back, with 2 hearts
         this.chick = true;
@@ -2409,9 +2525,20 @@
         }
         const d = Math.hypot(k.x - p.x, k.y - p.y);
         const popping = k.pop && k.t < k.pop; // (loot bursting out of a chest flies free for a moment)
-        if (k.kind !== 'box' && d < magnet && !popping) {
+        if (k.kind === 'up' && !k.home) {
+          // (Classic) a 🆙 drifts down slowly, swaying, never pulled in: you have to catch it
+          k.vx *= Math.pow(0.25, dt);
+          k.vy += (55 - k.vy) * Math.min(1, dt * 1.6);
+          k.x = clamp(k.x + (k.vx + Math.sin(k.t * 2.4 + k.id) * 45) * dt, 24, FIELD.w - 24);
+          k.y = Math.max(24, k.y + k.vy * dt);
+          if (d < PLAYER.r + 30 && !popping && this.alive) this.collect(k);
+          if (k.t > k.life || k.y > FIELD.h + 20) k.gone = true;
+          continue;
+        }
+        if (k.kind !== 'box' && (d < magnet || k.home) && !popping) {
+          // (`home`: it comes to you from anywhere)
           const a = Math.atan2(p.y - k.y, p.x - k.x);
-          const sp = 320 + (magnet - d) * 3;
+          const sp = (k.home ? 600 : 320) + Math.max(0, magnet - d) * 3;
           k.vx = Math.cos(a) * sp;
           k.vy = Math.sin(a) * sp;
         } else {
@@ -2440,7 +2567,7 @@
         this.chain += 1;
         this.chainT = CHAIN_WINDOW + 1;
         this.addScore(SCORE.hand * (1 + Math.min(this.chain, 50) * 0.04));
-        this.coins += 2;
+        if (!this.classic) this.coins += 2;
         this.player.squash = 1;
         // every second high-five heals a heart
         // (every one with the Lucky Glove; none at all after the Zombie Deal)
@@ -2455,13 +2582,27 @@
         this.emit({ type: 'highfive', x: k.x, y: k.y });
         this.emit({ type: 'sfx', name: 'pop', x: k.x });
       } else if (k.kind === 'heart') {
-        // a heart from the Lucky Bone (coins instead when you are full)
+        // a heart from the Lucky Bone or a Classic boss (coins, or points, instead when you are full)
         if (this.hearts < this.maxHearts) {
           this.hearts += 1;
           this.emit({ type: 'healed', x: k.x, y: k.y });
+        } else if (this.classic) {
+          this.addScore(CLASSIC.upBonus / 2);
+          this.emit({ type: 'text', text: `❤️ +${CLASSIC.upBonus / 2}`, x: k.x, y: k.y - 30, color: '#ff9ab0' });
         } else {
           this.coins += 3;
           this.emit({ type: 'text', text: '+3 🪙', x: k.x, y: k.y - 30, color: '#ffe14d' });
+        }
+      } else if (k.kind === 'up') {
+        // (Classic) your gun goes up a level; already at full power, it pays out instead
+        if (this.gun() < CLASSIC.gunMax) {
+          this.setGun(this.gun() + 1);
+          this.emit({ type: 'gunUp', level: this.gun(), x: k.x, y: k.y });
+          this.emit({ type: 'sfx', name: 'levelup' });
+        } else {
+          this.addScore(CLASSIC.upBonus);
+          this.emit({ type: 'text', text: `MAX POWER +${CLASSIC.upBonus}`, x: k.x, y: k.y - 30, color: '#ffe14d', big: true });
+          this.emit({ type: 'sfx', name: 'chime' });
         }
       } else if (k.kind === 'box') {
         const pool = this.random() < 0.6 ? ATTACK_IDS : POWER_IDS.filter((x) => !POWERS[x].attack);
@@ -2572,7 +2713,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, tierFor,
+    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,

@@ -6,6 +6,9 @@ const R = EmojiRules;
 const { FIELD, DOCK_H, AREA } = R;
 
 export const FONT = "'Baloo 2', 'Segoe UI', system-ui, sans-serif";
+// Classic mode's arcade lettering (a pixel font; it falls back to a plain monospace until it has loaded)
+export const PIXEL = "'Press Start 2P', 'Courier New', monospace";
+if (typeof document !== 'undefined' && document.fonts) document.fonts.load("20px 'Press Start 2P'").catch(() => {});
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
 // ---------------------------------------------------------------------------
@@ -441,6 +444,19 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.shadowBlur = 18;
       emo(ctx, k, '❤️', q.x, q.y + bob, 32 * (1 + Math.sin(t * 9) * 0.1), { alpha: fade });
       ctx.restore();
+    } else if (q.kind === 'up') {
+      // (Classic) a 🆙: a glowing badge in a pulsing ring (it blinks when it is about to go)
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = `rgba(125,255,176,${0.5 + Math.sin(t * 8 + q.id) * 0.3})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(q.x, q.y + bob, 32 + Math.sin(t * 6 + q.id) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowColor = '#7dffb0';
+      ctx.shadowBlur = 26;
+      emo(ctx, k, '🆙', q.x, q.y + bob, 46 * (1 + Math.sin(t * 8 + q.id) * 0.07), { rot: Math.sin(t * 3 + q.id) * 0.12, alpha: fade });
+      ctx.restore();
     } else if (q.kind === 'chest') drawChest(ctx, k, q, t);
     else if (q.kind === 'shrine') drawShrine(ctx, k, q, t, a, fade);
   }
@@ -631,6 +647,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.roundRect(s.x - 2, s.y - 16, 4, 34, 2);
       ctx.fill();
     } else if (s.kind === 'beam') {
+      // (a beam fanning out sideways, as Classic's gun does, leans the way it flies)
+      const tilt = s.vx ? Math.atan2(s.vx, -s.vy) : 0;
+      if (tilt) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(tilt);
+        ctx.translate(-s.x, -s.y);
+      }
       const tg = ctx.createLinearGradient(0, s.y, 0, s.y + 70);
       tg.addColorStop(0, 'rgba(255,220,100,0.35)');
       tg.addColorStop(1, 'rgba(255,220,100,0)');
@@ -640,6 +664,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fillRect(s.x - 5, s.y - 14, 10, 28);
       ctx.fillStyle = '#fff6c8';
       ctx.fillRect(s.x - 2, s.y - 11, 4, 22);
+      if (tilt) ctx.restore();
     } else if (s.kind === 'option') {
       ctx.fillStyle = 'rgba(120,220,255,0.4)';
       ctx.fillRect(s.x - 3, s.y - 10, 6, 22);
@@ -764,8 +789,11 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   }
 
-  // ---- the shop strip ----
-  drawDock(ctx, k, a, t, hold);
+  // ---- the shop strip (Classic: scanlines over the field, and an arcade status bar instead) ----
+  if (a.classic) {
+    drawScanlines(ctx, t);
+    drawClassicBar(ctx, k, a, t);
+  } else drawDock(ctx, k, a, t, hold);
 
   // ---- the upgrade cards (the break) ----
   if (onCards) {
@@ -778,7 +806,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   ctx.save();
   rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
   ctx.lineWidth = 4;
-  ctx.strokeStyle = a.effects.mirror ? '#a77dff' : a.boss ? 'rgba(255,90,140,0.8)' : 'rgba(140,200,255,0.55)';
+  ctx.strokeStyle = a.effects.mirror ? '#a77dff' : a.boss ? 'rgba(255,90,140,0.8)' : a.classic ? 'rgba(125,255,176,0.6)' : 'rgba(140,200,255,0.55)';
   ctx.shadowColor = ctx.strokeStyle;
   ctx.shadowBlur = 18;
   ctx.stroke();
@@ -1183,6 +1211,50 @@ function drawPlayer(ctx, k, a, t) {
   }
 }
 
+// (Classic) fine dark lines across the field, a soft band rolling down and darker corners: an old arcade screen
+function drawScanlines(ctx, t) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.13)';
+  for (let yy = 0; yy < FIELD.h; yy += 3) ctx.fillRect(0, yy, FIELD.w, 1);
+  const y = ((t * 90) % (FIELD.h + 300)) - 150;
+  const g = ctx.createLinearGradient(0, y - 80, 0, y + 80);
+  g.addColorStop(0, 'rgba(255,255,255,0)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.04)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, y - 80, FIELD.w, 160);
+  const vg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.36, FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.74);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, FIELD.w, FIELD.h);
+  ctx.restore();
+}
+
+// (Classic) the status bar under the field: your score, your gun's power and your bombs, in arcade lettering
+function drawClassicBar(ctx, k, a, t) {
+  const y = FIELD.h;
+  ctx.fillStyle = '#07051a';
+  ctx.fillRect(0, y, FIELD.w, DOCK_H);
+  ctx.fillStyle = '#7dffb0';
+  ctx.fillRect(0, y, FIELD.w, 3);
+  const pix = { font: PIXEL, weight: 400 };
+  // the score, like the old machines: six digits at least
+  text(ctx, '1UP', 26, y + 34, 16, { ...pix, align: 'left', color: Math.floor(t * 2) % 2 ? '#ff5a5a' : '#ffb0b0' });
+  text(ctx, String(Math.max(0, Math.round(a.score))).padStart(6, '0'), 26, y + 74, 24, { ...pix, align: 'left', color: '#ffffff' });
+  // the gun: six little bars
+  const gun = a.gun ? a.gun() : 1;
+  const gx = FIELD.w / 2 - 70;
+  text(ctx, 'POWER', FIELD.w / 2, y + 34, 16, { ...pix, color: gun >= R.CLASSIC.gunMax ? '#ffe14d' : '#7dffb0' });
+  for (let i = 0; i < R.CLASSIC.gunMax; i++) {
+    ctx.fillStyle = i < gun ? (i === R.CLASSIC.gunMax - 1 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.14)';
+    ctx.fillRect(gx + i * 24, y + 60 - i * 2, 18, 24 + i * 2);
+  }
+  // the bombs
+  text(ctx, 'BOMB', FIELD.w - 26, y + 34, 16, { ...pix, align: 'right', color: '#ffe14d' });
+  for (let i = 0; i < Math.min(Math.max(a.bombs, R.CLASSIC.bombs), 5); i++) emo(ctx, k, '💣', FIELD.w - 40 - i * 36, y + 74, 32, { alpha: i < a.bombs ? 1 : 0.2 });
+}
+
 function drawDock(ctx, k, a, t, hold) {
   const y = FIELD.h;
   const g = ctx.createLinearGradient(0, y, 0, y + DOCK_H);
@@ -1554,7 +1626,7 @@ export function drawArenaOverlay(ctx, k, a, banner, t) {
     ctx.translate(FIELD.w / 2, banner.y || FIELD.h * 0.38);
     ctx.scale(0.6 + 0.4 * s, 0.6 + 0.4 * s);
     if (banner.icon) emo(ctx, k, banner.icon, 0, -84, 96, { rot: Math.sin(t * 6) * 0.1 });
-    text(ctx, banner.text, 0, 0, banner.size || 54, { color: banner.color || '#fff' });
+    text(ctx, banner.text, 0, 0, banner.size || 54, { color: banner.color || '#fff', ...(banner.font ? { font: banner.font, weight: 400 } : {}) });
     if (banner.sub) text(ctx, banner.sub, 0, 50, 26, { color: '#ffd6f2', weight: 700 });
     ctx.restore();
   }

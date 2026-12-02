@@ -3,6 +3,36 @@
 `/emoji` — a 1–12 player emoji shooter battle royale, grown out of *The Emoji Game: Remastered* (same emoji, the
 purple-and-blue party look, its two tunes and its laugh).
 
+## Two modes: 🎉 Party and 🕹️ Classic
+Picked on the home screen (Play vs robots) and by the host in the lobby (`settings.mode`; `engine.MODES`).
+**Party** is everything below. **Classic** is the simple old arcade game (`R.CLASSIC`, `arena.classic`):
+- **Everybody is Smiley** 😀 (`Arena` forces the hero; `engine.heroOf` shows Smiley in the match and the results,
+  and everybody's own pick is kept for the next Party match). No hero picker in Classic, at home or in the lobby.
+- **One gun** that powers up: catch a **🆙** and it goes up a level, one more beam each time, fanning out wider
+  (`CLASSIC_GUN`, levels 1-5), and level 6 is the 😁 **Mega Grin** (five piercing lasers). 🆙 come from a **kill
+  bar** (`upNeed()`: 20 kills, then 20 more every level), now and then a golden elite (20%), and every boss (a 🆙 and
+  a ❤️ fly straight to you). A 🆙 at full power is +500. **A hit costs a heart and a level, but the 🆙 pops out** and
+  you can catch it again.
+- **Five hearts, three bombs** a stage; **every button is the bomb** (click, Space, X, right-click; 0.6 s between
+  two). No XP, cards, coins, shop, gifts, specials, relics, chests, deals, synergies, shrines or twists; no dock at
+  the bottom (the whole field is yours). High-fives still heal (every second one).
+- **The hand-made stages in their usual order** (`classicPlan`, no surprise events or boss twists), and 5-second
+  breaks. Enemies get 12% tougher a stage and bosses a little, both only up to the last stage of a Full game
+  (`tierMax`), so Extended is longer, not crueller. The Sweaty Aubergine keeps to the top 80% of the screen
+  (`bossLow`): your gun only shoots up.
+- Classic kills are worth 0.75 of Party's (the spread gun mows down far more), so scores, and the hat tickets they
+  win, come out about the same. Beating the final boss ascends you just the same: *you have ascended, you have
+  become stone*.
+- The look: a CRT (scanlines, a rolling band, a vignette), a green frame, an arcade status bar at the bottom
+  (blinking 1UP, six-digit score, POWER, BOMB) in the Press Start 2P pixel font, chiptune music (`chipboss`,
+  `chipfinal`, `chipbreak`), and a big simple side panel: hearts, the POWER meter with the next-🆙 bar, the bomb
+  button and the streak. Results show the gun's power as six bars.
+- Balance (robots, `sim` runs): Full, about half the robots ascend (Party about 40%); Extended about a quarter (as
+  Party); median scores about the same as Party.
+
+**Shields** (both modes): a shield that takes a hit puts out bomb fire and clears bullets around you
+(`breathingRoom`) and keeps you safe for 1.5 s, so the no-hit multiplier really survives it.
+
 ## Every game is different (procedural)
 - The server picks a **seed** for every match (`engine.start`); from it, the same everywhere (clients, server,
   robots), `rules.js` generates:

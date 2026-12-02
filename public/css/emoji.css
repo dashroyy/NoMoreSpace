@@ -361,6 +361,19 @@ input:focus {
 .hero.small {
   padding: 6px 4px;
 }
+/* (Classic) no picking: just Smiley, the ship everybody flies */
+.heroes.solo {
+  grid-template-columns: minmax(0, 220px);
+  justify-content: center;
+}
+.hero.classic-ship,
+.hero.classic-ship:hover {
+  cursor: default;
+  transform: none;
+  border-color: var(--green);
+  background: rgba(125, 255, 176, 0.14);
+  box-shadow: 0 0 24px rgba(125, 255, 176, 0.35);
+}
 .hero.small .hero-face {
   font-size: 44px;
 }
@@ -408,6 +421,66 @@ input:focus {
 }
 .lobby-len button:disabled {
   cursor: default;
+}
+/* the two ways to play: Party (everything) and Classic (the simple old arcade game) */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mode {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 8px 12px;
+  color: var(--soft);
+  background: rgba(0, 0, 0, 0.25);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.mode b {
+  font-size: 26px;
+  line-height: 1.1;
+  color: #fff;
+}
+.mode span:not(.big) {
+  font-size: 16px;
+  font-weight: 700;
+}
+.mode .big {
+  font-size: 46px;
+  line-height: 1.1;
+}
+.mode:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.mode.on {
+  color: #fff;
+  border-color: var(--yellow);
+  background: rgba(255, 225, 77, 0.18);
+}
+.mode[data-mode='classic'].on {
+  border-color: var(--green);
+  background: rgba(125, 255, 176, 0.16);
+}
+.mode[data-mode='classic'] b {
+  font-family: 'Press Start 2P', 'Courier New', monospace;
+  font-size: 17px;
+  font-weight: 400;
+  margin: 6px 0 4px;
+}
+.mode:disabled {
+  cursor: default;
+}
+.mode:disabled:not(.on) {
+  opacity: 0.45;
+}
+.lobby-modes {
+  width: min(640px, 100%);
+  margin: 0 auto;
 }
 .actions {
   display: grid;
@@ -1329,6 +1402,32 @@ body[data-screen='game'] .mute {
   gap: 22px;
   font-size: 26px;
   font-weight: 800;
+}
+/* (Classic) the gun's power, as six bars that grow taller like the in-game meter */
+.gun-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 46px;
+}
+.gun-bars i {
+  width: 16px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.gun-bars i:nth-child(1) { height: 36%; }
+.gun-bars i:nth-child(2) { height: 48%; }
+.gun-bars i:nth-child(3) { height: 60%; }
+.gun-bars i:nth-child(4) { height: 72%; }
+.gun-bars i:nth-child(5) { height: 86%; }
+.gun-bars i:nth-child(6) { height: 100%; }
+.gun-bars i.on {
+  background: var(--green);
+  box-shadow: 0 0 10px rgba(125, 255, 176, 0.6);
+}
+.gun-bars i.on.max {
+  background: var(--pink);
+  box-shadow: 0 0 14px rgba(255, 122, 217, 0.8);
 }
 .rar-common {
   color: #7fd8ff;

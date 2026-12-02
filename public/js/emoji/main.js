@@ -12,6 +12,14 @@ const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#
 let hero = R.HEROES[saved.get('hero')] ? saved.get('hero') : 'classic';
 let length = ['quick', 'full', 'extended'].includes(saved.get('length')) ? saved.get('length') : 'full';
 const LENGTH_LABELS = { quick: '⚡ Quick · 3', full: '🏆 Full · 6', extended: '🌌 Extended · 9' };
+// the two ways to play: everything, or the simple old arcade game
+let mode = saved.get('mode') === 'classic' ? 'classic' : 'party';
+const MODES = [
+  ['party', '🎉', 'Party', 'Upgrades, shop and treasure'],
+  ['classic', '🕹️', 'Classic', 'Just shoot, dodge and power up'],
+];
+const modeButtons = (on, { disabled = false } = {}) =>
+  MODES.map(([id, icon, name, line]) => `<button data-mode="${id}" class="mode${on === id ? ' on' : ''}" aria-pressed="${on === id}" ${disabled ? 'disabled' : ''}><span class="big">${icon}</span><b>${name}</b><span>${line}</span></button>`).join('');
 let shown = null;
 
 // hats: won with tickets 🎟️ (every game pays out some), worn just for fun
@@ -89,6 +97,23 @@ function bindHeroes(root) {
   );
 }
 
+// the hero picker on the home screen; in Classic, just Smiley (everybody flies the same ship)
+function heroPick() {
+  if (mode === 'classic') return `<div class="heroes solo">${classicShip()}</div>`;
+  return `<div class="pick-title">Pick your hero</div>
+        <div class="heroes">${R.HERO_IDS.map((id) => heroCard(id)).join('')}</div>
+        <div class="hero-info">${heroInfo(hero)}</div>`;
+}
+function classicShip() {
+  const h = R.HEROES.classic;
+  return `<div class="hero on classic-ship" title="Everybody flies Smiley in Classic">
+    <span class="hero-face">${h.icon}</span>
+    <span class="hero-name">${esc(h.name)}</span>
+    <span class="hero-stats"><span title="Hearts">${'❤️'.repeat(R.CLASSIC.hearts)}</span></span>
+    <span class="hero-kit"><span class="chip" title="${esc(R.WEAPONS.beam.name)}">${R.WEAPONS.beam.icon}</span><span class="chip" title="Bombs">💣</span></span>
+  </div>`;
+}
+
 function heroInfo(id) {
   const h = R.HEROES[id];
   return `<span class="big">${h.special.icon}</span><span><b>${esc(h.special.name)}</b><br>${esc(h.special.text)}</span>`;
@@ -111,9 +136,8 @@ function renderHome() {
       </header>
       <div class="home-card">
         <label class="name"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" value="${esc(saved.get('name', ''))}" placeholder="Smiley" /></label>
-        <div class="pick-title">Pick your hero</div>
-        <div class="heroes">${R.HERO_IDS.map((id) => heroCard(id)).join('')}</div>
-        <div class="hero-info">${heroInfo(hero)}</div>
+        <div class="hero-pick">${heroPick()}</div>
+        <div class="modes">${modeButtons(mode)}</div>
         <div class="len">
           ${['quick', 'full', 'extended'].map((l) => `<button data-len="${l}" class="${length === l ? 'on' : ''}">${LENGTH_LABELS[l]}</button>`).join('')}
         </div>
@@ -146,11 +170,27 @@ function renderHome() {
       S.sfx('click');
     }),
   );
-  $('#practice').addEventListener('click', () => attempt(() => send('create', { name: name(), hero, hat: myHat(), practice: true, bots: 7, length })));
+  screens.home.querySelectorAll('[data-mode]').forEach((b) =>
+    b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      saved.set('mode', mode);
+      screens.home.querySelectorAll('[data-mode]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', x === b);
+      });
+      // (Classic has no heroes to pick: everybody is Smiley)
+      const pick = screens.home.querySelector('.hero-pick');
+      pick.innerHTML = heroPick();
+      bindHeroes(pick);
+      S.unlock();
+      S.sfx('click');
+    }),
+  );
+  $('#practice').addEventListener('click', () => attempt(() => send('create', { name: name(), hero, hat: myHat(), practice: true, bots: 7, length, mode })));
   $('#create').addEventListener('click', () =>
     attempt(async () => {
       await send('create', { name: name(), hero, hat: myHat() });
-      await send('settings', { length }).catch(() => {});
+      await send('settings', { length, mode }).catch(() => {});
     }),
   );
   $('#join').addEventListener('submit', (e) => {
@@ -221,6 +261,7 @@ const WIKI_TABS = [
   ['effects', '🌀', 'Effects'],
   ['twists', '🎲', 'Twists'],
   ['scoring', '🏆', 'Scoring'],
+  ['classic', '🕹️', 'Classic'],
 ];
 const card = (icon, name, line, extra = '') => `<div class="wcard"><span class="wicon">${icon}</span><b>${esc(name)}</b>${line ? `<span class="wline">${esc(line)}</span>` : ''}${extra}</div>`;
 
@@ -312,6 +353,20 @@ function wikiPage(tab) {
       card('⛩️', 'Shrine', 'Hover over it with the coins: a relic, gifts, a heal... or nothing'),
       card('🔥', 'Combo', 'The big number on the right: kills in a row. Keep it going!'),
     ].join('');
+  if (tab === 'classic')
+    return (
+      `<p class="wnote">🕹️ The simple game, like the old arcades: everybody flies the same ship, with no cards, shop, treasure, specials or surprises</p>` +
+      [
+        card(R.HEROES.classic.icon, 'Smiley', `Everybody flies Smiley: ${'❤️'.repeat(R.CLASSIC.hearts)}, one gun, ${R.CLASSIC.bombs} 💣`),
+        card('🆙', 'Power up', 'Catch it: your gun goes up a level. Kills fill the bar that drops one (a longer bar every level), golden elites sometimes drop one, and every boss gives one'),
+        card('😁', 'Mega Grin', 'Every level adds a beam. Level 6: five piercing lasers. More 🆙 after that: bonus points'),
+        card('💔', 'Power down', 'A hit costs a heart and a level, but the 🆙 pops out: catch it again!'),
+        card('💣', 'Bombs', `${R.CLASSIC.bombs} every round. Click, Space or X: every bullet vanishes`),
+        card('👋', 'High five', 'Every 2nd one heals ❤️'),
+        card('🏆', 'Bosses', 'Beat one: a 🆙 and a ❤️ fly to you'),
+        card('🔥', 'Streaks', 'Kills in a row still send 💩💣🍆 at your target'),
+      ].join('')
+    );
   if (tab === 'twists')
     return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
   // scoring
@@ -377,6 +432,7 @@ function howTo() {
       <div><span class="big">🩹</span><b>Weakest</b><span>fewest hearts</span></div>
     </div>
     <p class="hint">🎲 Every game is different: new stage order, new surprises, new boss twists.</p>
+    <p class="hint">🕹️ <b>Classic</b>: the simple game. Everybody is Smiley 😀 with one gun: catch 🆙 to power it up, a hit knocks it down (catch it again!). Every button is a 💣. No cards, no shop.</p>
     <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
@@ -392,8 +448,9 @@ function renderLobby(st) {
   const isHost = you.isHost;
   const link = `${location.origin}/emoji?join=${st.code}`;
   const slots = [];
+  const classic = st.settings.mode === 'classic'; // (everybody is Smiley)
   for (const p of st.players) {
-    const h = R.HEROES[p.hero] || R.HEROES.classic;
+    const h = classic ? R.HEROES.classic : R.HEROES[p.hero] || R.HEROES.classic;
     slots.push(`<div class="seat${p.id === store.me ? ' me' : ''}${p.connected || p.isBot ? '' : ' away'}">
       <span class="seat-face">${withHat(h.icon, p.hat)}</span>
       <span class="seat-name">${esc(p.name)}</span>
@@ -419,16 +476,21 @@ function renderLobby(st) {
             .join('')}
         </div>
       </div>
-      <div class="mutators" aria-label="This match's twist">
+      <div class="modes lobby-modes">${modeButtons(st.settings.mode === 'classic' ? 'classic' : 'party', { disabled: !isHost })}</div>
+      ${
+        st.settings.mode === 'classic'
+          ? ''
+          : `<div class="mutators" aria-label="This match's twist">
         ${['random', 'none', ...R.MUTATOR_IDS]
           .map((id) => {
             const m = R.MUTATORS[id] || { icon: id === 'random' ? '🎲' : '🚫', name: id === 'random' ? 'Surprise' : 'No twist', text: '' };
             return `<button data-mut="${id}" class="mut${st.settings.mutator === id ? ' on' : ''}" ${isHost ? '' : 'disabled'} title="${esc(m.text)}"><span class="big">${m.icon}</span><span>${esc(m.name)}</span></button>`;
           })
           .join('')}
-      </div>
+      </div>`
+      }
       <div class="seats">${slots.join('')}</div>
-      ${you.spectator ? '<div class="watching">👀 You are watching this match</div>' : `<div class="lobby-heroes">${R.HERO_IDS.map((id) => heroCard(id, { small: true })).join('')}</div>`}
+      ${you.spectator ? '<div class="watching">👀 You are watching this match</div>' : classic ? '' : `<div class="lobby-heroes">${R.HERO_IDS.map((id) => heroCard(id, { small: true })).join('')}</div>`}
       <div class="lobby-go">
         ${isHost ? `<button id="start" class="btn huge yellow">▶ START</button>` : '<div class="wait">Waiting for the host to start…</div>'}
       </div>
@@ -449,6 +511,7 @@ function renderLobby(st) {
   screens.lobby.querySelectorAll('[data-kick]').forEach((b) => b.addEventListener('click', () => attempt(() => send('remove-bot', { id: b.dataset.kick }))));
   screens.lobby.querySelectorAll('[data-len]').forEach((b) => b.addEventListener('click', () => attempt(() => send('settings', { length: b.dataset.len }))));
   screens.lobby.querySelectorAll('[data-mut]').forEach((b) => b.addEventListener('click', () => attempt(() => send('settings', { mutator: b.dataset.mut }))));
+  screens.lobby.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => attempt(() => send('settings', { mode: b.dataset.mode }))));
 }
 
 // ---------------------------------------------------------------------------
@@ -495,9 +558,9 @@ function renderResults(st) {
         mine
           ? `<div class="mine">
         <span>#${mine.rank}</span>
-        <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span><span>⬆️ ${mine.level}</span>${mine.bestMult > 1 ? `<span>✖️${mine.bestMult}</span>` : ''}${mine.ascended ? '<span>🗿</span>' : ''}
+        <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span>${st.classic ? `<span>🆙 ${gunOf(mine)}</span>` : `<span>⬆️ ${mine.level}</span>`}${mine.bestMult > 1 ? `<span>✖️${mine.bestMult}</span>` : ''}${mine.ascended ? '<span>🗿</span>' : ''}
       </div>
-      ${runPanel(mine)}`
+      ${st.classic ? classicRun(mine) : runPanel(mine)}`
           : ''
       }
       ${gain ? `<div class="ticket-gain">+${gain.gained} 🎟️ <span>${tickets()} in all</span></div>` : ''}
@@ -525,6 +588,18 @@ function renderResults(st) {
     e.target.textContent = '✔ Wearing it';
     e.target.disabled = true;
   });
+}
+
+// (Classic) how strong your gun ended up: 1..5, and 6 for the Mega Grin
+const gunOf = (r) => Math.min(5, r.weapons?.beam || 1) + ((r.evolved || []).includes('beam') ? 1 : 0);
+function classicRun(r) {
+  const gun = gunOf(r);
+  const bars = Array.from({ length: R.CLASSIC.gunMax }, (_, i) => `<i class="${i < gun ? (i === R.CLASSIC.gunMax - 1 ? 'on max' : 'on') : ''}"></i>`).join('');
+  return `<div class="run">
+    <div class="run-title">🕹️ CLASSIC</div>
+    <div class="run-build"><span class="run-w${gun >= R.CLASSIC.gunMax ? ' evo' : ''}">${gun >= R.CLASSIC.gunMax ? '😁' : '✨'}</span><span class="gun-bars" title="Power ${gun}">${bars}</span></div>
+    <div class="run-stats"><span title="Best combo">🔥 ${r.bestChain || 0}</span><span title="Grazes">✨ ${r.grazes || 0}</span></div>
+  </div>`;
 }
 
 // Your run, roguelite style: what you built (weapons, relics, deals, synergies) and what did the damage

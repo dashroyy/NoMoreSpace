@@ -10,7 +10,9 @@ const MAX_PLAYERS = 12;
 const MIN_PLAYERS = 1;
 // which rounds are played, in order (Extended slips its three arcade stages in between, the Aubergine still last)
 const LENGTHS = { quick: [0, 2, 5], full: [0, 1, 2, 3, 4, 5], extended: [0, 1, 6, 2, 7, 3, 8, 4, 5] };
-const TIMES = { countdown: 4, bossMax: 45, cleared: 2.5, break: 14 }; // seconds
+// Party: everything (upgrades, shop, treasure, surprises, twists). Classic: the simple arcade game (see R.CLASSIC).
+const MODES = ['party', 'classic'];
+const TIMES = { countdown: 4, bossMax: 45, cleared: 2.5, break: 14, classicBreak: 5 }; // seconds (Classic has nothing to pick in its breaks)
 const TARGET_MODES = ['random', 'leader', 'revenge', 'weakest'];
 const KO_CREDIT_MS = 12_000; // an attack this recent earns the knockout
 const BOT_NAMES = ['Bleep', 'Giggles', 'Zippy', 'Noodle', 'Pickle', 'Sprocket', 'Wobble', 'Doodle', 'Biscuit', 'Gizmo', 'Fizz', 'Waffles', 'Bonbon', 'Turbo'];
@@ -26,7 +28,7 @@ class EmojiGame {
     this.players = [];
     this.spectators = [];
     this.hostId = null;
-    this.settings = { length: 'full', mutator: 'random' }; // mutator: 'random', 'none' or one of R.MUTATOR_IDS
+    this.settings = { length: 'full', mutator: 'random', mode: 'party' }; // mutator: 'random', 'none' or one of R.MUTATOR_IDS
     this.mutator = null; // the one in play this match
     this.chat = [];
     this.feed = []; // the kill feed: { t, kind, from, to, text }
@@ -45,6 +47,7 @@ class EmojiGame {
     this.seed = 0;
     this.order = null;
     this.planKey = null;
+    this.classic = false; // this match is Classic (set when it starts)
     for (const p of this.players) {
       p.alive = true;
       p.score = 0;
@@ -65,7 +68,7 @@ class EmojiGame {
 
   // everything about the current round (its enemies, surprises, boss and look), the same for every arena
   plan() {
-    if (!this.seed) return R.classicPlan(this.round, this.tier());
+    if (!this.seed || this.classic) return R.classicPlan(this.round, this.tier()); // (Classic: the hand-made stages)
     const key = `${this.roundIdx}:${this.round}`;
     if (this.planKey !== key) {
       this.planKey = key;
@@ -77,6 +80,17 @@ class EmojiGame {
   // how hard the current round is (see R.tierFor)
   tier() {
     return R.tierFor(this.rounds(), this.roundIdx);
+  }
+
+  // the break between rounds (Classic has no upgrades to pick, so it is only a breather)
+  // the hero a player flies in this match: their own pick, but everybody is Smiley in Classic (their pick is kept for
+  // the next Party match)
+  heroOf(p) {
+    return this.classic && this.phase !== 'lobby' ? 'classic' : p.hero;
+  }
+
+  breakTime() {
+    return this.classic ? TIMES.classicBreak : TIMES.break;
   }
 
   changed() {
@@ -162,6 +176,7 @@ class EmojiGame {
     if (this.phase !== 'lobby') throw new Error('Only in the lobby.');
     if (R.own(LENGTHS, s.length)) this.settings.length = s.length;
     if (s.mutator === 'random' || s.mutator === 'none' || R.own(R.MUTATORS, s.mutator)) this.settings.mutator = s.mutator;
+    if (MODES.includes(s.mode)) this.settings.mode = s.mode;
     this.changed();
   }
 
@@ -185,16 +200,19 @@ class EmojiGame {
     this.resetMatch();
     // a fresh game every time: the seed decides the stages, the waves, the bosses' twists, the look and the music
     this.seed = 1 + Math.floor(this.random() * 2 ** 31);
-    this.order = R.stageOrder(this.seed, (LENGTHS[this.settings.length] || LENGTHS.full).length);
+    this.classic = this.settings.mode === 'classic';
+    const stages = LENGTHS[this.settings.length] || LENGTHS.full;
+    // (Classic plays the hand-made stages in their usual order, with no twist)
+    this.order = this.classic ? [...stages] : R.stageOrder(this.seed, stages.length);
     const m = this.settings.mutator;
-    this.mutator = m === 'none' ? null : R.own(R.MUTATORS, m) ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
+    this.mutator = this.classic || m === 'none' ? null : R.own(R.MUTATORS, m) ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
     for (const p of this.players) if (p.isBot) this.makeBotArena(p);
     this.startedAt = now;
     this.setPhase('countdown', TIMES.countdown, now);
   }
 
   makeBotArena(p) {
-    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator });
+    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator, classic: this.classic });
     p.brain = newBrain(p.skill ?? 0.6, this.random);
   }
 
@@ -229,8 +247,8 @@ class EmojiGame {
     else if (this.phase === 'boss') {
       // everybody still standing has beaten their boss: a moment to enjoy it, then the break
       if (alive.every((p) => p.bossDown)) this.setPhase('cleared', TIMES.cleared, now);
-      else if (over) this.setPhase('break', TIMES.break, now);
-    } else if (this.phase === 'cleared' && over) this.setPhase('break', TIMES.break, now);
+      else if (over) this.setPhase('break', this.breakTime(), now);
+    } else if (this.phase === 'cleared' && over) this.setPhase('break', this.breakTime(), now);
     else if (this.phase === 'break' && over) {
       for (const p of this.players) if (p.isBot && p.arena) while (p.arena.picks > 0 && p.arena.cards) botPick(p.arena);
       if (this.roundIdx + 1 >= this.rounds().length) return this.end(now);
@@ -349,7 +367,7 @@ class EmojiGame {
     this.endsAt = null;
     const ranked = [...this.players].sort((a, b) => b.score - a.score);
     this.results = ranked.map((p, i) => ({
-      id: p.id, name: p.name, hero: p.hero, isBot: p.isBot, score: p.score, rank: i + 1, kos: p.kos, alive: p.alive,
+      id: p.id, name: p.name, hero: this.heroOf(p), isBot: p.isBot, score: p.score, rank: i + 1, kos: p.kos, alive: p.alive,
       kills: p.snap?.k || 0, bestMult: p.snap?.bm || 1, bosses: p.snap?.bo || 0, level: p.snap?.lv || 1, ascended: !!p.snap?.asc,
       hat: p.hat || null,
       // the run: what they built, and what did the damage
@@ -398,12 +416,13 @@ class EmojiGame {
       hostId: this.hostId,
       settings: this.settings,
       mutator: this.mutator,
+      classic: this.classic,
       players: this.players.map((p) => ({
-        id: p.id, name: p.name, hero: p.hero, hat: p.hat || null, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
+        id: p.id, name: p.name, hero: this.heroOf(p), hat: p.hat || null, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
         badges: p.badges, kos: p.kos, place: p.place, bossDown: p.bossDown, targetMode: p.targetMode, target: p.target,
       })),
       spectators: this.spectators.map((s) => ({ id: s.id, name: s.name })),
-      you: you ? { id: you.id, hero: you.hero, targetMode: you.targetMode, target: you.target, alive: you.alive, isHost: this.hostId === you.id } : { id: pid, spectator: true },
+      you: you ? { id: you.id, hero: this.heroOf(you), targetMode: you.targetMode, target: you.target, alive: you.alive, isHost: this.hostId === you.id } : { id: pid, spectator: true },
       chat: this.chat.slice(-20),
       feed: this.feed.slice(-8),
       results: this.results,
@@ -450,4 +469,4 @@ function sanitizeSnap(s) {
   };
 }
 
-module.exports = { EmojiGame, MAX_PLAYERS, MIN_PLAYERS, LENGTHS, TIMES, TARGET_MODES, EMOTES, sanitizeSnap };
+module.exports = { EmojiGame, MAX_PLAYERS, MIN_PLAYERS, LENGTHS, MODES, TIMES, TARGET_MODES, EMOTES, sanitizeSnap };

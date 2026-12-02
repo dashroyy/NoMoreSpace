@@ -59,7 +59,8 @@ function botInput(a, brain, dt) {
   const p = a.player;
   const input = { x: brain.goal.x, y: brain.goal.y };
   if (a.power) input.fire = brain.random() < dt * 0.8; // uses a power-up soon after picking it up
-  if (a.specialCd <= 0 && (a.boss || a.enemies.length > 7 || a.hearts <= 1)) input.special = brain.random() < dt * 2;
+  // (Classic has no specials: every button is the bomb there)
+  if (!a.classic && a.specialCd <= 0 && (a.boss || a.enemies.length > 7 || a.hearts <= 1)) input.special = brain.random() < dt * 2;
   // a smart bomb when it gets thick around it (sooner on its last heart)
   if (a.bombs > 0 && (a.phase === 'wave' || a.phase === 'boss')) {
     let near = 0;
@@ -95,7 +96,9 @@ function botInput(a, brain, dt) {
   }
 
   // what to shoot: the boss, else the lowest enemy
+  // (Classic's one gun only shoots up, so an aubergine coming for the robot gets lined up and shot first)
   let aim = a.boss;
+  if (a.classic) for (const e of a.enemies) if (e.kind === 'aub' && e.y < p.y && Math.hypot(e.x - p.x, e.y - p.y) < 280) aim = e;
   if (!aim) for (const e of a.enemies) if (e.kind !== 'bomb' && (!aim || e.y > aim.y)) aim = e;
   const prefX = aim ? aim.x : FIELD.w / 2;
   const prefY = FIELD.h * (0.72 + 0.08 * brain.skill);
@@ -112,8 +115,8 @@ function botInput(a, brain, dt) {
       cost += Math.abs(x - prefX) * 0.35 + Math.abs(y - prefY) * 0.25 + ring * 4;
       for (const k of a.pickups) {
         const d = Math.hypot(k.x - x, k.y - y);
-        // (hands, gifts, chests and hearts are worth a detour; a shrine only with the coins for it)
-        const pull = k.kind === 'chest' ? 0.8 : k.kind === 'hand' || k.kind === 'box' || k.kind === 'heart' ? 0.5 : k.kind === 'shrine' ? (a.coins >= k.cost ? 0.6 : 0) : 0.15;
+        // (hands, gifts, chests and hearts are worth a detour; a shrine only with the coins for it; a 🆙 most of all)
+        const pull = k.kind === 'up' ? 0.9 : k.kind === 'chest' ? 0.8 : k.kind === 'hand' || k.kind === 'box' || k.kind === 'heart' ? 0.5 : k.kind === 'shrine' ? (a.coins >= k.cost ? 0.6 : 0) : 0.15;
         if (d < 160) cost -= (160 - d) * pull;
       }
       if (cost < bestCost) {
