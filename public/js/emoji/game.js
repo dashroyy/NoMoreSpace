@@ -373,6 +373,15 @@ function handle(e) {
       beamsUp.push({ x: e.x, life: 0.45, max: 0.45 });
       S.sfx('boom');
       break;
+    case 'halfHeal':
+      fx.float('½ ❤️', e.x, e.y - 50, { color: '#ffb3c0', size: 24, life: 0.8 });
+      break;
+    case 'healed':
+      fx.float('+1 ❤️', e.x, e.y - 50, { color: '#ff6b81', size: 30, life: 1 });
+      fx.burst(e.x, e.y, 10, ['#ff6b81', '#ffd0d8'], { speed: 220, emoji: '❤️' });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 90, life: 0.4, max: 0.4, color: '255,107,129' });
+      S.sfx('heal');
+      break;
     case 'ascended':
       showBanner({ text: 'ASCENDED', sub: `+${R.SCORE.ascend.toLocaleString('en-US')} · the Aubergine is no more`, icon: '🗿', color: '#ffe14d', life: 4 });
       S.sfx('chime');
@@ -667,7 +676,7 @@ function drawHud(t, k) {
   ctx.beginPath();
   ctx.roundRect(x + 92, y + 6, Math.max(8, (w - 92) * Math.min(1, a.xp / need)), 20, 10);
   ctx.fill();
-  if (a.picks > 0) text(ctx, `${a.picks} upgrade${a.picks > 1 ? 's' : ''} at the break`, x + 92 + (w - 92) / 2, y + 44, 17, { color: '#7dffb0', weight: 700 });
+  if (a.picks > 0) text(ctx, a.phase === 'break' ? `${a.picks} upgrade${a.picks > 1 ? 's' : ''} to pick` : '⬆️ fly up to pick an upgrade', x + 92 + (w - 92) / 2, y + 44, 17, { color: '#7dffb0', weight: 700 });
   y += 62;
 
   // the power-up you hold, and your hero's special

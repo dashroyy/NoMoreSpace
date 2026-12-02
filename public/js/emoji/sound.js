@@ -196,6 +196,7 @@ const SFX = {
     if (!playBuf('laugh', 1)) for (let i = 0; i < 5; i++) tone(220 - i * 10, 160 - i * 10, 0.12, 'sawtooth', 0.12, i * 0.16);
   },
   click: () => tone(900, 600, 0.05, 'triangle', 0.12),
+  heal: () => [659, 880, 1175].forEach((f, i) => tone(f, f * 1.02, 0.18, 'sine', 0.12, i * 0.06)),
   // each weapon has its own voice
   twinkle: () => [r(1800, 2100), r(2400, 2700)].forEach((f, i) => tone(f, f * 1.2, 0.08, 'sine', 0.035, i * 0.03)),
   boing: () => tone(r(300, 340), 900, 0.16, 'sine', 0.08),

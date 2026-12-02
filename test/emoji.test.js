@@ -270,4 +270,28 @@ test('mutators: the host picks one (or a surprise), every arena in the match pla
   assert.strictEqual(a.coins, 6);
 });
 
+test('quick picks mid-fight, healing high-fives, and a quick shop', () => {
+  const a = new R.Arena({ random: seeded(6), hero: 'classic' });
+  a.startRound(0);
+  assert.strictEqual(a.hearts, 4, 'Smiley starts with 4 hearts');
+  // a level-up mid-wave deals small cards at the top; flying into one takes it
+  a.gainXp(R.xpFor(1));
+  assert.ok(a.cards && a.cardRects()[0].quick);
+  const r = a.cardRects()[0];
+  const before = Object.keys(a.weapons).length + Object.keys(a.passives).length + Object.values(a.weapons).reduce((x, y) => x + y, 0);
+  a.hurtPlayer = () => {};
+  for (let i = 0; i < 40; i++) a.update(0.05, { x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const after = Object.keys(a.weapons).length + Object.keys(a.passives).length + Object.values(a.weapons).reduce((x, y) => x + y, 0);
+  assert.ok(after > before, 'an upgrade was taken mid-wave');
+  // two high-fives heal a heart
+  a.hearts = 1;
+  a.collect({ kind: 'hand' });
+  assert.strictEqual(a.hearts, 1);
+  a.collect({ kind: 'hand' });
+  assert.strictEqual(a.hearts, 2);
+  assert.ok(a.drain().some((e) => e.type === 'healed'));
+  // buying takes a fraction of a second
+  assert.ok(R.BUY_HOLD <= 0.25);
+});
+
 test.after(() => server.close());

@@ -17,9 +17,11 @@
   const FIELD = { w: 640, h: 860 }; // where the fighting happens
   const DOCK_H = 120; // the shop strip under the field
   const AREA = { w: FIELD.w, h: FIELD.h + DOCK_H };
-  const PLAYER = { r: 14, size: 58, hearts: 3, maxHearts: 6 };
+  const PLAYER = { r: 14, size: 58, hearts: 4, maxHearts: 8 };
   const DOCK_LIMIT = 5; // seconds you can stay docked before being pushed back out
-  const BUY_HOLD = 0.55; // seconds to hold over a shop item (or an upgrade card) to take it
+  const BUY_HOLD = 0.2; // seconds to hover over a shop item to buy it (quick, so it works mid-fight)
+  const CARD_HOLD = 0.45; // seconds to hover over an upgrade card to take it (in the break)
+  const QUICK_HOLD = 0.3; // ...or over a quick-pick card mid-fight
   const CHAIN_WINDOW = 1.6; // kills this close together make a streak
 
   // ---------------------------------------------------------------------------
@@ -42,10 +44,10 @@
     meownicide: { icon: '😼', hat: '👑', name: 'MEOWNICIDE', hp: 70, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.5, { n: 5, spd: 230, icon: '🧶' }], ['aimed', 3.2, { n: 4, spd: 330, icon: '🐾' }], ['summon', 6, { kind: 'poo', n: 2 }]], rage: [['ring', 3.6, { n: 9, spd: 170, icon: '🐟' }]] },
     megabomb: { icon: '💣', name: 'Mega Bomb', hp: 115, r: 56, size: 140, move: 'hop', attacks: [['ring', 2.1, { n: 14, spd: 190 }], ['bombs', 4.2, { n: 2 }]], rage: [['spread', 2.8, { n: 5, spd: 240 }]] },
     clown: { icon: '🤡', name: 'Bonkers', hp: 190, r: 56, size: 140, move: 'sway', attacks: [['aimed', 1.1, { n: 3, spd: 320, icon: '🥧' }], ['ring', 3.2, { n: 10, spd: 170, icon: '🎈' }]], rage: [['summon', 5.5, { kind: 'bee', n: 3 }]] },
-    mothership: { icon: '🛸', name: 'The Mothership', hp: 250, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
-    octo: { icon: '🐙', name: 'Octo-Doom', hp: 320, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
+    mothership: { icon: '🛸', name: 'The Mothership', hp: 280, r: 64, size: 160, move: 'sway', attacks: [['spread', 1.15, { n: 7, spd: 250 }], ['summon', 3.6, { kind: 'invader', n: 3 }]], rage: [['ring', 2.8, { n: 12, spd: 190 }]] },
+    octo: { icon: '🐙', name: 'Octo-Doom', hp: 370, r: 60, size: 150, move: 'hop', attacks: [['spiral', 0.11, { arms: 4, spd: 210 }], ['aimed', 2, { n: 5, spd: 290 }]], rage: [['summon', 5, { kind: 'germ', n: 5 }]] },
     // the final boss: a giant aubergine, sweating buckets. It rains 💦 on you and spits out sweaty little aubergines.
-    aubergine: { icon: '🍆', name: 'THE SWEATY AUBERGINE', hp: 440, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
+    aubergine: { icon: '🍆', name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
   };
 
   // Six rounds; each ends with its boss. `spawns`: kind -> [seconds between, how many at most at once, group size]
@@ -96,14 +98,14 @@
   // Heroes: who you play. Each starts with its own weapon, has its own hearts, and has a special ability
   // (right-click, or E) that recharges.
   const HEROES = {
-    classic: { icon: '😀', name: 'Smiley', weapon: 'beam', hearts: 3, special: { icon: '👋', name: 'High Five Frenzy', cd: 20, text: 'Hands rain down: high-five them all' } },
-    wizard: { icon: '🧙', name: 'Wizard', weapon: 'zap', hearts: 2, might: 0.15, special: { icon: '☄️', name: 'Meteor Storm', cd: 18, text: 'Meteors hit everything on screen' } },
-    knight: { icon: '🤺', name: 'Knight', weapon: 'orbit', also: 'beam', hearts: 4, special: { icon: '🛡️', name: 'Bulwark', cd: 16, text: '3 seconds untouchable, and a shockwave' } },
-    archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 3, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
-    ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 3, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
-    angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 3, special: { icon: '✨', name: 'Blessing', cd: 28, text: 'Heal a heart and gain a shield' } },
-    vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 3, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
-    super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 3, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
+    classic: { icon: '😀', name: 'Smiley', weapon: 'beam', hearts: 4, special: { icon: '👋', name: 'High Five Frenzy', cd: 20, text: 'Hands rain down: high-five them all' } },
+    wizard: { icon: '🧙', name: 'Wizard', weapon: 'zap', hearts: 3, might: 0.15, special: { icon: '☄️', name: 'Meteor Storm', cd: 18, text: 'Meteors hit everything on screen' } },
+    knight: { icon: '🤺', name: 'Knight', weapon: 'orbit', also: 'beam', hearts: 5, special: { icon: '🛡️', name: 'Bulwark', cd: 16, text: '3 seconds untouchable, and a shockwave' } },
+    archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 4, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
+    ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 4, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
+    angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 28, text: 'Heal a heart and gain a shield' } },
+    vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 4, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
+    super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 4, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
   };
   const HERO_IDS = Object.keys(HEROES);
 
@@ -137,8 +139,8 @@
   const ATTACK_IDS = POWER_IDS.filter((k) => POWERS[k].attack);
 
   // The shop strip: three things for you, three to throw at somebody else (the ones on sale change every round)
-  const SHOP_SELF = { shield: 6, heal: 8, overdrive: 7, magnet: 5, nuke: 12 };
-  const SHOP_ATTACK = { poos: 5, swarm: 6, bombs: 7, slow: 8, fog: 9, aub: 10, mirror: 11 };
+  const SHOP_SELF = { shield: 5, heal: 6, overdrive: 6, magnet: 4, nuke: 10 };
+  const SHOP_ATTACK = { poos: 4, swarm: 5, bombs: 6, slow: 7, fog: 7, aub: 9, mirror: 9 };
 
   // What a streak sends at your target, all by itself (like clearing lines in a falling-block battle)
   const STREAK_ATTACKS = [
@@ -151,7 +153,7 @@
 
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-  const xpFor = (level) => 6 + level * 5; // XP needed to go from this level to the next
+  const xpFor = (level) => 4 + level * 4 + Math.max(0, level - 4) ** 2 * 2; // XP needed to go from this level to the next (cheap at first)
 
   // The shop items on sale in a round (the same for everybody in that round)
   function shopFor(round) {
@@ -309,7 +311,7 @@
         const lv = this.weapons[id] || 0;
         if (lv >= WEAPONS[id].max) continue;
         if (!lv && nWeapons >= MAX_WEAPONS) continue;
-        opts.push({ kind: 'weapon', id, level: lv + 1, w: lv ? 3 : 2 });
+        opts.push({ kind: 'weapon', id, level: lv + 1, w: (lv ? 3 : 2) * (this.round <= 2 ? 1.6 : 1) });
       }
       const nPass = Object.keys(this.passives).length;
       for (const id of PASSIVE_IDS) {
@@ -347,6 +349,13 @@
 
     cardRects() {
       if (!this.cards) return [];
+      if (this.phase !== 'break') {
+        // quick picks mid-fight: a strip of small cards across the top (fly up into one)
+        const w = 150;
+        const gap = 16;
+        const x0 = (FIELD.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
+        return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y: 86, w, h: 104, card: c, quick: true }));
+      }
       const w = 180;
       const gap = 20;
       const x0 = (FIELD.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
@@ -393,6 +402,8 @@
         this.xp -= xpFor(this.level);
         this.level += 1;
         this.picks += 1;
+        // mid-fight, a level-up deals quick-pick cards straight away (no waiting for the break)
+        if (!this.cards && ['wave', 'boss', 'cleared'].includes(this.phase)) this.dealCards();
         this.emit({ type: 'levelUp', level: this.level });
         this.emit({ type: 'sfx', name: 'levelup' });
       }
@@ -587,6 +598,7 @@
       this.updateFoes(dt);
       this.updatePickups(dt);
       this.updateShop(dt);
+      this.updateCards(dt);
       this.chainT -= dt;
       if (this.chainT <= 0 && this.chain) {
         this.chain = 0;
@@ -676,7 +688,7 @@
 
     spawn(kind, o = {}) {
       const def = ENEMIES[kind];
-      const hpScale = 1 + this.round * 0.28;
+      const hpScale = 1 + this.round * 0.36;
       const e = {
         id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
         r: def.r, t: 0, flash: 0, sent: !!o.sent, life: o.life || 0, hitT: {},
@@ -957,7 +969,7 @@
       // drops: XP always, sometimes a coin, now and then a gift
       const luck = this.passives.luck || 0;
       this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
-      if (this.random() < 0.22 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
+      if (this.random() < 0.32 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
       if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
       // streaks send things at your target all by themselves
       for (const [at, kind, n] of STREAK_ATTACKS) {
@@ -1235,7 +1247,7 @@
         return;
       }
       this.hearts -= 1;
-      p.inv = 1.4;
+      p.inv = 1.6;
       p.squash = 1;
       this.chain = 0;
       this.streakSent = 0;
@@ -1298,6 +1310,15 @@
         this.addScore(SCORE.hand * (1 + Math.min(this.chain, 50) * 0.04));
         this.coins += 2;
         this.player.squash = 1;
+        // every second high-five heals a heart
+        if (this.hearts < this.maxHearts) {
+          this.fives = (this.fives || 0) + 1;
+          if (this.fives >= 2) {
+            this.fives = 0;
+            this.hearts += 1;
+            this.emit({ type: 'healed', x: k.x, y: k.y });
+          } else this.emit({ type: 'halfHeal', x: k.x, y: k.y });
+        }
         this.emit({ type: 'highfive', x: k.x, y: k.y });
         this.emit({ type: 'sfx', name: 'pop' });
       } else if (k.kind === 'box') {
@@ -1350,7 +1371,7 @@
       }
       if (!this.cardHold || this.cardHold.card !== r.card) this.cardHold = { card: r.card, t: 0 };
       this.cardHold.t += dt;
-      if (this.cardHold.t >= BUY_HOLD + 0.15) this.take(r.card);
+      if (this.cardHold.t >= (this.phase === 'break' ? CARD_HOLD : QUICK_HOLD)) this.take(r.card);
     }
 
     // ---- effects ----
@@ -1383,7 +1404,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CHAIN_WINDOW,
+    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
   };

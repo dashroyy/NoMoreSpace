@@ -19,6 +19,11 @@ purple-and-blue party look, its two tunes and its laugh).
   🪐+🧲 Galaxy 🌌, ⚡+🍀 Thunder God 🌩️, 🧄+🛡️ Stink Cloud 🤢, 💘+❤️ Cupid Storm 💞.
 - **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a red line, then dive) and golden 👑 elites
   (3× health, score and loot).
+- **Health and healing:** heroes have one more heart than before (up to 8 with upgrades) and a longer moment of
+  safety after a hit; every second 👋 high-five heals a heart.
+- **Upgrades sooner:** early levels need little XP, weapon cards come up more in the first rounds, and a level-up
+  mid-fight deals a strip of quick-pick cards at the top: fly into one to take it (or they wait for the break).
+- **Quick shop:** hovering an item buys it in 0.2 s; prices are lower and coins drop more often.
 - **Mutators:** one twist per match, chosen by the host or a surprise: 💰 Gold Rush, 🎁 Gift Party, 🩸 Glass Cannon,
   💩 Poo Party, 🐘 Big Bosses, ⏩ Turbo (or 🚫 none).
 - **Grace round:** in a full game, nobody can sabotage anybody during round 1 (wave and boss). Sent aubergines are

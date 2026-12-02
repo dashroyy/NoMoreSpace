@@ -228,7 +228,7 @@ class EmojiGame {
         const step = Math.min(0.05, left);
         a.update(step, botInput(a, p.brain, step));
       }
-      if (this.phase === 'break') while (a.picks > 0 && a.cards && this.random() < 0.02) botPick(a);
+      if (a.cards && this.random() < (this.phase === 'break' ? 0.02 : 0.04)) botPick(a); // robots take their upgrades too (mid-fight ones included)
       for (const e of a.drain()) {
         if (e.type === 'attack') this.attack(p.id, e);
         else if (e.type === 'bossDown') this.bossDown(p.id);

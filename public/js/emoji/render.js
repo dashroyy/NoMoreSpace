@@ -439,7 +439,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   if (onCards) {
     drawCards(ctx, k, a, t);
     if (a.alive) drawPlayer(ctx, k, a, t);
-  }
+  } else if (a.cards && a.alive) drawQuickCards(ctx, k, a, t);
 
   ctx.restore();
   // the frame
@@ -624,7 +624,7 @@ function drawCards(ctx, k, a, t) {
   text(ctx, a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, 230, 40, { color: '#ffe14d' });
   for (const r of a.cardRects()) {
     const c = r.card;
-    const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / (R.BUY_HOLD + 0.15)) : 0;
+    const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / R.CARD_HOLD) : 0;
     const evo = c.kind === 'evolve';
     const isW = c.kind === 'weapon' || evo;
     const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal', text: '' };
@@ -665,6 +665,54 @@ function drawCards(ctx, k, a, t) {
       ctx.arc(r.x + r.w / 2 + (i - ((def.max || 1) - 1) / 2) * 16, cy + r.h - 18, 5, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+}
+
+// Level up mid-fight: three small cards across the top; fly up into one to take it (or they wait for the break)
+function drawQuickCards(ctx, k, a, t) {
+  const rects = a.cardRects();
+  if (!rects.length) return;
+  if (a.quickCards !== a.cards) {
+    a.quickCards = a.cards; // a fresh hand of cards pops in
+    a.quickT = 0;
+  }
+  const pop = Math.min(1, (a.quickT += 1 / 60) * 4);
+  text(ctx, a.picks > 1 ? `⬆️ LEVEL UP ×${a.picks}` : '⬆️ LEVEL UP', FIELD.w / 2, 70, 24, { color: '#7dffb0' });
+  for (const r of rects) {
+    const c = r.card;
+    const evo = c.kind === 'evolve';
+    const isW = c.kind === 'weapon' || evo;
+    const def = evo ? R.EVOLUTIONS[c.id] : c.kind === 'weapon' ? R.WEAPONS[c.id] : R.PASSIVES[c.id] || { icon: c.kind === 'coins' ? '🪙' : '❤️', name: c.kind === 'coins' ? '+10 coins' : 'Full heal' };
+    const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / R.QUICK_HOLD) : 0;
+    const bob = Math.sin(t * 3 + r.x) * 3 - held * 6;
+    ctx.save();
+    ctx.globalAlpha = 0.92 * pop;
+    ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + bob);
+    ctx.scale(0.7 + 0.3 * pop, 0.7 + 0.3 * pop);
+    ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
+    ctx.shadowColor = evo ? '#ff7ad9' : isW ? '#ffd23f' : '#5ee6ff';
+    ctx.shadowBlur = 14 + held * 24;
+    rrect(ctx, r.x, r.y, r.w, r.h, 16);
+    ctx.fillStyle = evo ? 'rgba(150,30,90,0.9)' : isW ? 'rgba(70,35,130,0.9)' : 'rgba(25,60,110,0.9)';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = evo ? '#ff9ad9' : isW ? '#ffd23f' : '#7fe0ff';
+    ctx.stroke();
+    if (held) {
+      ctx.save();
+      rrect(ctx, r.x, r.y, r.w, r.h, 16);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(r.x, r.y + r.h * (1 - held), r.w, r.h * held);
+      ctx.restore();
+    }
+    emo(ctx, k, def.icon, r.x + r.w / 2, r.y + 42, 52);
+    text(ctx, def.name, r.x + r.w / 2, r.y + 86, 17, { weight: 800 });
+    if (c.level > 1) text(ctx, `LV ${c.level}`, r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ffe14d' });
+    else if (evo) text(ctx, 'EVOLVE', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: '#ff9ad9' });
+    else text(ctx, 'NEW', r.x + r.w - 10, r.y + 16, 14, { align: 'right', color: isW ? '#ffd23f' : '#9be7ff' });
+    ctx.restore();
   }
 }
 
