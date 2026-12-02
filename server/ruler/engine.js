@@ -13,6 +13,7 @@
 // Then you may spend Dark Matter in the Bazaar. First to the Star target, or the last ship flying, wins.
 
 const { FACES, CONTENDERS, CARDS, ANOMALIES, GHOST_FACES, START_HULL, MAX_HULL_CAP, TARGETS, cardDef, contenderDef, evolutionDef, anomalyDef } = require('./data');
+const { safely } = require('../safe');
 
 const MIN_PLAYERS = 2;
 const MAX_PLAYERS = 6;
@@ -386,12 +387,12 @@ class RulerGame {
         });
       } else if (this.isAuto(p)) {
         const think = { dice: 1100, buy: 1300, yield: 900, evolve: 1000, grapple: 800 }[req.type] || 900;
-        record.bot = setTimeout(auto, think * this.pace * (0.6 + this.r() * 0.8));
+        record.bot = setTimeout(safely('ruler robot', auto), think * this.pace * (0.6 + this.r() * 0.8));
         record.bot.unref?.();
       } else {
         const ms = this.timeoutFor(timeoutKind || req.type);
         record.req.until = Date.now() + ms;
-        record.timer = setTimeout(() => {
+        record.timer = setTimeout(safely('ruler turn clock', () => {
           // nobody wants a robot making their big calls: a silent "hold" stays put, a silent shop leaves the shop
           if (req.type === 'yield') return finish({ yield: false });
           if (req.type === 'grapple') return finish({ grapple: false });
@@ -400,7 +401,7 @@ class RulerGame {
             this.say(`💤 ${p.name} went quiet, so a robot is flying for them.`, { k: 'afk', pid: p.id });
           }
           auto();
-        }, ms);
+        }), ms);
         record.timer.unref?.();
       }
       this.changed();

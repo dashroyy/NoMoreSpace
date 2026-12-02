@@ -16,6 +16,7 @@ const { TILES, START_TILE } = require('./tiles');
 const { Board, featureValue, winnersOf } = require('./board');
 const { MIN_PLAYERS, MAX_PLAYERS, PROBES, START_FUEL, MAX_FUEL, COLOURS, AVATARS, BOT_AVATARS, EMOTES, LENGTHS, SPEEDS, ANOMALIES } = require('./data');
 const { chooseMove } = require('./bots');
+const { safely } = require('../safe');
 
 const LOG_KEEP = 140;
 const TURN_MS = 60_000; // before a robot takes over (scaled by the speed setting)
@@ -265,7 +266,7 @@ class ChartersGame {
   later(ms, fn) {
     const t = ms * this.pace;
     if (t <= 0) return Promise.resolve().then(() => !this.stopped && fn());
-    const timer = setTimeout(() => !this.stopped && fn(), t);
+    const timer = setTimeout(safely('charters', () => !this.stopped && fn()), t);
     timer.unref?.();
     return timer;
   }
@@ -321,7 +322,7 @@ class ChartersGame {
     else this.say(`Warp boost! ${p.name} goes again.`, { k: 'extra', pid: p.id, t: tile });
     clearTimeout(this.timer);
     const n = this.turn.n;
-    this.timer = setTimeout(() => this.onDeadline(n), this.turnMs());
+    this.timer = setTimeout(safely('charters turn clock', () => this.onDeadline(n)), this.turnMs());
     this.timer.unref?.();
     this.changed();
     this.runAuto();
@@ -546,7 +547,7 @@ class ChartersGame {
       this.perform(p, chooseMove(this, p));
     };
     if (delay <= 0) return Promise.resolve().then(go);
-    this.botTimer = setTimeout(go, delay);
+    this.botTimer = setTimeout(safely('charters robot', go), delay);
     this.botTimer.unref?.();
   }
 

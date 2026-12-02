@@ -24,7 +24,8 @@ function reviver(key, value) {
 }
 
 function serialize(rooms, now = Date.now()) {
-  return JSON.stringify({ savedAt: now, rooms: [...rooms.values()].map((r) => ({ code: r.code, game: r.game })) }, replacer);
+  // a ship that was stopped by a bug (index.js) is not brought back after a restart
+  return JSON.stringify({ savedAt: now, rooms: [...rooms.values()].filter((r) => !r.broken).map((r) => ({ code: r.code, game: r.game })) }, replacer);
 }
 
 // Turn saved JSON back into live games. Timers are moved on by however long

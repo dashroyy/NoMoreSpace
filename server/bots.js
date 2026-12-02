@@ -215,9 +215,23 @@ function mostSuspicious(g, p, brain, candidates) {
   return candidates.map((t) => [t, suspicion(g, p, t, brain)]).sort((a, b) => b[1] - a[1])[0] || null;
 }
 
+// Attacks this robot already wasted on someone: a Marine shrugs off every attack, so try someone else
+// (everyone can see the target was still alive in the morning). Bigger numbers = more pointless.
+const WASTED = { marine: 5, strongman: 2, 'bounced-safe': 2, shield: 1, protected: 1, forged: 1, net: 1 };
+function wastedOn(g, p) {
+  const out = {};
+  for (const ch of g.history) {
+    if (ch.k !== 'night') continue;
+    for (const e of ch.events) if (e.k === 'kill' && e.a === p.id && WASTED[e.result]) out[e.t] = (out[e.t] || 0) + WASTED[e.result];
+  }
+  return out;
+}
+
 // Night targets that make sense for the role.
 function nightTargets(g, p, prompt, brain) {
   const team = teammates(g, p);
+  const wasted = wastedOn(g, p);
+  const hunt = (t) => (g.claims[t.id]?.role && ROLES[g.claims[t.id].role]?.tags?.includes('info') ? 0.5 : 0) - (wasted[t.id] || 0);
   const pool = g.players.filter((t) => (prompt.target === 'any' || (prompt.target === 'dead' ? !t.alive : t.alive)) && !(prompt.notSelf && t.id === p.id));
   const others = pool.filter((t) => t.id !== p.id);
   const infoClaim = (t) => (g.claims[t.id]?.role && ROLES[g.claims[t.id].role]?.tags?.includes('info') ? 0.5 : 0);
@@ -232,18 +246,18 @@ function nightTargets(g, p, prompt, brain) {
     case 'mould':
     case 'husk':
     case 'poisoner':
-      list = ranked(others.filter((t) => !team.has(t.id)), infoClaim); // hunt whoever claims to know things
+      list = ranked(others.filter((t) => !team.has(t.id)), hunt); // hunt whoever claims to know things (and can be killed)
       break;
     case 'singularity':
       // charge up now and then, while there are plenty of players left to take
       if (!prompt.charged && g.aliveCount() >= 6 && Math.random() < 0.3) return [p.id];
-      list = ranked(others.filter((t) => !team.has(t.id)), infoClaim);
+      list = ranked(others.filter((t) => !team.has(t.id)), hunt);
       break;
     case 'leech':
       // first night: latch onto someone the crew trusts (they will not airlock them); after that, never the host
       list = !g.leech
         ? ranked(others.filter((t) => !team.has(t.id)), (t) => -suspicion(g, p, t, brain))
-        : ranked(others.filter((t) => !team.has(t.id) && t.id !== g.leech.host), infoClaim);
+        : ranked(others.filter((t) => !team.has(t.id) && t.id !== g.leech.host), hunt);
       break;
     case 'count':
       // the first bite turns someone, so bite the most trusted Faithful
@@ -714,4 +728,4 @@ function runBots(room, now, api, dt = 0.25) {
   return changed;
 }
 
-module.exports = { runBots, ROOM_RECTS };
+module.exports = { runBots, ROOM_RECTS, nightTargets };

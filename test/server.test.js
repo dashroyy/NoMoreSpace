@@ -471,3 +471,35 @@ test('the Mime cannot speak by day, and the Signal Jammer\'s static hides a play
   room.game.kill(room.game.get(id(mime)), 'parasite');
   assert.ok((await call(mime, 'chat', { text: 'boo' })).ok);
 });
+
+test("one ship's bug never stops the others: it is reported, and a ship that keeps failing is stopped", async () => {
+  const safe = require('../server/safe');
+  const seen = [];
+  safe.onError((label, err) => seen.push(`${label}: ${err.message}`));
+  try {
+    const a = await makeShip(1);
+    const b = await makeShip(1);
+    let bTicks = 0;
+    const realTick = b.room.game.tick.bind(b.room.game);
+    b.room.game.tick = (now) => {
+      bTicks++;
+      return realTick(now);
+    };
+    a.room.game.tick = () => {
+      throw new Error('a bug in ship A');
+    };
+    await waitFor(() => seen.some((s) => s.includes('a bug in ship A')));
+    const before = bTicks;
+    await waitFor(() => bTicks > before + 2, 3000);
+    assert.ok(seen.every((s) => s.startsWith(`ship ${a.code}`)), 'only ship A is blamed');
+    const told = new Promise((r) => a.host.once('problem', r));
+    a.room.failures = 39;
+    assert.match(await told, /hit a bug and had to stop/);
+    assert.ok(a.room.broken);
+    const failures = a.room.failures;
+    await new Promise((r) => setTimeout(r, 600));
+    assert.strictEqual(a.room.failures, failures, 'a stopped ship is not ticked any more');
+  } finally {
+    safe.onError(null);
+  }
+});

@@ -9,6 +9,7 @@
 // Everything here is server-side. Players only ever see viewFor(), which hides other hands.
 
 const { CLASSES, CLASS_IDS, CAPTAINS, BEASTS, def, deckList } = require('./cards');
+const { safely } = require('../safe');
 
 // the chance (a whole percentage) that two dice come to `need` or more
 const WAYS = { 2: 36, 3: 35, 4: 33, 5: 30, 6: 26, 7: 21, 8: 15, 9: 10, 10: 6, 11: 3, 12: 1 };
@@ -292,12 +293,12 @@ class PhaseGame {
         });
       } else if (this.isAuto(p)) {
         const think = req.type === 'action' ? 900 : req.type === 'react' || req.type === 'boost' ? 700 : 800;
-        record.bot = setTimeout(auto, think * this.pace * (0.6 + this.r() * 0.9));
+        record.bot = setTimeout(safely('phase robot', auto), think * this.pace * (0.6 + this.r() * 0.9));
         record.bot.unref?.();
       } else {
         const ms = this.timeoutFor(timeoutKind);
         record.req.until = Date.now() + ms;
-        record.timer = setTimeout(() => {
+        record.timer = setTimeout(safely('phase turn clock', () => {
           // nobody wants a robot spending their Boosts and Signal Jams: no answer means "pass"
           if (req.type === 'react' || req.type === 'boost') return finish({ pass: true });
           // asleep at the wheel: a robot takes over for them from now on
@@ -306,7 +307,7 @@ class PhaseGame {
             this.say(`💤 ${p.name} went quiet, so a robot is steering for them.`, { k: 'afk', pid: p.id });
           }
           auto();
-        }, ms);
+        }), ms);
         record.timer.unref?.();
       }
       this.changed();

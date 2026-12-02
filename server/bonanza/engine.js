@@ -14,6 +14,7 @@
 
 const { STARS, starDef, BASE_SET, FULL_SET, MIN_PLAYERS, MAX_PLAYERS, START_HAND, DRAW_COUNT, FACE_UP, FIELD_PRICE, MAX_OFFERS, AVATARS, BOT_AVATARS, EMOTES, PASSES, SPEEDS, payout, nextPayout } = require('./data');
 const { autoStep } = require('./bots');
+const { safely } = require('../safe');
 
 const LOG_KEEP = 120;
 // how long people get (ms) before a robot acts for them; "speed" scales these
@@ -305,7 +306,7 @@ class BonanzaGame {
     const ms = this.timeoutFor(kind);
     const n = this.turn.n;
     this.turn.deadline = Date.now() + ms;
-    this.timer = setTimeout(() => this.onDeadline(kind, n), ms);
+    this.timer = setTimeout(safely('bonanza turn clock', () => this.onDeadline(kind, n)), ms);
     this.timer.unref?.();
     this.changed();
   }
@@ -379,7 +380,7 @@ class BonanzaGame {
   later(ms, fn) {
     const t = ms * this.pace;
     if (t <= 0) return Promise.resolve().then(() => !this.stopped && fn());
-    const timer = setTimeout(() => !this.stopped && fn(), t);
+    const timer = setTimeout(safely('bonanza', () => !this.stopped && fn()), t);
     timer.unref?.();
     return timer;
   }
@@ -617,14 +618,14 @@ class BonanzaGame {
       // ending the trading always comes a moment after everyone else's answers, so a robot's offer can be taken first
       const delay = (a.delay ?? 900) * (humans ? 1 : 0.4) * this.pace * (0.6 + this.r() * 0.8) + (a.type === 'doneTrading' ? 25 : 0);
       const version = this.version;
-      const timer = setTimeout(() => {
+      const timer = setTimeout(safely('bonanza robot', () => {
         this.autoTimers.delete(p.id);
         if (this.stopped || this.phase !== 'playing') return;
         // the state may have moved on: decide again, then do it
         const now = this.version === version ? a : autoStep(this, p);
         if (now) this.perform(p, now);
         this.runAuto();
-      }, delay);
+      }), delay);
       timer.unref?.();
       this.autoTimers.set(p.id, timer);
     }

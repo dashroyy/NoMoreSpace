@@ -1707,6 +1707,7 @@ class Game {
     this.newChapter('day', this.day);
     this.announce((deaths.length ? `Dawn. ${deaths.map((x) => this.name(x.id)).join(' and ')} did not wake up.` : 'Dawn. Everyone survived the night.') + revived.map((id) => ` ✨ ${this.name(id)} is back from the dead!`).join(''), 'dawn');
     this.checkWin();
+    this.checkDoom();
     this.setPhase('dawn', this.dur('dawn'), now);
   }
 
@@ -2130,6 +2131,25 @@ class Game {
         : themeOf(this.script).evilReason);
     }
     return false;
+  }
+
+  // The disaster arrives in the end. Normal games finish long before this (robot games take 4 to 8 days, the
+  // longest of hundreds took 18), but a stalemate (say a Leech whose last target is the Marine, while nobody will
+  // airlock its host) must not go on forever. Everyone is warned two days ahead.
+  doomDay() {
+    return Math.max(15, 2 * this.players.length);
+  }
+
+  checkDoom() {
+    if (this.winner || !this.day) return;
+    const th = themeOf(this.script);
+    const doom = th.doom.charAt(0).toUpperCase() + th.doom.slice(1);
+    const left = this.doomDay() - this.day;
+    if (left <= 0) {
+      this.finish('infiltrators', `Time is up: ${th.doom} arrives before anyone stops ${th.demonName.replace(/^The /, 'the ')}. ${th.evilGoal}`);
+    } else if (left <= 2) {
+      this.announce(`${th.doomIcon} ${doom} arrives ${left === 1 ? 'tomorrow' : 'in 2 days'}! If ${th.demonName.replace(/^The /, 'the ')} is still alive then, evil wins.`, 'death');
+    }
   }
 
   // The Stage Double and their good twin both live: the crew cannot win yet.
@@ -3366,6 +3386,7 @@ class Game {
     return {
       code: this.code,
       script: this.script,
+      doomDay: this.doomDay(),
       shipName: this.shipName,
       round: this.season.games + (this.phase === 'ended' ? 0 : 1),
       season: this.seasonView(),

@@ -15,6 +15,7 @@ const { TASKS } = require('./tasks');
 const { SCRIPTS } = require('./scripts');
 const qrcode = require('qrcode-generator');
 const records = require('./records');
+const safe = require('./safe');
 const persist = require('./persist');
 const { runBots, ROOM_RECTS } = require('./bots');
 const crypto = require('crypto');
@@ -842,37 +843,71 @@ io.on('connection', (socket) => {
 // Timers: advance phases, run the vote clock, relay movement, tidy up.
 // ---------------------------------------------------------------------------
 
+// One ship's bug must never stop the others (or the other games on this server): each ship's tick is
+// guarded. An error is reported (once per kind, as a bug report on the dashboard); a ship that keeps failing
+// for 10 seconds is stopped, and its players are told and can start a new one.
+function shipFailed(code, room, err) {
+  room.failures = (room.failures || 0) + 1;
+  safe.report(`ship ${code}`, err);
+  if (room.failures === 40 && !room.broken) {
+    room.broken = true;
+    io.to(code).emit('problem', 'Sorry! This ship hit a bug and had to stop. It has been reported automatically. Leave and start a new ship to keep playing.');
+  }
+}
+
 setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
-    const g = room.game;
-    // If the Captain vanishes mid-game for 90 seconds, ARIA takes over.
-    if (g.mode === 'captain' && room.captainLeftAt && now - room.captainLeftAt > 90_000 && g.phase !== 'lobby') {
-      g.handToAutopilot(g.captain.id);
-      g.announce('The Captain lost contact. ARIA, the ship autopilot, has taken command.', 'system');
-      room.captainLeftAt = null;
-      broadcast(room);
+    if (room.broken) {
+      if (room.emptySince && now - room.emptySince > 10 * 60_000) rooms.delete(code);
+      continue;
     }
-    const botsActed = runBots(room, now, botApi(room));
-    // locks end when their time is up or their room has emptied
-    const unlocked = g.sweepLocks((r) => insideRoom(room, r), now);
-    for (const l of unlocked) doorNotice(room, l.allowed, { kind: 'unlocked', room: l.room, why: l.ended });
-    if (g.tick(now) || botsActed || unlocked.length) broadcast(room);
-    if (room.emptySince && now - room.emptySince > 10 * 60_000) rooms.delete(code);
+    try {
+      tickShip(code, room, now);
+      room.failures = 0;
+    } catch (err) {
+      shipFailed(code, room, err);
+    }
   }
 }, 250).unref();
 
+function tickShip(code, room, now) {
+  const g = room.game;
+  // If the Captain vanishes mid-game for 90 seconds, ARIA takes over.
+  if (g.mode === 'captain' && room.captainLeftAt && now - room.captainLeftAt > 90_000 && g.phase !== 'lobby') {
+    g.handToAutopilot(g.captain.id);
+    g.announce('The Captain lost contact. ARIA, the ship autopilot, has taken command.', 'system');
+    room.captainLeftAt = null;
+    broadcast(room);
+  }
+  const botsActed = runBots(room, now, botApi(room));
+  // locks end when their time is up or their room has emptied
+  const unlocked = g.sweepLocks((r) => insideRoom(room, r), now);
+  for (const l of unlocked) doorNotice(room, l.allowed, { kind: 'unlocked', room: l.room, why: l.ended });
+  if (g.tick(now) || botsActed || unlocked.length) broadcast(room);
+  if (room.emptySince && now - room.emptySince > 10 * 60_000) rooms.delete(code);
+}
+
 setInterval(() => {
-  for (const room of rooms.values()) {
-    tickBall(room, 0.1);
-    if (!room.posDirty) continue;
-    room.posDirty = false;
-    const packed = {};
-    for (const [id, p] of Object.entries(room.positions)) packed[id] = [p.x, p.z, p.r, p.m];
-    if (room.ball) packed['@ball'] = [Math.round(room.ball.x * 100) / 100, Math.round(room.ball.z * 100) / 100, Math.round(room.ball.vx * 10) / 10, Math.round(room.ball.vz * 10) / 10];
-    io.to(room.game.code).volatile.emit('pos', packed);
+  for (const [code, room] of rooms) {
+    if (room.broken) continue;
+    try {
+      relayPositions(room);
+    } catch (err) {
+      shipFailed(code, room, err);
+    }
   }
 }, 100).unref();
+
+function relayPositions(room) {
+  tickBall(room, 0.1);
+  if (!room.posDirty) return;
+  room.posDirty = false;
+  const packed = {};
+  for (const [id, p] of Object.entries(room.positions)) packed[id] = [p.x, p.z, p.r, p.m];
+  if (room.ball) packed['@ball'] = [Math.round(room.ball.x * 100) / 100, Math.round(room.ball.z * 100) / 100, Math.round(room.ball.vx * 10) / 10, Math.round(room.ball.vz * 10) / 10];
+  io.to(room.game.code).volatile.emit('pos', packed);
+}
 
 // ---------------------------------------------------------------------------
 // Robots speak and emote through the same channels as people.
@@ -1010,7 +1045,27 @@ function shutDown(signal) {
   setTimeout(() => process.exit(0), 300).unref();
 }
 
+// Errors that would otherwise crash the server (and end every game on the site) are logged and filed as
+// bug reports instead; each kind is filed once, so a repeating error does not flood the dashboard.
+const filedErrors = new Set();
+function fileError(label, err) {
+  console.error(`[${label}]`, err);
+  const key = `${String(label).replace(/ship \w+/, 'ship')}: ${err?.message || err}`;
+  if (filedErrors.has(key) || filedErrors.size >= 200) return;
+  filedErrors.add(key);
+  records.saveReport({
+    at: new Date().toISOString(),
+    text: `Server error (${label}): ${err?.message || err}`,
+    errors: String(err?.stack || '').split('\n').slice(0, 12),
+    info: 'Filed automatically by the server.',
+    game: null,
+  });
+}
+
 if (require.main === module) {
+  safe.onError(fileError);
+  process.on('uncaughtException', (err) => fileError('uncaught', err));
+  process.on('unhandledRejection', (err) => fileError('unhandled promise', err));
   restoreGames();
   process.on('SIGTERM', () => shutDown('SIGTERM'));
   process.on('SIGINT', () => shutDown('SIGINT'));
