@@ -95,7 +95,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
       seat(r, g.addPlayer(name, hero));
       if (practice) {
         g.practice = true;
-        if (LENGTHS[length]) g.settings.length = length;
+        if (R.own(LENGTHS, length)) g.settings.length = length;
         const n = Math.max(1, Math.min(MAX_PLAYERS - 1, Number(bots) || 7));
         for (let i = 0; i < n; i++) g.addBot(me);
         g.start(me);

@@ -73,7 +73,7 @@ class EmojiGame {
   addPlayer(name, hero = 'classic') {
     if (this.players.length >= MAX_PLAYERS) throw new Error('This match is full.');
     const p = {
-      id: id(), token: id() + id(), name: cleanName(name, this.players), hero: R.HEROES[hero] ? hero : 'classic', isBot: false, connected: true,
+      id: id(), token: id() + id(), name: cleanName(name, this.players), hero: R.own(R.HEROES, hero) ? hero : 'classic', isBot: false, connected: true,
       targetMode: 'random', target: null, alive: true, score: 0, badges: 0, kos: 0, snap: null, bossDown: false, lastHitBy: null, place: null,
     };
     this.players.push(p);
@@ -129,7 +129,7 @@ class EmojiGame {
     const p = this.get(pid);
     if (!p) throw new Error('Not in this match.');
     if (this.phase !== 'lobby') throw new Error('Pick your hero in the lobby.');
-    if (!R.HEROES[hero]) throw new Error('Unknown hero.');
+    if (!R.own(R.HEROES, hero)) throw new Error('Unknown hero.');
     p.hero = hero;
     this.changed();
   }
@@ -137,8 +137,8 @@ class EmojiGame {
   setSettings(pid, s = {}) {
     this.requireHost(pid);
     if (this.phase !== 'lobby') throw new Error('Only in the lobby.');
-    if (LENGTHS[s.length]) this.settings.length = s.length;
-    if (s.mutator === 'random' || s.mutator === 'none' || R.MUTATORS[s.mutator]) this.settings.mutator = s.mutator;
+    if (R.own(LENGTHS, s.length)) this.settings.length = s.length;
+    if (s.mutator === 'random' || s.mutator === 'none' || R.own(R.MUTATORS, s.mutator)) this.settings.mutator = s.mutator;
     this.changed();
   }
 
@@ -161,7 +161,7 @@ class EmojiGame {
     if (this.players.length < MIN_PLAYERS) throw new Error('Need at least one player.');
     this.resetMatch();
     const m = this.settings.mutator;
-    this.mutator = m === 'none' ? null : R.MUTATORS[m] ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
+    this.mutator = m === 'none' ? null : R.own(R.MUTATORS, m) ? m : R.MUTATOR_IDS[Math.floor(this.random() * R.MUTATOR_IDS.length)];
     for (const p of this.players) if (p.isBot) this.makeBotArena(p);
     this.startedAt = now;
     this.setPhase('countdown', TIMES.countdown, now);
@@ -261,7 +261,7 @@ class EmojiGame {
   // the attacker holds, and deliver it.
   attack(pid, { kind, n = 1, dur = 0, via = 'power' } = {}, now = Date.now()) {
     const p = this.get(pid);
-    const def = R.POWERS[kind];
+    const def = R.own(R.POWERS, kind) ? R.POWERS[kind] : null;
     if (!p || !p.alive || !def || !def.attack || !['wave', 'boss', 'cleared'].includes(this.phase)) return null;
     if (this.roundIdx === 0 && this.rounds().length > 3) return null; // the whole warm-up round is a grace period
     const to = this.targetFor(p);
@@ -339,7 +339,7 @@ class EmojiGame {
 
   addChat(pid, text) {
     const who = this.get(pid) || this.spectators.find((s) => s.id === pid);
-    const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const clean = (typeof text === 'string' ? text : '').replace(/\s+/g, ' ').trim().slice(0, 120);
     if (!who || !clean) return;
     this.chat.push({ id: pid, name: who.name, text: clean, t: Date.now() });
     if (this.chat.length > 40) this.chat.shift();
@@ -389,7 +389,7 @@ class EmojiGame {
 }
 
 function cleanName(name, others = []) {
-  let n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
+  let n = (typeof name === 'string' ? name : '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Player';
   const taken = new Set(others.map((p) => p.name));
   if (taken.has(n)) {
     let i = 2;
@@ -405,11 +405,11 @@ function sanitizeSnap(s) {
   const arr = (a, max) => (Array.isArray(a) ? a.slice(0, max).map((v) => num(v)) : []);
   return {
     x: num(s.x), y: num(s.y), h: num(s.h, 10), mh: num(s.mh, 10), s: num(s.s, 5), sc: num(s.sc, 10_000_000), c: num(s.c, 1e6), lv: num(s.lv, 999),
-    al: s.al ? 1 : 0, ph: String(s.ph || '').slice(0, 10), ch: num(s.ch, 9999), pw: R.POWERS[s.pw] ? s.pw : null,
-    fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.POWERS[x]).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
-    b: Array.isArray(s.b) && R.BOSSES[s.b[0]] ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
-    w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.WEAPONS[k]).map(([k, v]) => [k, num(v, 5)])) : {},
-    k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.HEROES[s.hero] ? s.hero : null, sp: num(s.sp, 60),
+    al: s.al ? 1 : 0, ph: String(s.ph || '').slice(0, 10), ch: num(s.ch, 9999), pw: R.own(R.POWERS, s.pw) ? s.pw : null,
+    fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
+    b: Array.isArray(s.b) && R.own(R.BOSSES, s.b[0]) ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
+    w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, num(v, 5)])) : {},
+    k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.own(R.HEROES, s.hero) ? s.hero : null, sp: num(s.sp, 60),
   };
 }
 

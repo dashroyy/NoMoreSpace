@@ -151,6 +151,8 @@
 
   const SCORE = { hand: 50, boss: 500, survive: 100, ko: 300, ascend: 2000 };
 
+  // is `k` really one of this table's own entries? (not something every object has, like "constructor" or "__proto__")
+  const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
   const xpFor = (level) => 4 + level * 4 + Math.max(0, level - 4) ** 2 * 2; // XP needed to go from this level to the next (cheap at first)
@@ -170,9 +172,9 @@
   class Arena {
     constructor({ random = Math.random, name = '', hero = 'classic', mutator = null } = {}) {
       this.random = random;
-      this.mutator = MUTATORS[mutator] ? mutator : null;
+      this.mutator = own(MUTATORS, mutator) ? mutator : null;
       this.name = name;
-      this.hero = HEROES[hero] ? hero : 'classic';
+      this.hero = own(HEROES, hero) ? hero : 'classic';
       this.events = []; // for whoever runs the arena: sounds, effects, attacks to send, a KO...
       this.nextId = 1;
       this.reset();
@@ -1408,6 +1410,6 @@
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, shopFor, xpFor, own, Arena,
   };
 });

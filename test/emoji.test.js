@@ -301,4 +301,25 @@ test('the soundtrack: one live band with styles for waves, bosses, the final and
   for (const call of ["style: 'intro'", "'final' : 'boss'", "style: 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
 });
 
+test('junk from a client is refused: names every object has ("constructor", "__proto__") are not heroes, lengths or mutators', () => {
+  const g = new EmojiGame('TEST', { random: seeded(3) });
+  const h = g.addPlayer({ toString: null }, 'constructor');
+  assert.strictEqual(h.hero, 'classic');
+  assert.throws(() => g.setHero(h.id, '__proto__'));
+  g.setSettings(h.id, { length: 'constructor', mutator: '__proto__' });
+  assert.strictEqual(g.settings.length, 'full');
+  assert.strictEqual(g.settings.mutator, 'random');
+  g.start(h.id, 0);
+  assert.ok(R.MUTATORS[g.mutator] && Object.prototype.hasOwnProperty.call(R.MUTATORS, g.mutator));
+  assert.strictEqual(g.attack(h.id, { kind: 'constructor' }, 10), null);
+  assert.doesNotThrow(() => g.addChat(h.id, { toString: null }));
+  const snap = sanitizeSnap({ hero: 'constructor', b: ['__proto__', 1, 2, 3], pw: 'toString', fx: ['constructor', 'fog'], w: { constructor: 3, beam: 2 } });
+  assert.strictEqual(snap.hero, null);
+  assert.strictEqual(snap.b, null);
+  assert.strictEqual(snap.pw, null);
+  assert.deepStrictEqual(snap.fx, ['fog']);
+  assert.deepStrictEqual(snap.w, { beam: 2 });
+  assert.strictEqual(new R.Arena({ hero: 'constructor', mutator: '__proto__' }).hero, 'classic');
+});
+
 test.after(() => server.close());

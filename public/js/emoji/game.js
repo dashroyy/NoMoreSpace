@@ -134,6 +134,14 @@ export function sync() {
     arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator });
     fx = new Fx();
     rings = [];
+    // the panel's animations and the time-bending effects start fresh too
+    hud.score = 0;
+    hud.coins = 0;
+    hud.broken = [];
+    warpT = 0;
+    slowmo = 0;
+    hitStop = 0;
+    punch = 0;
     banner = null;
     warn = null;
     watching = null;
