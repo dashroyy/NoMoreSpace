@@ -702,6 +702,8 @@
         t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
         fury: 1 + Math.max(0, bossTier - 2) * 0.05, // (later bosses attack faster)
         rageAt: mods.berserk ? 0.75 : this.nightmare ? NIGHTMARE.rageAt : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
+        // how it moves (see updateBoss): its own sway clocks, its hop, its speed and which way it faces
+        swayT: 0, bobT: 0, hop: null, hopCd: 0, vx: 0, vy: 0, face: 1,
         tells: [], // (Nightmare) attacks it is winding up: { kind, o, t, max }
       };
       this.bossHit = false;
@@ -2324,31 +2326,44 @@
           this.emit({ type: 'sfx', name: 'shield', x: b.x });
         }
       }
+      // (a Blinking boss is the only one that ever jumps, and it does so on purpose, in a puff of smoke)
+      let blinked = null;
       if (b.mods.blink && !b.hold && (b.blinkCd -= dt) <= 0) {
         b.blinkCd = 4.5;
-        const fromX = b.x;
-        const fromY = b.y;
+        blinked = { fromX: b.x, fromY: b.y };
         if (b.def.move === 'sway') b.swayPhase += this.rand(1, 3);
         else {
           b.x = this.rand(b.r + 20, FIELD.w - b.r - 20);
           b.y = this.rand(110, 300);
-          if (b.hopTo) b.hopTo = { x: b.x, y: b.y };
+          if (b.hop) b.hop = { x0: b.x, y0: b.y, x1: b.x, y1: b.y, u: 1, dur: 1 };
         }
-        this.emit({ type: 'bossBlink', fromX, fromY });
       }
       if (b.mods.regen && b.t - b.lastHit > 2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.015 * dt);
+      // How it moves. Everything here is smooth: its clocks only run while it moves (so holding still for a tractor
+      // beam, or speeding up when it gets angry, never makes it jump), and it eases into and out of every move.
       if (b.hold) {
         // holding still (a tractor beam)
       } else if (b.def.move === 'sway') {
-        b.x = FIELD.w / 2 + Math.sin(b.t * 0.7 * speed + b.swayPhase) * (FIELD.w / 2 - b.r - 20);
-        b.y = b.ty + Math.sin(b.t * 1.3) * 26;
+        // side to side across the sky, bobbing as it goes
+        b.swayT += dt * 0.7 * speed;
+        b.bobT += dt * 1.3;
+        const sx = FIELD.w / 2 + Math.sin(b.swayT + b.swayPhase) * (FIELD.w / 2 - b.r - 20);
+        const sy = b.ty + Math.sin(b.bobT) * 26;
+        // (it glides onto its path rather than snapping to it: from where it swooped in, say)
+        const k = blinked ? 1 : Math.min(1, dt * 8);
+        b.x += (sx - b.x) * k;
+        b.y += (sy - b.y) * k;
       } else if (b.def.move === 'hop') {
-        if (!b.hopTo || b.t > b.hopAt) {
-          b.hopTo = { x: this.rand(b.r + 20, FIELD.w - b.r - 20), y: this.rand(110, 330) };
-          b.hopAt = b.t + 2.4 / speed;
+        // from spot to spot: it sets off gently, is fastest half way, and lands softly (with a little hop up on the way)
+        if (!b.hop || (b.hopCd -= dt) <= 0) {
+          b.hop = { x0: b.x, y0: b.y, x1: this.rand(b.r + 20, FIELD.w - b.r - 20), y1: this.rand(110, 330), u: 0, dur: 1.2 / speed };
+          b.hopCd = 2.4 / speed;
         }
-        b.x += (b.hopTo.x - b.x) * Math.min(1, dt * 2.2);
-        b.y += (b.hopTo.y - b.y) * Math.min(1, dt * 2.2);
+        const h = b.hop;
+        h.u = Math.min(1, h.u + dt / h.dur);
+        const e = h.u * h.u * (3 - 2 * h.u);
+        b.x = h.x0 + (h.x1 - h.x0) * e;
+        b.y = h.y0 + (h.y1 - h.y0) * e - Math.sin(h.u * Math.PI) * 28;
       } else if (b.def.move === 'dash') {
         // the Aubergine: hovers, then dashes at you, bouncing off the walls (the original's finale)
         if (!b.dash || b.t > b.dash.until) {
@@ -2362,13 +2377,22 @@
         // (in Classic, where your gun only shoots up, it keeps to the top of the screen like an old arcade boss)
         const low = this.classic ? FIELD.h * CLASSIC.bossLow : FIELD.h - b.r - 40;
         const go = b.t >= b.dash.go;
-        b.x += go ? b.dash.vx * dt : 0;
-        b.y += go ? b.dash.vy * dt : 0;
-        if (b.x < b.r || b.x > FIELD.w - b.r) b.dash.vx *= -1;
-        if (b.y < b.r || b.y > low) b.dash.vy *= -1;
+        // (it whips up to speed in a moment, rather than jumping straight to it; it bounces off the walls at once)
+        const k = Math.min(1, dt * 14);
+        b.vx += ((go ? b.dash.vx : 0) - b.vx) * k;
+        b.vy += ((go ? b.dash.vy : 0) - b.vy) * k;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (b.x < b.r) [b.dash.vx, b.vx] = [Math.abs(b.dash.vx), Math.abs(b.vx)];
+        if (b.x > FIELD.w - b.r) [b.dash.vx, b.vx] = [-Math.abs(b.dash.vx), -Math.abs(b.vx)];
+        if (b.y < b.r) [b.dash.vy, b.vy] = [Math.abs(b.dash.vy), Math.abs(b.vy)];
+        if (b.y > low) [b.dash.vy, b.vy] = [-Math.abs(b.dash.vy), -Math.abs(b.vy)];
         b.x = clamp(b.x, b.r, FIELD.w - b.r);
         b.y = clamp(b.y, b.r, low);
+        // (and it turns round to face the way it is going, rather than flipping over in one frame)
+        if (Math.abs(b.vx) > 30) b.face += ((b.vx < 0 ? -1 : 1) - b.face) * Math.min(1, dt * 10);
       }
+      if (blinked) this.emit({ type: 'bossBlink', fromX: blinked.fromX, fromY: blinked.fromY, x: b.x, y: b.y });
       // attacks
       b.attacks.forEach(([kind, every, o], i) => {
         b.cd[i] -= dt * speed * (b.fury || 1);
@@ -2883,6 +2907,7 @@
       for (const x of this.foes.slice(0, 30)) f.push(Math.round(x.x), Math.round(x.y));
       const b = this.boss;
       return {
+        t: Math.round(this.t * 1000), // (the arena's own clock, in ms: lets a watcher glide from one picture to the next)
         x: Math.round(p.x), y: Math.round(p.y), h: this.hearts, mh: this.maxHearts, s: this.shield, sc: this.score, c: this.coins, lv: this.level,
         al: this.alive ? 1 : 0, ph: this.phase, ch: this.chain, pw: this.power, fx: Object.keys(this.effects), e, f,
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
@@ -2898,6 +2923,67 @@
     (arena.later ||= []).push({ t: seconds, fn });
   }
 
+  // ---- watching somebody else's arena ----
+  // Their pictures (snapshots) come 8 times a second. Drawn as they come, everything in them would jump along in
+  // steps, so a watcher shows each arena a moment late and glides everything from one picture to the next.
+  // The pictures carry no ids, so things are paired up between two pictures by kind and by being nearest.
+  const GLIDE_REACH = 150; // (further apart than this between two pictures: not the same thing)
+  function pairUp(prev, cur, stride) {
+    // for each thing in `cur` (stride 3: [kind, x, y]; stride 2: [x, y]), the index in `prev` of the same thing, or -1
+    const at = stride - 2;
+    const n = Math.floor(cur.length / stride);
+    const m = Math.floor(prev.length / stride);
+    const used = new Uint8Array(m);
+    const out = new Int16Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const cx = cur[i * stride + at];
+      const cy = cur[i * stride + at + 1];
+      let best = -1;
+      let bestD = GLIDE_REACH * GLIDE_REACH;
+      for (let j = 0; j < m; j++) {
+        if (used[j] || (stride === 3 && prev[j * 3] !== cur[i * 3])) continue;
+        const dx = prev[j * stride + at] - cx;
+        const dy = prev[j * stride + at + 1] - cy;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) {
+          bestD = d;
+          best = j;
+        }
+      }
+      if (best >= 0) {
+        used[best] = 1;
+        out[i] = best;
+      }
+    }
+    return out;
+  }
+  function pairSnaps(a, b) {
+    return { e: pairUp(a.e || [], b.e || [], 3), f: pairUp(a.f || [], b.f || [], 2) };
+  }
+  // the picture `u` of the way from picture a to picture b (0: a, 1: b; everything that is not a position is b's)
+  function blendSnap(a, b, u, pairs) {
+    if (!a || !b || !(u < 1)) return b;
+    if (!pairs) pairs = pairSnaps(a, b);
+    u = Math.max(0, u);
+    const mix = (p, q) => p + (q - p) * u;
+    const out = { ...b, x: mix(a.x, b.x), y: mix(a.y, b.y) };
+    if (a.b && b.b && a.b[0] === b.b[0]) out.b = [b.b[0], mix(a.b[1], b.b[1]), mix(a.b[2], b.b[2]), b.b[3]];
+    const glide = (pa, pb, stride, pair) => {
+      const at = stride - 2;
+      const r = pb.slice();
+      for (let i = 0; i < pair.length; i++) {
+        const j = pair[i];
+        if (j < 0) continue;
+        r[i * stride + at] = mix(pa[j * stride + at], pb[i * stride + at]);
+        r[i * stride + at + 1] = mix(pa[j * stride + at + 1], pb[i * stride + at + 1]);
+      }
+      return r;
+    };
+    out.e = glide(a.e || [], b.e || [], 3, pairs.e);
+    out.f = glide(a.f || [], b.f || [], 2, pairs.f);
+    return out;
+  }
+
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
@@ -2905,5 +2991,6 @@
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    pairSnaps, blendSnap,
   };
 });

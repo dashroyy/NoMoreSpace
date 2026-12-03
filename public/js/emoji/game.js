@@ -1,7 +1,7 @@
 // The Emojii Game 2. The match screen: runs your own arena (it reacts to the mouse instantly), keeps it in step
 // with the server's clock, sends attacks and a little picture of it to everybody else, and draws the whole screen.
 /* global EmojiRules */
-import { store, socket, send, serverNow, player } from './net.js';
+import { store, socket, send, serverNow, player, smoothMini } from './net.js';
 import * as S from './sound.js';
 import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
 
@@ -567,7 +567,13 @@ function handle(e) {
       break;
     }
     case 'bossBlink':
+      // (the Blinking twist: a puff where it was, and a swirl closing in where it pops up, so the jump is plainly on purpose)
       fx.burst(e.fromX, e.fromY, 16, ['#b9a6ff', '#ffffff'], { speed: 260, emoji: '💨' });
+      if (e.x != null) {
+        rings.push({ x: e.x, y: e.y, r0: 170, r1: 30, life: 0.35, max: 0.35, color: '185,166,255' });
+        fx.burst(e.x, e.y, 10, ['#b9a6ff', '#ffffff'], { speed: 160, emoji: '🌀' });
+        if (a.boss) a.boss.pop = Math.max(a.boss.pop || 0, 0.5);
+      }
       S.sfx('slash', e.fromX);
       break;
     case 'smartbomb': {
@@ -685,7 +691,7 @@ function frame(now) {
 }
 
 function frameOnce(now) {
-  const realDt = Math.min(0.05, (now - lastT) / 1000 || 0);
+  const realDt = Math.max(0, Math.min(0.05, (now - lastT) / 1000 || 0)); // (never backwards, never a big leap)
   // hit-stop and slow motion bend time for your own arena only (the match clock is the server's)
   let dt = realDt;
   if (hitStop > 0) {
@@ -960,7 +966,7 @@ function draw(t) {
     // out (or only watching): somebody else's arena fills the middle
     const w = watchTarget();
     if (w) {
-      drawMini(ctx, ka, { x: 0, y: 0, w: FIELD.w, h: AREA.h }, w, store.minis.get(w.id), t, { you: false });
+      drawMini(ctx, ka, { x: 0, y: 0, w: FIELD.w, h: AREA.h }, w, smoothMini(w.id), t, { you: false });
       text(ctx, `WATCHING ${w.name.toUpperCase()}`, FIELD.w / 2, AREA.h - 40, 26, { color: '#ffe14d' });
       tiles.set(w.id, { x: A.x, y: A.y, w: A.w, h: A.h });
     }
@@ -1527,7 +1533,7 @@ function drawSide(t, k) {
     const rect = { x: area.x + c * (grid.w + 10), y: area.y + r * (grid.h + 10), w: grid.w, h: grid.h };
     tiles.set(p.id, rect);
     const hover = pointer.vx >= rect.x && pointer.vx <= rect.x + rect.w && pointer.vy >= rect.y && pointer.vy <= rect.y + rect.h;
-    drawMini(ctx, k, rect, p, store.minis.get(p.id), t, { target: target === p.id, hover });
+    drawMini(ctx, k, rect, p, smoothMini(p.id), t, { target: target === p.id, hover });
     hits.push({
       ...rect,
       fn: () => {

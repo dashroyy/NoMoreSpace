@@ -1747,6 +1747,105 @@ test('Nightmare on the page: its own button, its own best score, a wiki tab, and
   assert.ok(render.includes('function drawHitDot') && render.includes('function drawDashArrow'));
 });
 
+// Fights every boss at 60 frames a second (swooping in, getting angry half way, Bugzilla's tractor beams) and returns
+// its biggest move in one frame, leaving out a Blinking boss's deliberate jumps.
+function bossJumps(mode, round, seed, mods = []) {
+  const a = new R.Arena({ random: seeded(seed), hero: mode === 'party' ? 'knight' : 'classic', classic: mode !== 'party', nightmare: mode === 'nightmare' });
+  const tier = R.ROUNDS[round].tier ?? round;
+  const plan = mode === 'nightmare' ? R.nightmarePlan(round, tier) : mode === 'classic' ? R.classicPlan(round, tier) : R.planRound(seed, round, round, tier);
+  plan.boss = { ...plan.boss, mods };
+  a.startRound(round, tier, plan);
+  a.enemies = [];
+  a.startBoss();
+  a.hurtPlayer = () => {};
+  const b = a.boss;
+  let [px, py] = [b.x, b.y];
+  let most = 0;
+  let blinks = 0;
+  let held = false;
+  for (let i = 0; i < 60 * 40 && a.boss; i++) {
+    if (i === 60 * 14) a.hurtBoss(b.hp - b.maxHp * b.rageAt + 1);
+    a.player.x = R.FIELD.w / 2 + Math.sin(i / 90) * 200;
+    a.player.y = R.FIELD.h * 0.8;
+    a.updateBoss(1 / 60);
+    a.updateBeams(1 / 60);
+    a.foes = [];
+    a.enemies = [];
+    held ||= !!b.hold;
+    const blink = a.drain().find((e) => e.type === 'bossBlink');
+    if (blink) {
+      blinks++;
+      assert.ok(Math.abs(blink.x - b.x) < 1e-6 && Math.abs(blink.y - b.y) < 1e-6, 'the blink says where it pops up');
+    } else most = Math.max(most, Math.hypot(b.x - px, b.y - py));
+    [px, py] = [b.x, b.y];
+  }
+  assert.ok(b.enraged, 'it got angry');
+  return { most, blinks, held };
+}
+
+test('no boss ever jumps: smooth when it has swooped in, when it gets angry, after a tractor beam (every boss, every mode)', () => {
+  for (const mode of ['party', 'classic', 'nightmare']) {
+    for (let round = 0; round < R.ROUNDS.length; round++) {
+      for (const seed of [3, 8]) {
+        const { most, held } = bossJumps(mode, round, seed);
+        // (the fastest anything legitimately goes: a hop or a dash at full tilt, about 1000 px a second)
+        assert.ok(most < 20, `${mode} ${R.ROUNDS[round].boss} moved ${most.toFixed(1)} px in one frame`);
+        if (R.ROUNDS[round].boss === 'bugzilla') assert.ok(held, 'Bugzilla held still for its tractor beam');
+      }
+    }
+  }
+  // Meownicide and the Sweaty Aubergine, by name
+  assert.strictEqual(R.ROUNDS[0].boss, 'meownicide');
+  assert.strictEqual(R.ROUNDS[5].boss, 'aubergine');
+  // the Blinking twist still jumps, on purpose, for every way of moving (sway, hop, dash)
+  for (const round of [0, 1, 5]) {
+    const { most, blinks } = bossJumps('party', round, 5, ['blink']);
+    assert.ok(blinks >= 3, 'it blinked');
+    assert.ok(most < 20, 'and otherwise moves smoothly');
+  }
+  // the Aubergine turns round smoothly rather than flipping over in one frame
+  const a = new R.Arena({ random: seeded(4), hero: 'knight' });
+  a.startRound(5, 5, R.classicPlan(5, 5));
+  a.startBoss();
+  a.hurtPlayer = () => {};
+  a.boss.entering = false;
+  const faces = [];
+  for (let i = 0; i < 600; i++) {
+    a.updateBoss(1 / 60);
+    faces.push(a.boss.face);
+  }
+  assert.ok(faces.some((f) => f < -0.9) && faces.some((f) => f > 0.9), 'it faces both ways');
+  assert.ok(faces.some((f) => Math.abs(f) < 0.6), 'passing through the middle of a turn');
+  for (let i = 1; i < faces.length; i++) assert.ok(Math.abs(faces[i] - faces[i - 1]) < 0.4, 'never a flip in one frame');
+});
+
+test('watching another arena: the pictures carry their clock, and everything glides from one picture to the next', () => {
+  const a = new R.Arena({ random: seeded(9), hero: 'knight' });
+  a.update(0.25, {});
+  assert.strictEqual(a.snapshot().t, 250);
+  assert.strictEqual(sanitizeSnap(a.snapshot()).t, 250, 'the server passes it on');
+  assert.strictEqual(sanitizeSnap({ t: 'soon' }).t, 0);
+  const p1 = { t: 0, x: 100, y: 500, e: [0, 100, 100, 1, 300, 300, 0, 400, 120], f: [10, 10, 200, 200], b: ['meownicide', 360, 170, 90], h: 3 };
+  const p2 = { t: 120, x: 130, y: 520, e: [1, 310, 330, 0, 110, 110, 2, 50, 50], f: [205, 230, 12, 40, 600, 600], b: ['meownicide', 380, 160, 80], h: 2 };
+  const pairs = R.pairSnaps(p1, p2);
+  assert.deepStrictEqual([...pairs.e], [1, 0, -1], 'each enemy is paired with the same kind, nearest (a new one has no pair)');
+  assert.deepStrictEqual([...pairs.f], [1, 0, -1], 'bullets too; one that appears from nowhere is new');
+  const half = R.blendSnap(p1, p2, 0.5, pairs);
+  assert.deepStrictEqual([half.x, half.y], [115, 510], 'you, half way');
+  assert.deepStrictEqual(half.b, ['meownicide', 370, 165, 80], 'the boss, half way (its health is the newer one)');
+  assert.deepStrictEqual(half.e, [1, 305, 315, 0, 105, 105, 2, 50, 50]);
+  assert.deepStrictEqual(half.f, [202.5, 215, 11, 25, 600, 600]);
+  assert.strictEqual(half.h, 2, 'everything else is the newer picture');
+  assert.strictEqual(R.blendSnap(p1, p2, 1), p2);
+  assert.strictEqual(R.blendSnap(null, p2, 0.3), p2);
+  assert.deepStrictEqual(R.blendSnap(p1, { ...p2, b: ['clown', 50, 50, 100] }, 0.5).b, ['clown', 50, 50, 100], 'a different boss does not glide');
+  // the page draws the other arenas from the smoothed pictures
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const net = fs.readFileSync(path.join(ROOT, 'public/js/emoji/net.js'), 'utf8');
+  assert.ok(game.includes('smoothMini(w.id)') && game.includes('smoothMini(p.id)') && !game.includes('store.minis.get(w.id), t'));
+  assert.ok(net.includes('export function smoothMini') && net.includes('R.blendSnap('));
+});
+
 test('a Nightmare practice match over the socket', async () => {
   const port = await listen();
   const sock = io(`http://localhost:${port}/emoji`, { transports: ['websocket'], forceNew: true });

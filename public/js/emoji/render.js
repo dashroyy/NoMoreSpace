@@ -1003,7 +1003,9 @@ function drawBoss(ctx, k, b, t) {
   ctx.shadowColor = b.enraged ? '#ff3030' : col;
   ctx.shadowBlur = 40;
   shadow(ctx, b.x, b.y, b.r * 1.1);
-  const flip = def.move === 'dash' && b.dash ? (b.dash.vx < 0 ? -1 : 1) : 1;
+  // (the Aubergine faces the way it is going, and turns round smoothly: a sliver at the middle of the turn, never a jump)
+  const face = def.move === 'dash' ? (b.face ?? 1) : 1;
+  const flip = (face < 0 ? -1 : 1) * Math.max(0.12, Math.abs(face));
   // (Nightmare) winding up a dash: it shakes, and an arrow shows which way it is about to go
   const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / R.NIGHTMARE.dashTell : 0;
   const shake = b.enraged || windUp ? (Math.random() - 0.5) * (4 + windUp * 8) : 0;

@@ -1,6 +1,6 @@
 // The Emojii Game 2. The screens around the match: home (pick a hero, play), the lobby, and the results.
 /* global EmojiRules */
-import { store, socket, send, onState, saved, player } from './net.js';
+import { store, socket, send, onState, saved, player, forgetMinis } from './net.js';
 import * as S from './sound.js';
 import { initGame, startGame, stopGame, gameRunning, sync } from './game.js';
 
@@ -690,7 +690,7 @@ function leave() {
   }
   store.state = null;
   store.code = null;
-  store.minis.clear();
+  forgetMinis();
   history.replaceState(null, '', '/emoji');
   renderHome();
   show('home');

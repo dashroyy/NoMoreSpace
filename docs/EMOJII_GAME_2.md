@@ -200,7 +200,13 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - `server/emoji/engine.js` — the match clock, robots' arenas, attacks, knockouts, results. `brain.js` — robot pilots.
 - `server/emoji/index.js` — the `/emoji` socket namespace. Clients send arena snapshots (~9/s); the server relays them
   as `minis` (8/s), and delivers `incoming` attacks. Snapshots also carry the run (relics, deals, synergies, damage
-  shares), checked against the tables by `sanitizeSnap`.
+  shares), checked against the tables by `sanitizeSnap`, and the arena's own clock `t` (ms): the tiles and the watch
+  view draw each arena ~240 ms late, gliding from one snapshot to the next (`smoothMini` in net.js, with
+  `R.pairSnaps` / `R.blendSnap` pairing enemies and bullets up by kind and nearness), so nothing in them jumps.
+- Boss movement never jumps: a swaying boss runs its own sway clocks (only while it sways, so swooping in, getting
+  angry and a tractor beam's hold are all seamless) and glides onto its path, hoppers ease in and out of each hop,
+  the Aubergine whips up to speed and turns round smoothly (`b.face`). Only the Blinking twist teleports, on purpose,
+  with a 💨 puff where it was and a 🌀 swirl where it lands. A test steps every boss at 60 fps in all three modes.
 - Client: `net.js`, `game.js` (runs your arena, input, HUD), `render.js` (canvas), `sound.js`, `main.js` (screens).
 - Testing: `/emoji?test` exposes `window.__emoji.step(ms)` to drive frames by hand (a hidden browser pane runs no
   animation frames). `EMO_TEST_PACE` speeds up the server clock.

@@ -461,6 +461,7 @@ function sanitizeSnap(s) {
   const arr = (a, max) => (Array.isArray(a) ? a.slice(0, max).map((v) => num(v)) : []);
   const ids = (a, table, max) => (Array.isArray(a) ? [...new Set(a.filter((x) => R.own(table, x)))].slice(0, max) : []);
   return {
+    t: Math.max(0, num(s.t, 1e9)), // (the arena's own clock in ms, for gliding between pictures)
     x: num(s.x), y: num(s.y), h: num(s.h, 10), mh: num(s.mh, 10), s: num(s.s, 5), sc: num(s.sc, 10_000_000), c: num(s.c, 1e6), lv: num(s.lv, 999),
     al: s.al ? 1 : 0, ph: String(s.ph || '').slice(0, 10), ch: num(s.ch, 9999), pw: R.own(R.POWERS, s.pw) ? s.pw : null,
     fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
