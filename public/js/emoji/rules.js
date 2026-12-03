@@ -35,7 +35,7 @@
     ufo: { icon: '🛸', desc: "Flies across and aims shots at you", hp: 10, r: 27, size: 62, pts: 60, xp: 5 },
     aub: { icon: '🍆', desc: 'Tough, and chases you around', hp: 14, r: 25, size: 66, pts: 80, xp: 5 },
     bomb: { icon: '💣', desc: "Ticks, then explodes and leaves fire. Shoot it to defuse it", hp: 2, r: 26, size: 62, pts: 25, xp: 2 },
-    bee: { icon: '🐝', desc: "Hovers, shows a red line, then dives along it", hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
+    bee: { icon: '🐝', desc: "Hovers, shows a yellow line, then dives along it", hp: 2, r: 16, size: 40, pts: 15, xp: 2 },
     // the arcade gang (the Extended stages): Galaga-style swoopers, mines that burst, rocks that split
     butterfly: { icon: '🦋', desc: 'Swoops in with its squadron, waits in formation, then dives at you', hp: 2, r: 17, size: 42, pts: 20, xp: 2 },
     mine: { icon: '🧿', desc: 'Drifts down and bursts into a ring of bullets when it dies: shoot it from afar', hp: 3, r: 18, size: 42, pts: 25, xp: 2 },
@@ -54,7 +54,7 @@
     aubergine: { color: '#7fd8ff', icon: '🍆', desc: "Dashes, rains sweat, spits sweaty mini aubergines. Beat it to ascend", name: 'THE SWEATY AUBERGINE', hp: 540, r: 60, size: 180, move: 'dash', final: true, sweat: true, attacks: [['rain', 1.9, { n: 6, spd: 330, icon: '💦', r: 11 }], ['ring', 2.7, { n: 14, spd: 200, icon: '💦', r: 11 }], ['summon', 8, { kind: 'aub', n: 1, life: 9 }]], rage: [['spiral', 0.24, { arms: 3, spd: 220, icon: '💦', r: 10 }]] },
     // the Extended bosses, straight out of the arcades
     bugzilla: { color: '#ff4d6d', icon: '🐞', desc: 'Calls butterfly squadrons, throws petals, and grabs you with a tractor beam', name: 'LADY BUGZILLA', hp: 230, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.7, { n: 6, spd: 240, icon: '🌸' }], ['summon', 6.5, { kind: 'butterfly', n: 5 }], ['tractor', 8, { dur: 2.4 }]], rage: [['ring', 3, { n: 12, spd: 180, icon: '🌸' }]] },
-    watcher: { color: '#ffe14d', icon: '👁️', desc: 'Stares lasers at you (a red line shows where first), cries rings of tears and drops mines', name: 'THE WATCHER', hp: 400, r: 60, size: 150, move: 'hop', attacks: [['laser', 3.4, { n: 1 }], ['ring', 2.4, { n: 10, spd: 200, icon: '💧' }], ['summon', 7, { kind: 'mine', n: 2 }]], rage: [['laser', 3.2, { n: 3, spread: 0.34 }]] },
+    watcher: { color: '#ffe14d', icon: '👁️', desc: 'Stares lasers at you (a yellow line shows where first), cries rings of tears and drops mines', name: 'THE WATCHER', hp: 400, r: 60, size: 150, move: 'hop', attacks: [['laser', 3.4, { n: 1 }], ['ring', 2.4, { n: 10, spd: 200, icon: '💧' }], ['summon', 7, { kind: 'mine', n: 2 }]], rage: [['laser', 3.2, { n: 3, spread: 0.34 }]] },
     dragoon: { color: '#ff7a1c', icon: '🐉', desc: 'Sweeps fire across the sky and calls down meteors', name: 'DRAGOON', hp: 560, r: 64, size: 170, move: 'sway', attacks: [['sweep', 4, { n: 16, spd: 290, icon: '🔥', arc: 1.6 }], ['rain', 2.8, { n: 7, spd: 300, icon: '☄️', r: 13 }], ['aimed', 2.2, { n: 4, spd: 340, icon: '🔥' }]], rage: [['spiral', 0.2, { arms: 2, spd: 240, icon: '🔥', r: 11 }]] },
   };
 
@@ -151,7 +151,7 @@
     shadow: { icon: '👤', name: 'Shadow', desc: 'Fades in and out of sight', gentle: true },
     shielded: { icon: '🛡️', name: 'Shielded', desc: 'Now and then a bubble makes it untouchable' },
     explosive: { icon: '💥', name: 'Explosive', desc: 'Its shots burst into three' },
-    sniper: { icon: '🎯', name: 'Sniper', desc: 'Fires lasers (a red line shows where first)' },
+    sniper: { icon: '🎯', name: 'Sniper', desc: 'Fires lasers (a yellow line shows where first)' },
     berserk: { icon: '💢', name: 'Berserk', desc: 'Gets angry early and fights even faster' },
     regen: { icon: '💚', name: 'Regenerating', desc: 'Heals itself if you stop hitting it' },
     frost: { icon: '🧊', name: 'Frosty', desc: 'Its shots slow you down' },
@@ -2657,7 +2657,7 @@
           this.foes.push(tag({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 }));
         }
       } else if (kind === 'laser') {
-        // a laser: a red line shows where (fixed when it starts), then it fires along it
+        // a laser: a yellow line shows where (fixed when it starts), then it fires along it
         const n = o.n || 1;
         const aim = Math.atan2(p.y - b.y, p.x - b.x);
         for (let i = 0; i < n; i++) this.beams.push({ kind: 'laser', x0: b.x, y0: b.y, ang: aim + (i - (n - 1) / 2) * (o.spread || 0), w: o.w || 30, warn: o.warn || 0.9, dur: o.dur || 0.45, t: 0 });

@@ -44,7 +44,7 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - **Fiercer bosses** (`nightmarePlan`): thicker patterns, 22% more often (their helpers at the usual pace), angry at
   60% health, and an extra attack each (`NIGHTMARE_ATTACKS`): a **stream** (shot after shot at wherever you are now)
   or a **bloom** (a ring that stops dead, flashes, then fires at you). Lady Bugzilla and the Dragoon get no extra.
-- **Fair warning**: every big attack is wound up first (`tell`, 0.45 s: the boss glows inside a closing red ring, its
+- **Fair warning**: every big attack is wound up first (`tell`, 0.45 s: the boss glows inside a closing yellow ring, its
   bullet's icon above it, a tick sound), and the Aubergine shows a flashing arrow before each dash (`dashTell`).
   The final Aubergine's chasers are slower and give up after 6 s (`chaserLife`), and it has 85% of its health
   (`finalHp`).
@@ -79,7 +79,7 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - Difficulty: Quick and Full go by the round as always; Extended climbs one step per round played (`R.tierFor`), so
   enemies get tougher and bosses met later have more health.
 - New enemies: 🦋 butterflies (Galaga: swoop into formation, then dive), 🧿 mines (burst into a ring of bullets when
-  killed), 🌑 rocks (split in two). New boss moves: telegraphed lasers (a red line first), a tractor beam that hauls
+  killed), 🌑 rocks (split in two). New boss moves: telegraphed lasers (a yellow line first), a tractor beam that hauls
   you up (slide sideways out of it), fire sweeps and meteor rain.
 
 ## Arcade abilities
@@ -159,7 +159,7 @@ item roulette and the power-ups there that swap the music while they last. All t
   straight up the screen).
 - **Evolutions:** a weapon at level 5 plus its partner upgrade can evolve: ✨+💪 Mega Grin 😁, 🌟+⏩ Supernova 💫,
   🪐+🧲 Galaxy 🌌, ⚡+🍀 Thunder God 🌩️, 🧄+🛡️ Stink Cloud 🤢, 💘+❤️ Cupid Storm 💞.
-- **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a red line, then dive) and golden 👑 elites
+- **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a yellow line, then dive) and golden 👑 elites
   (3× health, score and loot).
 - **Health and healing:** heroes have one more heart than before (up to 8 with upgrades) and a longer moment of
   safety after a hit; every second 👋 high-five heals a heart.
@@ -205,6 +205,13 @@ item roulette and the power-ups there that swap the music while they last. All t
   rarity's colour and deal cards smoulder red; a relic you take rises in a pillar of light with its name. An ENRAGED
   boss swells up, rings burst off it and the screen flushes red. The panel's treasure row shows your relics (with
   their rarity's glow) and deals, and your synergies sit beside your weapons.
+- **Danger colours** (user: "some of the attacks are hard to differentiate"), so you can tell at a glance what
+  hurts: 🔴 everything that hurts on touch (enemies, their bullets, a boss, a live laser, a bomb's blast and its fire)
+  wears a glowing red outline that hugs its shape (render.js `ringSprite`: made once per emoji, colour and size step,
+  then stamped with `emo(..., { ring })`); 🟡 every warning is yellow (a laser's aim line, a bee's dive line, a fizzing
+  bomb's blast zone, a boss's wind-up ring and dash arrow, a bloom bullet about to fire, the ⚡ lane). Nothing
+  friendly uses either: heart pickups glow green and Nightmare's hit dot is cyan. A fizzing bomb has no red outline,
+  as it can't hurt you until it blows (shoot it).
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and

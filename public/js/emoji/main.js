@@ -333,7 +333,7 @@ function wikiPage(tab) {
     );
   }
   if (tab === 'enemies')
-    return R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, { aub: 'Aubergine', ufo: 'UFO' }[k] || k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts${['butterfly', 'mine', 'rock'].includes(k) ? ' · 🌌 Extended' : ''}</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
+    return `<p class="wnote">🔴 A red glow means it hurts you · 🟡 yellow lines and rings show where something is about to strike</p>` + R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, { aub: 'Aubergine', ufo: 'UFO' }[k] || k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts${['butterfly', 'mine', 'rock'].includes(k) ? ' · 🌌 Extended' : ''}</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
   if (tab === 'bosses')
     // in the order the Extended game meets them; the three arcade bosses only come up in Extended
     return [0, 1, 6, 2, 7, 3, 8, 4, 5]
@@ -342,7 +342,7 @@ function wikiPage(tab) {
         const b = R.BOSSES[r.boss];
         return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">${esc(r.name)} · ❤️ ${b.hp}${i >= 6 ? ' · 🌌 Extended' : ''}</span>`);
       })
-      .join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack') + card('🔆', 'Lasers', 'A red line shows where a laser will fire: get out of it');
+      .join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack') + card('🔆', 'Lasers', 'A yellow line shows where a laser will fire: get out of it');
   if (tab === 'surprises')
     return (
       `<p class="wnote">🎲 Every game is different: the stages come in a new order, every wave changes, surprises go off, and every boss gets new twists</p>` +
@@ -455,6 +455,7 @@ function howTo() {
     <div class="steps">
       <div><span class="big">🖱️😀</span><b>Fly with the mouse</b><span>Your weapons fire by themselves.</span></div>
       <div><span class="big">💩🦠👾</span><b>Dodge and blast</b><span>Touch nothing. 3 hits and you're out.</span></div>
+      <div><span class="big">🔴🟡</span><b>Danger colours</b><span>A red glow hurts you. Yellow shows where something is about to strike.</span></div>
       <div><span class="big">💎⬆️</span><b>Level up</b><span>Gems give XP. Pick upgrades between rounds.</span></div>
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>

@@ -32,8 +32,94 @@ function sprite(ch, px) {
   return c;
 }
 
-// size is in virtual pixels; `k` is how many real pixels one virtual pixel is (so sprites stay sharp)
-export function emo(ctx, k, ch, x, y, size, { rot = 0, sx = 1, sy = 1, alpha = 1 } = {}) {
+// The danger colours. 🔴 Everything that can hurt you (enemies, their shots, a boss, a live laser, a blast, fire)
+// glows with a red outline; 🟡 every warning (a laser's aim line, a bee's dive line, a bomb's blast zone, a boss
+// winding up) is yellow. Nothing friendly (loot, your own shots, you) uses either.
+export const DANGER = '#ff2e3e';
+const DANGER_RGB = '255,46,62';
+export const WARN = '#ffbe28';
+const WARN_RGB = '255,190,40';
+
+// The red outline: the emoji's own shape a little fatter, glowing, with a hole where the emoji goes (it is stamped
+// on top). Made once per emoji, colour and size step: sizes go in ~9% steps, stretched to fit, so an enemy popping
+// in or a boss swelling up reuses a few.
+const rings = new Map();
+function ringSprite(ch, px, color) {
+  const q = Math.max(8, Math.round(2 ** (Math.round(Math.log2(px) * 8) / 8)));
+  const key = ch + '|' + q + '|' + color;
+  let c = rings.get(key);
+  if (c) return c;
+  const base = sprite(ch, q);
+  const n = base.width;
+  const w = Math.max(2, q * 0.06); // how thick the outline is
+  const blur = Math.max(6, q * 0.24); // and how far it glows
+  const pad = Math.ceil(w + blur);
+  const shape = document.createElement('canvas');
+  shape.width = shape.height = n;
+  const s = shape.getContext('2d');
+  s.drawImage(base, 0, 0);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = color;
+  s.fillRect(0, 0, n, n);
+  const fat = document.createElement('canvas');
+  fat.width = fat.height = n + pad * 2;
+  const f = fat.getContext('2d');
+  for (let i = 0; i < 16; i++) f.drawImage(shape, pad + Math.cos((i / 8) * Math.PI) * w, pad + Math.sin((i / 8) * Math.PI) * w);
+  c = document.createElement('canvas');
+  c.width = c.height = n + pad * 2;
+  c.q = q;
+  const x = c.getContext('2d');
+  x.shadowColor = color;
+  x.shadowBlur = blur;
+  x.drawImage(fat, 0, 0);
+  x.shadowBlur = 0;
+  x.drawImage(fat, 0, 0);
+  x.globalCompositeOperation = 'destination-out';
+  x.drawImage(base, pad, pad);
+  if (rings.size > 300) rings.clear();
+  rings.set(key, c);
+  return c;
+}
+
+// An enemy bullet: its own colour inside, a white-hot core and the red outline glowing round it. Drawn once per
+// size, colour and scale and then stamped, so a screen full of bullets costs no blur at all.
+const orbs = new Map();
+function orbSprite(r, rgb, k) {
+  const s = Math.max(0.5, Math.round(k * 4) / 4);
+  const rr = Math.round(r * 2) / 2;
+  const key = rr + '|' + rgb + '|' + s;
+  let c = orbs.get(key);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = c.height = Math.ceil((rr + 18) * 2 * s);
+  c.s = s;
+  const x = c.getContext('2d');
+  x.translate(c.width / 2, c.height / 2);
+  x.scale(s, s);
+  x.shadowColor = DANGER;
+  x.shadowBlur = 12 * s;
+  x.strokeStyle = DANGER;
+  x.lineWidth = 2.5;
+  x.beginPath();
+  x.arc(0, 0, rr + 3.5, 0, Math.PI * 2);
+  x.stroke();
+  x.shadowBlur = 0;
+  x.fillStyle = `rgb(${rgb})`;
+  x.beginPath();
+  x.arc(0, 0, rr + 1, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = '#fff';
+  x.beginPath();
+  x.arc(0, 0, rr * 0.45, 0, Math.PI * 2);
+  x.fill();
+  if (orbs.size > 200) orbs.clear();
+  orbs.set(key, c);
+  return c;
+}
+
+// size is in virtual pixels; `k` is how many real pixels one virtual pixel is (so sprites stay sharp). `ring` puts a
+// glowing outline of that colour round its shape (the danger mark), `ringA` says how strongly.
+export function emo(ctx, k, ch, x, y, size, { rot = 0, sx = 1, sy = 1, alpha = 1, ring = null, ringA = 1 } = {}) {
   if (!(size >= 1.5) || !ch) return;
   const px = Math.max(4, Math.round((size * k) / 2) * 2);
   const c = sprite(ch, px);
@@ -43,6 +129,13 @@ export function emo(ctx, k, ch, x, y, size, { rot = 0, sx = 1, sy = 1, alpha = 1
   if (rot) ctx.rotate(rot);
   ctx.scale((sx * size) / px, (sy * size) / px);
   ctx.drawImage(c, -c.width / 2, -c.height / 2);
+  if (ring && ringA > 0) {
+    const rc = ringSprite(ch, px, ring);
+    ctx.shadowBlur = 0; // (drawn over any glow of its own the caller gave it)
+    ctx.globalAlpha *= Math.min(1, ringA);
+    ctx.scale(px / rc.q, px / rc.q);
+    ctx.drawImage(rc, -rc.width / 2, -rc.height / 2);
+  }
   ctx.restore();
 }
 
@@ -440,7 +533,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.restore();
     } else if (q.kind === 'heart') {
       ctx.save();
-      ctx.shadowColor = '#ff6b81';
+      ctx.shadowColor = '#7dffb0'; // (a green glow, good for you: red is for danger)
       ctx.shadowBlur = 18;
       emo(ctx, k, '❤️', q.x, q.y + bob, 32 * (1 + Math.sin(t * 9) * 0.1), { alpha: fade });
       ctx.restore();
@@ -504,10 +597,10 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     if (e.kind === 'bee') {
       sx = Math.cos(e.ang ?? Math.PI / 2) < 0 ? -1 : 1;
       if (e.stage === 'aim') {
-        // the bee is about to dive: a red line shows where
+        // 🟡 the bee is about to dive: a yellow line shows where
         ctx.save();
-        ctx.strokeStyle = `rgba(255,80,80,${0.25 + 0.25 * Math.sin(t * 30)})`;
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(${WARN_RGB},${0.6 + 0.35 * Math.abs(Math.sin(t * 15))})`;
+        ctx.lineWidth = 4;
         ctx.setLineDash([10, 10]);
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
@@ -538,14 +631,8 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fill();
       ctx.restore();
     }
-    const glow = e.elite ? '#ffd23f' : e.sent ? '#ff4d6d' : e.kind === 'aub' ? '#c84dff' : e.kind === 'rock' ? '#aab4ff' : e.kind === 'mine' ? '#ff5a6e' : null;
-    if (glow) {
-      ctx.save();
-      ctx.shadowColor = glow;
-      ctx.shadowBlur = e.elite ? 30 : 20;
-    }
-    emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy });
-    if (glow) ctx.restore();
+    // 🔴 touching it hurts: a red outline, breathing
+    emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy, ring: DANGER, ringA: 0.75 + 0.25 * Math.sin(t * 6 + e.id) });
     if (e.elite) emo(ctx, k, '👑', e.x, e.y - size * 0.55, size * 0.38, { rot: Math.sin(t * 4 + e.id) * 0.15 });
     if (e.minion) emo(ctx, k, '💦', e.x + size * 0.38 * sx, e.y - size * 0.3 + ((t * 40 + e.id * 7) % 18), 20, { alpha: 0.9 });
     if (e.flash > 0) {
@@ -732,16 +819,17 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.stroke();
   }
   ctx.restore();
-  // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...)
+  // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...). 🔴 Every one wears the red outline;
+  // its own colour (frost blue, splitting orange...) is inside
   for (const f of a.foes) {
-    // (Nightmare) a bloom bullet that has stopped flashes white: it is about to fire at you
+    // (Nightmare) 🟡 a bloom bullet that has stopped flashes yellow: it is about to fire at you
     const bl = f.bloom;
     if (bl && !bl.fired && bl.t >= bl.stop * 0.6) {
       ctx.save();
-      ctx.strokeStyle = `rgba(255,255,255,${Math.floor(t * 16) % 2 ? 0.95 : 0.35})`;
+      ctx.strokeStyle = Math.floor(t * 16) % 2 ? `rgba(${WARN_RGB},0.95)` : 'rgba(255,255,255,0.45)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r + 7, 0, Math.PI * 2);
+      ctx.arc(f.x, f.y, f.r + 9, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -750,10 +838,10 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
         ctx.strokeStyle = f.frost ? 'rgba(127,216,255,0.8)' : 'rgba(255,159,28,0.8)';
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r + 5, 0, Math.PI * 2);
+        ctx.arc(f.x, f.y, f.r + 11, 0, Math.PI * 2);
         ctx.stroke();
       }
-      emo(ctx, k, f.icon, f.x, f.y, 30, { rot: t * 5 });
+      emo(ctx, k, f.icon, f.x, f.y, 30, { rot: t * 5, ring: DANGER, ringA: 0.85 + 0.15 * Math.sin(t * 8) });
       continue;
     }
     const rgb = f.frost ? '127,216,255' : f.split ? '255,159,28' : f.revenge ? '255,64,64' : '255,79,142';
@@ -767,18 +855,9 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.moveTo(f.x, f.y);
     ctx.lineTo(f.x - f.vx * 0.06, f.y - f.vy * 0.06);
     ctx.stroke();
-    ctx.save();
-    ctx.shadowColor = `rgb(${rgb})`;
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = `rgb(${rgb})`;
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, f.r + 1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#fff';
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, f.r * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const o = orbSprite(f.r, rgb, k);
+    const ow = o.width / o.s;
+    ctx.drawImage(o, f.x - ow / 2, f.y - ow / 2, ow, ow);
   }
 
   // ---- you ----
@@ -936,27 +1015,49 @@ function drawShrine(ctx, k, q, t, a, fade) {
 
 function drawBomb(ctx, k, e, t) {
   if (e.stage === 'fuse') {
+    // 🟡 still fizzing, so harmless (shoot it!), but the yellow zone shows how far its blast will reach, filling in
+    // as the fuse burns down
     const pulse = 1 + Math.sin(e.t * (6 + e.t * 10)) * 0.08;
+    const burnt = Math.max(0, Math.min(1, 1 - e.timer / 2.4));
     shadow(ctx, e.x, e.y, 30);
-    ctx.strokeStyle = `rgba(255,60,60,${0.3 + 0.3 * Math.sin(e.t * 12)})`;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, 48, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - e.timer / 2.4));
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,60,60,0.18)';
-    ctx.setLineDash([6, 8]);
+    ctx.save();
+    ctx.fillStyle = `rgba(${WARN_RGB},${0.04 + 0.12 * burnt})`;
     ctx.beginPath();
     ctx.arc(e.x, e.y, 82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(${WARN_RGB},${0.3 + 0.55 * burnt})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -t * 40;
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(${WARN_RGB},${0.6 + 0.3 * Math.sin(e.t * 12)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 48, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * burnt);
+    ctx.stroke();
+    ctx.restore();
     emo(ctx, k, '💣', e.x, e.y, 62 * pulse);
     if (e.flash > 0) emo(ctx, k, '💣', e.x, e.y, 62 * pulse, { alpha: 0.6 });
   } else if (e.stage === 'boom') {
+    // 🔴 the blast hurts as far as its red ring, while it lasts
     const f = 1 - e.timer / 0.9;
+    ctx.save();
+    ctx.fillStyle = `rgba(${DANGER_RGB},${0.14 * (1 - f)})`;
+    ctx.strokeStyle = `rgba(${DANGER_RGB},${0.95 - 0.45 * f})`;
+    ctx.shadowColor = DANGER;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
     emo(ctx, k, '💥', e.x, e.y, 90 + 80 * Math.sin(Math.min(f * 3, 1) * (Math.PI / 2)));
   } else {
+    // 🔴 and the fire it leaves
     const f = Math.sin(t * 14 + e.x) * 0.06;
-    emo(ctx, k, '🔥', e.x, e.y, 80, { rot: f, sx: 1 - f, sy: 1 + f, alpha: Math.min(1, e.timer * 2) });
+    emo(ctx, k, '🔥', e.x, e.y, 80, { rot: f, sx: 1 - f, sy: 1 + f, alpha: Math.min(1, e.timer * 2), ring: DANGER, ringA: 0.75 + 0.25 * Math.sin(t * 6 + e.id) });
   }
 }
 
@@ -1018,7 +1119,8 @@ function drawBoss(ctx, k, b, t) {
   // (Nightmare) winding up a dash: it shakes, and an arrow shows which way it is about to go
   const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / R.NIGHTMARE.dashTell : 0;
   const shake = b.enraged || windUp ? (Math.random() - 0.5) * (4 + windUp * 8) : 0;
-  emo(ctx, k, def.icon, b.x + shake, b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
+  // (🔴 bumping into it hurts: the red outline, over its own colour's glow)
+  emo(ctx, k, def.icon, b.x + shake, b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob, ring: DANGER, ringA: 0.8 + 0.2 * Math.sin(t * 5) });
   ctx.restore();
   if (windUp) drawDashArrow(ctx, b, size, windUp, t);
   if (def.hat) emo(ctx, k, def.hat, b.x, b.y - size * 0.52, size * 0.42, { rot: wob * 2 });
@@ -1070,7 +1172,7 @@ function drawBoss(ctx, k, b, t) {
     emo(ctx, k, def.icon, b.x, b.y, size, { rot: wob, sx: flip, alpha: Math.min(1, b.flash * 9) });
     ctx.restore();
   }
-  // (Nightmare) winding up a big attack: it glows, and a ring closes in on it until it fires
+  // (Nightmare) 🟡 winding up a big attack: it glows, and a yellow ring closes in on it until it fires
   for (const w of b.tells || []) {
     const f = Math.max(0, Math.min(1, 1 - w.t / w.max));
     ctx.save();
@@ -1078,8 +1180,8 @@ function drawBoss(ctx, k, b, t) {
     emo(ctx, k, def.icon, b.x, b.y, size, { rot: wob, sx: flip, alpha: 0.25 + f * 0.45 });
     ctx.restore();
     ctx.save();
-    ctx.strokeStyle = f > 0.7 ? '#ffffff' : '#ff4d6d';
-    ctx.shadowColor = '#ff4d6d';
+    ctx.strokeStyle = f > 0.7 ? '#ffffff' : WARN;
+    ctx.shadowColor = WARN;
     ctx.shadowBlur = 16;
     ctx.lineWidth = 3 + f * 5;
     ctx.globalAlpha = 0.5 + f * 0.5;
@@ -1092,16 +1194,16 @@ function drawBoss(ctx, k, b, t) {
   ctx.restore();
 }
 
-// (Nightmare) the Aubergine's dash, shown before it goes: a red arrow, brighter the closer it is to setting off
+// (Nightmare) 🟡 the Aubergine's dash, shown before it goes: a yellow arrow, brighter the closer it is to setting off
 function drawDashArrow(ctx, b, size, f, t) {
   const len = size * 0.9 + 70 + f * 50;
   ctx.save();
   ctx.translate(b.x, b.y);
   ctx.rotate(b.dash.ang);
   ctx.globalAlpha = 0.45 + f * 0.55;
-  ctx.strokeStyle = Math.floor(t * 14) % 2 ? '#ffffff' : '#ff4d6d';
+  ctx.strokeStyle = Math.floor(t * 14) % 2 ? '#ffffff' : WARN;
   ctx.fillStyle = ctx.strokeStyle;
-  ctx.shadowColor = '#ff4d6d';
+  ctx.shadowColor = WARN;
   ctx.shadowBlur = 18;
   ctx.lineWidth = 8;
   ctx.lineCap = 'round';
@@ -1126,7 +1228,7 @@ function hexA(hex, alpha) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-// Boss lasers (a red line first, then the beam) and Galaga tractor beams
+// Boss lasers (🟡 a yellow aim line first, then 🔴 the red beam) and Galaga tractor beams
 function drawBeams(ctx, k, a, t) {
   for (const bm of a.beams || []) {
     const live = bm.t >= bm.warn;
@@ -1143,7 +1245,7 @@ function drawBeams(ctx, k, a, t) {
       ctx.save();
       if (!live) {
         const f = bm.t / bm.warn;
-        ctx.strokeStyle = `rgba(255,50,70,${0.25 + 0.55 * f * (0.6 + 0.4 * Math.sin(t * 40))})`;
+        ctx.strokeStyle = `rgba(${WARN_RGB},${0.35 + 0.6 * f * (0.6 + 0.4 * Math.sin(t * 40))})`;
         ctx.setLineDash([16, 10]);
         ctx.lineDashOffset = -t * 220;
         line(2 + f * 3);
@@ -1151,18 +1253,19 @@ function drawBeams(ctx, k, a, t) {
         // the charge glowing at the eye
         const g = ctx.createRadialGradient(bm.x0, bm.y0, 0, bm.x0, bm.y0, 12 + f * 34);
         g.addColorStop(0, `rgba(255,255,220,${0.9 * f})`);
-        g.addColorStop(1, 'rgba(255,80,80,0)');
+        g.addColorStop(1, `rgba(${WARN_RGB},0)`);
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(bm.x0, bm.y0, 12 + f * 34, 0, Math.PI * 2);
         ctx.fill();
       } else {
+        // 🔴 firing: a true red beam (painted over the sky, not added to it, or it turns pink) with a white-hot core
         const f = Math.max(0, 1 - (bm.t - bm.warn) / bm.dur);
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.shadowColor = '#ff3d6e';
+        ctx.shadowColor = DANGER;
         ctx.shadowBlur = 30;
-        ctx.strokeStyle = `rgba(255,70,110,${0.55 * f})`;
+        ctx.strokeStyle = `rgba(${DANGER_RGB},${0.8 * f})`;
         line(bm.w * (1.6 + Math.sin(t * 50) * 0.15));
+        ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = `rgba(255,235,245,${0.95 * f})`;
         line(bm.w * 0.45);
       }
@@ -1377,7 +1480,8 @@ function drawPlayer(ctx, k, a, t) {
   }
 }
 
-// (Nightmare) the one spot that can be hit: a white-hot dot in a red ring (and the graze zone, faintly, around it)
+// (Nightmare) the one spot that can be hit: a white-hot dot in a cyan ring, your colour (red is for what hurts you),
+// and the graze zone, faintly, around it
 function drawHitDot(ctx, p, t) {
   const pulse = 1 + Math.sin(t * 9) * 0.15;
   ctx.save();
@@ -1388,9 +1492,9 @@ function drawHitDot(ctx, p, t) {
   ctx.arc(p.x, p.y, R.NIGHTMARE.grazeR + 6, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  ctx.shadowColor = '#ff2d55';
+  ctx.shadowColor = '#7fe0ff';
   ctx.shadowBlur = 12;
-  ctx.fillStyle = 'rgba(255,45,85,0.85)';
+  ctx.fillStyle = 'rgba(40,190,255,0.9)';
   ctx.beginPath();
   ctx.arc(p.x, p.y, (R.NIGHTMARE.hitR + 4) * pulse, 0, Math.PI * 2);
   ctx.fill();

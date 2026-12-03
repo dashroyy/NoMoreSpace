@@ -507,7 +507,7 @@ test('the arcade gang: butterflies swoop into formation then dive, mines burst i
   assert.strictEqual(d.enemies.filter((e) => e.kind === 'rock' && e.hp > 0).length, 0);
 });
 
-test('boss lasers warn first (a red line, harmless) and then fire; a tractor beam hauls you up', () => {
+test('boss lasers warn first (a yellow line, harmless) and then fire; a tractor beam hauls you up', () => {
   const a = new R.Arena({ random: seeded(8) });
   a.startRound(7, 4);
   a.startBoss();
@@ -518,7 +518,7 @@ test('boss lasers warn first (a red line, harmless) and then fire; a tractor bea
   const bm = a.beams[0];
   assert.ok(bm && bm.kind === 'laser');
   for (let i = 0; i < 40; i++) a.updateBeams(0.016); // 0.64 s: still the warning
-  assert.strictEqual(a.hearts, a.maxHearts, 'the red line does not hurt');
+  assert.strictEqual(a.hearts, a.maxHearts, 'the yellow line does not hurt');
   for (let i = 0; i < 20; i++) a.updateBeams(0.016); // now it fires, and you are still in its path
   assert.strictEqual(a.hearts, a.maxHearts - 1, 'the beam does');
   // Galaga's tractor beam
@@ -2109,4 +2109,50 @@ test('lucky boxes on the server and the page: robots know where they stand, dodg
   assert.ok(render.includes("bm.kind === 'bolt'") && render.includes('function giantScale'));
   assert.ok(sound.includes('export function overlay') && /\brush: \{ bpm/.test(score) && /\bmega: \{ bpm/.test(score), 'their own music');
   for (const s of ['reel', 'bigwin', 'jackpot', 'grow', 'shrink', 'stomp', 'boltwarn', 'thunder']) assert.ok(sound.includes(`  ${s}: () =>`), s);
+});
+
+// ---------------------------------------------------------------------------
+// Danger colours: 🔴 a red outline on whatever can hurt you, 🟡 yellow for whatever is about to
+// ---------------------------------------------------------------------------
+test('danger colours: whatever can hurt you wears the red outline, warnings are yellow, and the words say so', () => {
+  // what the outline promises, in the rules: a fizzing bomb (a yellow zone, no red outline) can't hurt you; its blast can
+  const a = new R.Arena({ random: seeded(41), hero: 'classic' });
+  a.startRound(0, 0);
+  a.spawnT = { poo: 99, germ: 99 };
+  a.handT = 99;
+  a.enemies = [];
+  const p = a.player;
+  const hearts = a.hearts;
+  const b = a.spawn('bomb');
+  b.timer = 2;
+  for (let i = 0; i < 30; i++) {
+    b.x = p.x;
+    b.y = p.y;
+    a.update(1 / 60, { x: p.x, y: p.y });
+  }
+  assert.strictEqual(b.stage, 'fuse');
+  assert.strictEqual(a.hearts, hearts, 'sitting on a fizzing bomb is safe');
+  b.timer = 0.01;
+  p.inv = 0;
+  for (let i = 0; i < 10; i++) a.update(1 / 60, { x: p.x, y: p.y });
+  assert.ok(a.hearts < hearts, 'its blast is not');
+
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const rules = fs.readFileSync(path.join(ROOT, 'public/js/emoji/rules.js'), 'utf8');
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  assert.ok(render.includes('function ringSprite') && render.includes("export const DANGER = '#ff2e3e'") && render.includes("export const WARN = '#ffbe28'"));
+  // 🔴 on every enemy, every emoji bullet, the boss and a bomb's fire, and round every orb bullet
+  for (const [what, re] of [
+    ['enemies', /emo\(ctx, k, def\.icon, e\.x, e\.y, size, \{ rot, sx, sy, ring: DANGER/],
+    ['emoji bullets', /emo\(ctx, k, f\.icon, f\.x, f\.y, 30, \{[^}]*ring: DANGER/],
+    ['the boss', /emo\(ctx, k, def\.icon, b\.x \+ shake, b\.y, size, \{[^}]*ring: DANGER/],
+    ['fire', /emo\(ctx, k, '🔥'[^\n]*ring: DANGER/],
+    ['orb bullets', /function orbSprite[\s\S]*?x\.strokeStyle = DANGER;[\s\S]*?orbSprite\(f\.r, rgb, k\)/],
+  ])
+    assert.ok(re.test(render), what);
+  // 🟡 the warnings, and nothing friendly in red
+  for (const warn of ['rgba(${WARN_RGB},${0.35 + 0.6 * f', "ctx.strokeStyle = f > 0.7 ? '#ffffff' : WARN;", "Math.floor(t * 14) % 2 ? '#ffffff' : WARN;"]) assert.ok(render.includes(warn), warn);
+  assert.ok(!render.includes("ctx.shadowColor = '#ff6b81'") && !render.includes("ctx.shadowColor = '#ff2d55'"), 'hearts and the hit dot are not red');
+  assert.ok(!/red line/i.test(rules) && !/red line/i.test(main), 'the words say yellow too');
+  assert.ok(main.includes('<b>Danger colours</b>') && main.includes('🔴 A red glow means it hurts you'), 'How to play and the wiki');
 });
