@@ -38,7 +38,7 @@ function danger(a, x, y, ahead) {
     const dist = Math.hypot(a.boss.x - x, a.boss.y - y);
     if (dist < a.boss.r + 90) d += (a.boss.r + 90 - dist) * 4;
   }
-  // a laser's red line (stay out of it), and the cone under a tractor beam
+  // a laser's yellow line (stay out of it), and the cone under a tractor beam
   for (const bm of a.beams || []) {
     if (bm.t >= bm.warn + bm.dur) continue;
     if (bm.kind === 'laser') {

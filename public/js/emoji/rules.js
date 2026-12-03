@@ -276,6 +276,12 @@
     wingmen: { icon: '🛩️', name: 'Wingmen', max: 5, text: ['A little plane follows you and shoots', 'Two planes', 'They shoot faster', 'Three planes', 'Four planes'] },
     rainbow: { icon: '🌈', name: 'Rainbow Laser', max: 5, text: ['A thin laser straight up', 'Wider', 'Stronger', 'Wider again', 'Huge and strong'] },
     rockets: { icon: '🧨', name: 'Firecrackers', max: 5, text: ['A rocket that explodes', 'Faster rockets', 'Two rockets', 'Bigger blasts', 'Three rockets'] },
+    // the gun range (user: "more weapons and gun guns ... with good sound design to make it satisfying", "maybe a charge
+    // attacks sniper lazer"): a shotgun, a sniper laser, a charge cannon and a minigun, each with its own big sound
+    blaster: { icon: '🔫', name: 'Blaster', max: 5, text: ['A shotgun blast up close: shoves enemies back', 'Pumps faster', 'A blast of 7', 'Wider and faster', 'A blast of 9 that pierces'] },
+    scope: { icon: '🔭', name: 'Sniper Laser', max: 5, text: ['Locks on, then one laser shot through everything', 'Harder shots', 'Locks on faster', 'Harder again', 'A wider laser, faster'] },
+    moon: { icon: '🌕', name: 'Moon Cannon', max: 5, text: ['Charges up a full moon, then fires it through everything', 'Charges faster', 'A bigger moon', 'Charges faster again', 'A huge moon, a huge blast'] },
+    popcorn: { icon: '🍿', name: 'Popcorn Gatling', max: 5, text: ['A minigun: bursts of popping corn', 'Longer bursts', 'Faster popping', 'Two barrels', 'Kernels pop into bits'] },
   };
   const WEAPON_IDS = Object.keys(WEAPONS);
 
@@ -290,6 +296,10 @@
     wingmen: { with: 'streak', icon: '✈️', name: 'Squadron', text: 'Five jets, triple shots' },
     rainbow: { with: 'luck', icon: '🦄', name: 'Double Rainbow', text: 'Two huge rainbow lasers' },
     rockets: { with: 'bombbag', icon: '🎆', name: 'Fireworks Show', text: 'Rockets burst into a shower of sparks' },
+    blaster: { with: 'zoom', icon: '🌊', name: 'Tidal Blaster', text: '14 pellets that pierce and wash enemies away' },
+    scope: { with: 'luck', icon: '💠', name: 'Hyper Scope', text: 'Locks onto three at once, every shot a crit' },
+    moon: { with: 'might', icon: '🌞', name: 'Sun Cannon', text: 'Charges twice as fast: a huge sun, a huge blast' },
+    popcorn: { with: 'streak', icon: '🌽', name: 'Corn Storm', text: 'Never stops: three barrels, every kernel pops' },
   };
   const MAX_WEAPONS = 4;
 
@@ -562,7 +572,7 @@
   const SYNERGY_IDS = Object.keys(SYNERGIES);
 
   // which weapon a bullet belongs to, and every place damage can come from (for the run summary)
-  const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special' };
+  const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special', pellet: 'blaster', moon: 'moon', corn: 'popcorn', bit: 'popcorn' };
   const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm'];
 
   // Hats: just for fun (they do nothing in the game). Every game wins tickets 🎟️ (like an arcade's prize counter): trade them for hats.
@@ -709,6 +719,10 @@
       this.orbitA = 0;
       this.garlicT = 0;
       this.zaps = []; // lightning to draw: { pts, life }
+      this.snipe = null; // (the Sniper Laser) a sight locking on: { t, dur, marks: [{ q, x, y }] }
+      this.snipes = []; // sniper shots to draw: { x0, y0, x1, y1, half, life, max, evo }
+      this.moonF = 0; // (the Moon Cannon) how far it has charged, 0..1
+      this.corn = { on: false, t: 0 }; // (the Popcorn Gatling) firing a burst, or cooling down
       this.beams = []; // boss lasers and tractor beams: { kind, x0, y0, ang, w, warn, dur, t }
       this.bombs = BOMBS; // smart bombs (X)
       this.grazes = 0;
@@ -786,6 +800,7 @@
       this.spawnT = {};
       this.shop = this.classic ? [] : shopFor(i, tier);
       this.handT = 2;
+      this.snipe = null; // (a sight still locked onto last round's enemies lets go)
       // will a loot box come by this round, and when? (see LOOT)
       this.lootT = this.lootChance && this.random() < this.lootChance ? this.rand(LOOT.after[0], LOOT.after[1]) : null;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
@@ -1546,6 +1561,7 @@
         if (this.effects[k] <= 0) delete this.effects[k];
       }
       this.zaps = this.zaps.filter((z) => (z.life -= dt) > 0);
+      this.snipes = this.snipes.filter((z) => (z.life -= dt) > 0);
       if (!this.alive || this.phase === 'idle') return;
       // the Alien's Time Warp: the world runs at a third of the speed (you and your weapons do not)
       const slow = this.warpT > 0 ? 0.3 : 1;
@@ -2037,6 +2053,88 @@
           }
         }
       }
+      // 🔫 the Blaster: a shotgun blast, strong up close, that shoves enemies back
+      if (W.blaster && cd('blaster', E.blaster ? 0.5 : W.blaster >= 4 ? 0.62 : W.blaster >= 2 ? 0.72 : 0.85)) {
+        const n = E.blaster ? 14 : [5, 5, 7, 8, 9][W.blaster - 1];
+        const cone = E.blaster ? 0.62 : W.blaster >= 4 ? 0.55 : 0.45; // (half the spread, in radians)
+        for (let i = 0; i < n; i++) {
+          const ang = -Math.PI / 2 + (i / (n - 1) - 0.5) * 2 * cone + this.rand(-0.05, 0.05);
+          const sp = this.rand(880, 1040);
+          this.shots.push({ x: p.x, y: p.y - 24, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, dmg: (E.blaster ? 2.2 : 1.5) * dmg, r: 6, pierce: E.blaster ? 2 : W.blaster >= 5 ? 1 : 0, kind: 'pellet', hit: new Set(), life: E.blaster ? 0.5 : 0.4, push: E.blaster ? 16 : 8 });
+        }
+        p.recoil = 2;
+        this.emit({ type: 'blasterFire', x: p.x, y: p.y - 34, big: !!E.blaster });
+        this.emit({ type: 'sfx', name: 'blaster', x: p.x });
+      }
+      // 🔭 the Sniper Laser: a sight locks onto the toughest thing on screen (the boss first), then one laser shot goes
+      // straight through it and everything else in the line (the Hyper Scope locks onto three, every shot a crit)
+      if (W.scope) {
+        const sn = this.snipe;
+        if (sn) {
+          sn.t += dt;
+          // the sights follow what they are locked onto (if it dies, they hold where it was)
+          for (const m of sn.marks) {
+            const q = m.q;
+            if (q && (q === this.boss ? !q.entering && q.hp > 0 : q.hp > 0 && this.enemies.includes(q))) {
+              m.x = q.x + m.ox;
+              m.y = q.y;
+            } else m.q = null;
+          }
+          if (sn.t >= sn.dur) {
+            this.snipe = null;
+            const d = (E.scope ? 12 : [7, 9, 11, 14, 18][W.scope - 1]) * dmg;
+            const half = E.scope ? 12 : W.scope >= 5 ? 10 : 6;
+            for (const m of sn.marks) this.snipeLine(p.x, p.y - 30, m.x, m.y, d, half, !!E.scope);
+          }
+        } else if (cd('scope', E.scope ? 1.5 : [2.2, 2.1, 1.9, 1.8, 1.5][W.scope - 1])) {
+          const marks = this.toughest(E.scope ? 3 : 1).map((q) => ({ q, x: q.x, y: q.y, ox: 0 }));
+          // (the Hyper Scope with fewer than three things to aim at: the spare sights double up on the toughest)
+          for (let i = 0; E.scope && marks.length && marks.length < 3; i++) marks.push({ ...marks[0], ox: i ? 22 : -22 });
+          if (marks.length) {
+            this.snipe = { t: 0, dur: E.scope ? 0.35 : W.scope >= 3 ? 0.4 : 0.55, marks };
+            this.emit({ type: 'sfx', name: 'scopeAim', x: p.x });
+          } else this.cool.scope = 0.25; // (nothing to aim at: look again in a moment)
+        }
+      }
+      // 🌕 the Moon Cannon: it charges up (the moon in front of you fills in), then fires the moon through everything in
+      // its way; it bursts at the top of the screen, or on the boss
+      if (W.moon) {
+        const before = this.moonF;
+        this.moonF = Math.min(1, this.moonF + (dt * rate) / (E.moon ? 1.1 : [2.4, 2.2, 2, 1.85, 1.7][W.moon - 1]));
+        if (before < 0.7 && this.moonF >= 0.7) this.emit({ type: 'sfx', name: 'moonCharge', x: p.x }); // (the last stretch whines up)
+        if (this.moonF >= 1) {
+          this.moonF = 0;
+          const lv = W.moon;
+          this.shots.push({ x: p.x, y: p.y - 90, vx: 0, vy: -360, dmg: (E.moon ? 23 : 5.5 + lv * 2.2) * dmg, r: E.moon ? 36 : 16 + lv * 2 + (lv >= 3 ? 4 : 0), pierce: 999, kind: 'moon', hit: new Set(), life: 3, blast: E.moon ? 150 : 66 + lv * 8 + (lv >= 5 ? 24 : 0), evo: !!E.moon });
+          p.recoil = 3;
+          this.emit({ type: 'moonFire', x: p.x, y: p.y - 90, big: !!E.moon });
+          this.emit({ type: 'sfx', name: 'moonFire', x: p.x });
+        }
+      }
+      // 🍿 the Popcorn Gatling: a minigun that spins up, fires a burst, then cools down (the Corn Storm never stops)
+      if (W.popcorn) {
+        const c = this.corn;
+        c.t += dt * (c.on ? 1 : rate);
+        if (!c.on && c.t >= 0.9) {
+          c.on = true;
+          c.t = 0;
+          this.emit({ type: 'sfx', name: 'cornSpin', x: p.x });
+        }
+        if (c.on && !E.popcorn && c.t >= (W.popcorn >= 2 ? 1.9 : 1.4)) {
+          c.on = false;
+          c.t = 0;
+          this.emit({ type: 'sfx', name: 'cornStop', x: p.x });
+        }
+        if (c.on && cd('popcorn', E.popcorn ? 0.05 : W.popcorn >= 3 ? 0.06 : 0.075)) {
+          const barrels = E.popcorn ? [-14, 0, 14] : W.popcorn >= 4 ? [-8, 8] : [0];
+          for (const o of barrels) {
+            const ang = -Math.PI / 2 + this.rand(-0.09, 0.09);
+            this.shots.push({ x: p.x + o, y: p.y - 26, vx: Math.cos(ang) * 960, vy: Math.sin(ang) * 960, dmg: (E.popcorn ? 0.7 : 0.55) * dmg, r: 5, pierce: 0, kind: 'corn', hit: new Set(), life: 1.1, pop: !!E.popcorn || W.popcorn >= 5 });
+          }
+          p.recoil = Math.max(p.recoil || 0, 0.6);
+          this.emit({ type: 'sfx', name: 'corn', x: p.x });
+        }
+      }
       if (W.rockets && cd('rockets', E.rockets ? 0.7 : W.rockets >= 4 ? 0.9 : W.rockets >= 2 ? 1.05 : 1.25)) {
         const n = E.rockets ? 4 : [1, 1, 2, 2, 3][W.rockets - 1];
         for (let i = 0; i < n; i++) {
@@ -2063,6 +2161,72 @@
       }
       this.emit({ type: 'rocketBoom', x: s.x, y: s.y, r: s.blast });
       this.emit({ type: 'sfx', name: 'rocketboom', quiet: true, x: s.x });
+    }
+
+    // (the Sniper Laser) the toughest things on screen: the boss first, then whatever has the most health left
+    toughest(n) {
+      const out = [];
+      const b = this.boss;
+      if (b && !b.entering && b.hp > 0) out.push(b);
+      const es = this.enemies.filter((e) => e.hp > 0 && e.x > 0 && e.x < FIELD.w && e.y > 0 && e.y < FIELD.h).sort((x, y) => y.hp - x.hp);
+      for (const e of es) {
+        if (out.length >= n) break;
+        out.push(e);
+      }
+      return out;
+    }
+
+    // one sniper laser: from (x0, y0) through (x1, y1) to the edge of the field, hurting everything along the way
+    snipeLine(x0, y0, x1, y1, d, half, sure = false) {
+      let dx = x1 - x0;
+      let dy = y1 - y0;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) {
+        dx = 0;
+        dy = -1;
+      } else {
+        dx /= len;
+        dy /= len;
+      }
+      const out = Math.min(dx > 0 ? (FIELD.w - x0) / dx : dx < 0 ? -x0 / dx : 1e9, dy > 0 ? (FIELD.h - y0) / dy : dy < 0 ? -y0 / dy : 1e9);
+      const on = (q, r) => {
+        const along = (q.x - x0) * dx + (q.y - y0) * dy;
+        return along > -r && along < out + r && Math.abs((q.x - x0) * dy - (q.y - y0) * dx) < half + r;
+      };
+      this.src = 'scope';
+      let hits = 0;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || !on(e, e.r)) continue;
+        e.kx = dx;
+        e.ky = dy;
+        this.damage(e, d, false, sure);
+        hits++;
+      }
+      const b = this.boss;
+      if (b && !b.entering && b.hp > 0 && on(b, b.r)) {
+        const crit = sure || this.random() < this.critChance();
+        this.hurtBoss(d * (crit ? 2 : 1));
+        this.emit({ type: 'dmg', x: b.x, y: b.y, n: d * (crit ? 2 : 1), crit, boss: true });
+        hits++;
+      }
+      const x2 = x0 + dx * out;
+      const y2 = y0 + dy * out;
+      this.snipes.push({ x0, y0, x1: x2, y1: y2, half, life: 0.32, max: 0.32, evo: sure });
+      this.emit({ type: 'snipe', x0, y0, x1: x2, y1: y2, hits, evo: sure });
+      this.emit({ type: 'sfx', name: 'scopeFire', x: x0 });
+    }
+
+    // (the Moon Cannon) the moon bursts: everything near it takes the blast, the boss a third as much again
+    moonBurst(s) {
+      s.life = 0;
+      for (const e of this.enemies) if (e.hp > 0 && Math.hypot(e.x - s.x, e.y - s.y) < s.blast + e.r) this.damage(e, s.dmg, true);
+      const b = this.boss;
+      if (b && !b.entering && Math.hypot(b.x - s.x, b.y - s.y) < s.blast + b.r) {
+        this.hurtBoss(s.dmg * 1.3);
+        this.emit({ type: 'dmg', x: b.x, y: b.y, n: s.dmg * 1.3, crit: true, boss: true });
+      }
+      this.emit({ type: 'moonBoom', x: s.x, y: s.y, r: s.blast, big: !!s.evo });
+      this.emit({ type: 'sfx', name: 'moonBoom', x: s.x });
     }
 
     garlicRadius() {
@@ -2099,6 +2263,22 @@
           if (boom) this.explodeRocket(s);
           continue;
         }
+        if (s.kind === 'moon') {
+          // the moon rolls on up through everything (hurting each thing once), and bursts at the top or on the boss
+          s.vy -= 260 * dt;
+          s.y += s.vy * dt;
+          s.life -= dt;
+          for (const e of this.enemies) {
+            if (e.hp <= 0 || s.hit.has(e.id) || Math.hypot(e.x - s.x, e.y - s.y) >= e.r + s.r) continue;
+            s.hit.add(e.id);
+            e.kx = 0;
+            e.ky = -1;
+            this.damage(e, s.dmg);
+          }
+          const mb = this.boss;
+          if ((mb && !mb.entering && Math.hypot(mb.x - s.x, mb.y - s.y) < mb.r + s.r) || s.y < 40 || s.life <= 0) this.moonBurst(s);
+          continue;
+        }
         if (s.kind === 'heart' || s.kind === 'bat') {
           // homing: steer towards the nearest enemy (or the boss)
           let best = this.boss;
@@ -2128,6 +2308,20 @@
             e.ky = s.vy / v;
             this.damage(e, s.dmg);
             s.hit.add(e.id);
+            if (s.push && e.kind !== 'bomb' && e.hp > 0) {
+              // (the Blaster) the pellet shoves it back
+              e.x = clamp(e.x + e.kx * s.push, 0, FIELD.w);
+              e.y = Math.max(-20, e.y + e.ky * s.push);
+              if (e.from) e.from = { x: e.x, y: e.y };
+            }
+            if (s.pop) {
+              // (the Popcorn Gatling) the kernel pops into bits
+              for (let i = 0; i < 3; i++) {
+                const ang = this.rand(0, Math.PI * 2);
+                this.shots.push({ x: s.x, y: s.y, vx: Math.cos(ang) * 380, vy: Math.sin(ang) * 380, dmg: s.dmg * 0.5, r: 4, pierce: 0, kind: 'bit', hit: new Set([e.id]), life: 0.22 });
+              }
+              s.pop = false;
+            }
             if (s.blast) {
               // a Love Bomb goes off
               this.explodeRocket(s);
@@ -2183,9 +2377,9 @@
       }
     }
 
-    damage(e, d, quiet = false) {
+    damage(e, d, quiet = false, sure = false) {
       if (e.hp <= 0) return;
-      const crit = !quiet && this.random() < this.critChance(); // now and then a critical hit: double damage, a big number
+      const crit = sure || (!quiet && this.random() < this.critChance()); // now and then a critical hit: double damage, a big number
       if (crit) d *= 2;
       this.tally(Math.min(d, e.hp));
       e.hp -= d;

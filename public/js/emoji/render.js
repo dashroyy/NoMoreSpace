@@ -687,6 +687,120 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     const half = a.evolved.rainbow ? 26 : 6 + a.weapons.rainbow * 3;
     for (const off of lanes) drawRainbow(ctx, p.x + off, p.y - 30, half, t);
   }
+  // the Sniper Laser: its shots (a flash of light along the line), then a sight locking on (a dashed line and a
+  // closing reticle, in cyan: yours, never the danger colours)
+  for (const z of a.snipes || []) {
+    const f = z.life / z.max;
+    const col = z.evo ? '255,122,217' : '94,230,255';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.shadowColor = `rgb(${col})`;
+    ctx.shadowBlur = 26;
+    ctx.strokeStyle = `rgba(${col},${0.6 * f})`;
+    ctx.lineWidth = (z.half * 2 + 12) * (0.5 + 0.5 * f);
+    ctx.beginPath();
+    ctx.moveTo(z.x0, z.y0);
+    ctx.lineTo(z.x1, z.y1);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = `rgba(255,255,255,${f})`;
+    ctx.lineWidth = 2 + z.half * 0.7 * f;
+    ctx.stroke();
+    if (f > 0.6) {
+      // the muzzle flash
+      ctx.fillStyle = `rgba(255,255,255,${(f - 0.6) * 2.5})`;
+      ctx.beginPath();
+      ctx.arc(z.x0, z.y0, 10 + z.half * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  if (a.snipe && a.alive) {
+    const sn = a.snipe;
+    const f = Math.min(1, sn.t / sn.dur);
+    const col = a.evolved.scope ? '255,122,217' : '94,230,255';
+    ctx.save();
+    for (const m of sn.marks) {
+      ctx.strokeStyle = `rgba(${col},${0.45 + 0.5 * f})`;
+      ctx.lineWidth = 3;
+      ctx.shadowColor = `rgb(${col})`;
+      ctx.shadowBlur = 8;
+      ctx.setLineDash([14, 10]);
+      ctx.lineDashOffset = -t * 140;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 30);
+      ctx.lineTo(m.x, m.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const rr = 58 - 34 * f;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = f > 0.85 && Math.floor(t * 30) % 2 ? '#ffffff' : `rgb(${col})`;
+      ctx.shadowColor = `rgb(${col})`;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 4; i++) {
+        const ang = i * (Math.PI / 2) + f * (Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(m.x + Math.cos(ang) * (rr - 9), m.y + Math.sin(ang) * (rr - 9));
+        ctx.lineTo(m.x + Math.cos(ang) * (rr + 11), m.y + Math.sin(ang) * (rr + 11));
+        ctx.stroke();
+      }
+      ctx.fillStyle = ctx.strokeStyle; // (and a dot in the middle)
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+  }
+  // the Moon Cannon charging: the moon in front of you fills in 🌒 🌓 🌔 🌕 (the Sun Cannon's sun grows), with light
+  // gathering round it and sparks being pulled in
+  if (a.weapons.moon && a.alive && !a.docked && a.moonF > 0.02 && (a.phase === 'wave' || a.phase === 'boss')) {
+    const f = a.moonF;
+    const evo = a.evolved.moon;
+    const ch = evo ? '🌞' : f < 0.33 ? '🌒' : f < 0.66 ? '🌓' : f < 0.94 ? '🌔' : '🌕';
+    const mx = p.x;
+    const my = p.y - 84 - f * 6; // (clear of your face and hat; the shot leaves from here)
+    const size = 22 + f * (evo ? 50 : 32);
+    const col = evo ? '255,186,90' : '186,214,255';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(mx, my, 0, mx, my, size * 1.4);
+    g.addColorStop(0, `rgba(${col},${0.55 * f})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(mx, my, size * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(${col},${0.9 * f})`;
+    for (let i = 0; i < 7; i++) {
+      const ang = i * 0.9 + t * 3;
+      const d = (1 - ((t * 2.4 + i / 7) % 1)) * 52 + size * 0.4;
+      ctx.beginPath();
+      ctx.arc(mx + Math.cos(ang) * d, my + Math.sin(ang) * d, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // a ring round it fills up with the charge (it flashes white when full)
+    const rr = size * 0.62 + 8;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = `rgba(${col},0.22)`;
+    ctx.beginPath();
+    ctx.arc(mx, my, rr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = f > 0.94 && Math.sin(t * 40) > 0 ? '#ffffff' : `rgba(${col},0.95)`;
+    ctx.beginPath();
+    ctx.arc(mx, my, rr, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    const shiver = f > 0.9 ? (Math.random() - 0.5) * 4 : 0;
+    emo(ctx, k, ch, mx + shiver, my, size, { rot: evo ? t * 2 : 0 });
+  }
   if (a.hero === 'robo' && a.specialFx > 0) {
     const f = Math.min(1, a.specialFx / 0.3);
     ctx.save();
@@ -762,6 +876,47 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fillStyle = '#fff6c8';
       ctx.fillRect(s.x - 2, s.y - 11, 4, 22);
       if (tilt) ctx.restore();
+    } else if (s.kind === 'pellet') {
+      // (the Blaster) short bright streaks
+      ctx.strokeStyle = 'rgba(160,236,255,0.85)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.kind === 'corn') {
+      // (the Popcorn Gatling) a faint streak behind each kernel
+      ctx.strokeStyle = 'rgba(255,240,200,0.35)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.x - s.vx * 0.025, s.y - s.vy * 0.025);
+      ctx.stroke();
+    } else if (s.kind === 'moon') {
+      // (the Moon Cannon) a broad tail of light
+      const evo = s.evo;
+      const tg = ctx.createLinearGradient(0, s.y, 0, s.y + 150);
+      tg.addColorStop(0, evo ? 'rgba(255,170,80,0.6)' : 'rgba(170,205,255,0.55)');
+      tg.addColorStop(1, 'rgba(170,205,255,0)');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.r * 0.9, s.y);
+      ctx.lineTo(s.x + s.r * 0.9, s.y);
+      ctx.lineTo(s.x + s.r * 0.3, s.y + 150);
+      ctx.lineTo(s.x - s.r * 0.3, s.y + 150);
+      ctx.fill();
+      const gl = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 2);
+      gl.addColorStop(0, evo ? 'rgba(255,200,120,0.6)' : 'rgba(200,225,255,0.55)');
+      gl.addColorStop(1, 'rgba(200,225,255,0)');
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2);
+      ctx.fill();
     } else if (s.kind === 'option') {
       ctx.fillStyle = 'rgba(120,220,255,0.4)';
       ctx.fillRect(s.x - 3, s.y - 10, 6, 22);
@@ -789,6 +944,21 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     }
     else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
     else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
+    else if (s.kind === 'moon') emo(ctx, k, s.evo ? '🌞' : '🌕', s.x, s.y, s.r * 2.3, { rot: t * (s.evo ? 3 : 1.5) });
+    else if (s.kind === 'corn' || s.kind === 'bit') {
+      // a puff of popcorn (a bit of one once it has popped)
+      const q = s.kind === 'bit' ? 0.8 : 1.4;
+      ctx.fillStyle = '#fffaf0';
+      for (const [ox, oy, rr] of [[-3, 0, 4], [3, -1, 4], [0, -4, 4], [0, 2, 3.5]]) {
+        ctx.beginPath();
+        ctx.arc(s.x + ox * q, s.y + oy * q, rr * q, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffd86b';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y + q, 2.2 * q, 0, Math.PI * 2);
+      ctx.fill();
+    }
     else if (s.kind === 'rocket') {
       // a firecracker on its way up, puffing smoke
       for (let i = 1; i <= 4; i++) {

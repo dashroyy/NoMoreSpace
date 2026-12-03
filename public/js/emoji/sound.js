@@ -137,14 +137,14 @@ function tone(f0, f1, dur, type = 'sine', v = 0.25, delay = 0) {
   o.stop(t + dur + 0.02);
 }
 
-function noise(dur, v = 0.4, lp = 1200, delay = 0) {
+function noise(dur, v = 0.4, lp = 1200, delay = 0, type = 'lowpass') {
   const b = ac.createBuffer(1, Math.max(1, Math.floor(ac.sampleRate * dur)), ac.sampleRate);
   const d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
   const s = ac.createBufferSource();
   const f = ac.createBiquadFilter();
   const g = ac.createGain();
-  f.type = 'lowpass';
+  f.type = type; // (lowpass, or highpass for a sharp crack)
   f.frequency.value = lp;
   g.gain.value = v;
   s.buffer = b;
@@ -326,6 +326,58 @@ const SFX = {
     noise(0.35, 0.32, 1500);
     tone(160, 50, 0.3, 'triangle', 0.22);
   },
+  // the gun range: each one layered (a sharp front, a body and a tail) so it lands with a punch
+  blaster: () => {
+    // the blast, a crack on top and a thump in your chest...
+    noise(0.16, 0.26, 2600);
+    noise(0.04, 0.16, 5000, 0, 'highpass');
+    tone(r(150, 170), 42, 0.2, 'sine', 0.28);
+    tone(r(420, 460), 90, 0.08, 'square', 0.045);
+    // ...then the pump: chk-chk
+    tone(2400, 1800, 0.018, 'square', 0.03, 0.2);
+    noise(0.03, 0.07, 5000, 0.2);
+    tone(1900, 1500, 0.02, 'square', 0.03, 0.29);
+    noise(0.035, 0.08, 4000, 0.29);
+  },
+  // the sniper: three quick beeps as it locks on, then a crack, a laser and a boom that echoes away
+  scopeAim: () => [1320, 1660, 1980].forEach((f, i) => tone(f, f, 0.045, 'square', 0.028, i * 0.11)),
+  scopeFire: () => {
+    noise(0.05, 0.38, 7000, 0, 'highpass');
+    tone(r(2900, 3200), 160, 0.32, 'sawtooth', 0.065);
+    tone(1600, 90, 0.22, 'square', 0.028, 0.01);
+    tone(95, 36, 0.4, 'sine', 0.38);
+    noise(0.5, 0.08, 1400, 0.03);
+  },
+  // the Moon Cannon: a whine climbing as the charge fills, a deep whoomp as it goes, a burst with falling sparkles
+  moonCharge: () => {
+    tone(220, 1320, 0.6, 'sawtooth', 0.026);
+    tone(440, 2640, 0.6, 'sine', 0.03);
+    tone(110, 330, 0.6, 'triangle', 0.06);
+  },
+  moonFire: () => {
+    tone(r(300, 330), 60, 0.45, 'square', 0.06);
+    tone(150, 38, 0.6, 'sine', 0.42);
+    noise(0.35, 0.22, 1600);
+    tone(1800, 600, 0.25, 'triangle', 0.045);
+  },
+  moonBoom: () => {
+    noise(0.7, 0.4, 1200);
+    tone(120, 28, 0.7, 'sine', 0.4);
+    [1760, 1320, 880].forEach((f, i) => tone(f, f * 0.5, 0.5, 'triangle', 0.035, 0.03 + i * 0.05));
+  },
+  // the Popcorn Gatling: it spins up, rattles off pops, then winds down
+  corn: () => {
+    noise(0.025, 0.09, r(2500, 4200));
+    tone(r(700, 1000), r(1400, 1900), 0.035, 'triangle', 0.035);
+  },
+  cornSpin: () => {
+    tone(70, 260, 0.28, 'sawtooth', 0.045);
+    tone(140, 520, 0.28, 'square', 0.014);
+  },
+  cornStop: () => {
+    tone(260, 60, 0.4, 'sawtooth', 0.04);
+    noise(0.3, 0.045, 900);
+  },
   minepop: () => {
     tone(800, 200, 0.15, 'square', 0.1);
     noise(0.15, 0.2, 3000);
@@ -398,9 +450,9 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
 const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { reel: 0.03, lootTick: 0.025, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { reel: 0.03, lootTick: 0.025, corn: 0.05, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {

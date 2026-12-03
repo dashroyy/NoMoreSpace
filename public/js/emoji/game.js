@@ -671,6 +671,40 @@ function handle(e) {
       fx.burst(e.x, e.y, 30, ['#ffe14d', '#ffffff', '#ff9ab0'], { speed: 460, emoji: '🏅' });
       S.stinger('level');
       break;
+    // the gun range: a kick you can feel for each one ('blast' above is the smart bomb's)
+    case 'blasterFire':
+      // (the Blaster) a muzzle flash and a little kick
+      fx.burst(e.x, e.y, e.big ? 12 : 8, ['#ffffff', '#c8f4ff', '#8fe6ff'], { speed: 320, size: 4, life: 0.18 });
+      rings.push({ x: e.x, y: e.y, r0: 6, r1: e.big ? 64 : 42, life: 0.12, max: 0.12, color: '200,245,255' });
+      fx.shake = Math.max(fx.shake, e.big ? 4 : 2.5);
+      break;
+    case 'snipe': {
+      // (the Sniper Laser) sparks all along the line, and a jolt
+      const n = 6;
+      for (let i = 1; i <= n; i++) {
+        const f = i / n;
+        fx.burst(e.x0 + (e.x1 - e.x0) * f, e.y0 + (e.y1 - e.y0) * f, 3, e.evo ? ['#ff7ad9', '#ffffff'] : ['#5ee6ff', '#ffffff'], { speed: 220, size: 4, life: 0.3 });
+      }
+      fx.shake = Math.max(fx.shake, 5);
+      punch = Math.max(punch, 0.25);
+      if (e.hits >= 3) fx.float(`×${e.hits}!`, e.x0 + (e.x1 - e.x0) * 0.35, e.y0 + (e.y1 - e.y0) * 0.35, { color: e.evo ? '#ff9ae6' : '#9ff0ff', size: 32, life: 0.9 });
+      break;
+    }
+    case 'moonFire':
+      // (the Moon Cannon) it goes with a whoomp: a ring of light and a shove
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: e.big ? 130 : 90, life: 0.3, max: 0.3, color: e.big ? '255,190,110' : '200,225,255' });
+      fx.burst(e.x, e.y, 14, e.big ? ['#ffd08a', '#ffffff'] : ['#cfe2ff', '#ffffff'], { speed: 300, size: 5, life: 0.35 });
+      fx.shake = Math.max(fx.shake, e.big ? 9 : 6);
+      punch = Math.max(punch, 0.35);
+      break;
+    case 'moonBoom':
+      // ...and bursts in a shower of light
+      rings.push({ x: e.x, y: e.y, r0: e.r * 0.4, r1: e.r * 1.15, life: 0.3, max: 0.3, color: e.big ? '255,200,120' : '215,232,255', fill: true });
+      for (const [d, c] of [[0, e.big ? '255,190,110' : '200,225,255'], [0.1, '255,255,255']]) rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r * 1.2, life: 0.4 + d, max: 0.4 + d, color: c });
+      fx.burst(e.x, e.y, e.big ? 40 : 30, e.big ? ['#ffd08a', '#ffb347', '#ffffff'] : ['#cfe2ff', '#9fc4ff', '#ffffff'], { speed: e.big ? 560 : 440, size: 8, life: 0.65, emoji: '✨' });
+      fx.shake = Math.max(fx.shake, e.big ? 12 : 7);
+      if (e.big) screenFx.flash = Math.max(screenFx.flash, 0.25);
+      break;
     case 'rocketBoom':
       rings.push({ x: e.x, y: e.y, r0: 6, r1: e.r, life: 0.3, max: 0.3, color: '255,170,60' });
       fx.burst(e.x, e.y, 10, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: 260, size: 5, life: 0.45 });
@@ -966,6 +1000,21 @@ function draw(t) {
     }
     for (const r of rings) {
       const f = 1 - r.life / r.max;
+      if (r.fill) {
+        // a flash of light filling the ring (the Moon Cannon's burst)
+        const rad = r.r0 + (r.r1 - r.r0) * f;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(r.x, r.y, 0, r.x, r.y, rad);
+        g.addColorStop(0, `rgba(${r.color},${0.85 * (1 - f)})`);
+        g.addColorStop(1, `rgba(${r.color},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.strokeStyle = `rgba(${r.color},${1 - f})`;
       ctx.lineWidth = 8 * (1 - f) + 1;
       ctx.beginPath();

@@ -2249,3 +2249,135 @@ test('loot boxes: rare hats only come from a box you catch; it zips past by itse
   for (const s of ['lootIn', 'lootGrab', 'lootTick', 'lootRare', 'lootEpic', 'lootLegend']) assert.ok(sound.includes(`  ${s}: () =>`), s);
   assert.ok(server.includes("on('hat', ({ hat }) => game().setHat(me, hat));"));
 });
+
+// ---------------------------------------------------------------------------
+// The gun range: 🔫 Blaster, 🔭 Sniper Laser, 🌕 Moon Cannon, 🍿 Popcorn Gatling
+// ---------------------------------------------------------------------------
+test('the gun range: a shotgun that shoves, a sniper laser that locks on and pierces, a charge cannon, a minigun in bursts', () => {
+  for (const id of ['blaster', 'scope', 'moon', 'popcorn']) {
+    const w = R.WEAPONS[id];
+    assert.ok(w && w.text.length === w.max && R.EVOLUTIONS[id] && R.PASSIVES[R.EVOLUTIONS[id].with] && R.DMG_SOURCES.includes(id), id);
+  }
+  // one weapon, and only the guns move (the enemies stay where they are put)
+  const arm = (id, lv = 1, evo = false) => {
+    const a = quiet(51);
+    a.weapons = { [id]: lv };
+    if (evo) a.evolved[id] = true;
+    a.player.x = 320;
+    a.player.y = 760;
+    return a;
+  };
+  const run = (a, secs, each) => {
+    for (let t = 0; t < secs - 1e-9; t += 1 / 60) {
+      if (each) each();
+      a.fire(1 / 60);
+      a.updateShots(1 / 60);
+    }
+  };
+  const tough = (a, x, y, hp) => {
+    const e = a.spawn('germ', { x, y });
+    e.hp = e.maxHp = hp;
+    return e;
+  };
+  const sounds = (ev) => ev.filter((e) => e.type === 'sfx').map((e) => e.name);
+
+  // 🔫 a blast of pellets that only reaches so far, and shoves what it hits back up the screen
+  let a = arm('blaster');
+  const near = tough(a, 320, 580, 99);
+  const far = tough(a, 320, 200, 99);
+  run(a, 1 / 60);
+  assert.strictEqual(a.shots.filter((s) => s.kind === 'pellet').length, 5);
+  let ev = a.drain();
+  assert.ok(ev.some((e) => e.type === 'blasterFire') && sounds(ev).includes('blaster'));
+  run(a, 0.5);
+  assert.ok(near.hp < 99 && near.y < 580 - 5, 'hit and shoved back');
+  assert.strictEqual(far.hp, 99, 'too far away for a shotgun');
+  a = arm('blaster', 5);
+  run(a, 1 / 60);
+  assert.ok(a.shots.filter((s) => s.kind === 'pellet').length === 9 && a.shots.every((s) => s.pierce === 1));
+  a = arm('blaster', 5, true);
+  run(a, 1 / 60);
+  assert.strictEqual(a.shots.filter((s) => s.kind === 'pellet').length, 14);
+
+  // 🔭 the sight locks onto the toughest thing on screen, follows it, then one shot goes through everything in line
+  a = arm('scope');
+  const big = tough(a, 470, 330, 120);
+  const dx = 470 - 320;
+  const dy = 330 - 730;
+  const len = Math.hypot(dx, dy);
+  const behind = tough(a, 320 + (dx / len) * (len + 150), 730 + (dy / len) * (len + 150), 50);
+  const aside = tough(a, 120, 330, 5);
+  run(a, 1 / 60);
+  assert.ok(a.snipe && a.snipe.marks.length === 1 && a.snipe.marks[0].q === big, 'locked onto the toughest');
+  assert.ok(sounds(a.drain()).includes('scopeAim'));
+  run(a, 0.3);
+  assert.strictEqual(big.hp, 120, 'nothing yet: it is still aiming');
+  run(a, 0.3);
+  assert.ok(!a.snipe && big.hp < 120 && behind.hp < 50, 'one shot, through both');
+  assert.strictEqual(aside.hp, 5, 'nothing off the line');
+  ev = a.drain();
+  const shot = ev.find((e) => e.type === 'snipe');
+  assert.ok(shot && shot.hits === 2 && sounds(ev).includes('scopeFire') && a.snipes.length === 1);
+  // the sight follows what it is locked onto
+  a = arm('scope');
+  const mover = tough(a, 200, 300, 80);
+  run(a, 1 / 60);
+  run(a, 0.6, () => (mover.x += 3));
+  assert.ok(mover.hp < 80, 'it moved, and still got hit');
+  // the boss comes first; the Hyper Scope locks onto three (doubling up when there are fewer)
+  a = arm('scope', 5, true);
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.y = 220; // (on screen: only the guns tick here)
+  a.enemies = [];
+  run(a, 1 / 60);
+  assert.ok(a.snipe.marks.length === 3 && a.snipe.marks.every((m) => m.q === a.boss));
+  const bossHp = a.boss.hp;
+  run(a, 0.4);
+  assert.ok(a.boss.hp <= bossHp - 3 * 2 * 12 * a.might() + 1e-6, 'three crits');
+
+  // 🌕 the moon fills in as it charges (paused while docked), then rolls up through everything and bursts at the top
+  a = arm('moon');
+  run(a, 1);
+  assert.ok(a.moonF > 0.38 && a.moonF < 0.45 && !a.shots.length);
+  a.docked = true;
+  run(a, 1);
+  assert.ok(a.moonF < 0.45, 'no charging while docked');
+  a.docked = false;
+  const column = [600, 480, 360].map((y) => tough(a, 320, y, 99));
+  const top = tough(a, 340, 70, 99);
+  a.drain();
+  run(a, 1.45);
+  assert.ok(a.shots.some((s) => s.kind === 'moon') && a.moonF < 0.1);
+  ev = a.drain();
+  assert.ok(sounds(ev).includes('moonCharge') && sounds(ev).includes('moonFire') && ev.some((e) => e.type === 'moonFire'));
+  run(a, 2);
+  assert.ok(column.every((e) => e.hp < 99), 'through all three');
+  ev = a.drain();
+  assert.ok(ev.some((e) => e.type === 'moonBoom') && top.hp < 99, 'it burst at the top, and the blast caught the one there');
+
+  // 🍿 bursts of popcorn: it spins up, fires, winds down and cools off, then again; the Corn Storm never stops
+  a = arm('popcorn');
+  const fired = [];
+  run(a, 6, () => fired.push(a.shots.filter((s) => s.kind === 'corn').length));
+  ev = sounds(a.drain());
+  assert.ok(ev.filter((n) => n === 'cornSpin').length >= 2 && ev.filter((n) => n === 'cornStop').length >= 2 && ev.includes('corn'));
+  a = arm('popcorn', 5);
+  const target = tough(a, 320, 500, 999);
+  run(a, 2.5, () => {
+    target.x = 320;
+    target.y = 500;
+  });
+  assert.ok(target.hp < 999 && a.shots.some((s) => s.kind === 'bit'), 'kernels pop into bits');
+  a = arm('popcorn', 5, true);
+  run(a, 6);
+  assert.ok(!sounds(a.drain()).includes('cornStop'), 'the Corn Storm never stops');
+
+  // the page draws them and the sound has them
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  for (const k of ["s.kind === 'pellet'", "s.kind === 'corn'", "s.kind === 'moon'", 'a.snipe', 'a.snipes', 'a.moonF']) assert.ok(render.includes(k), k);
+  for (const e of ['blasterFire', 'snipe', 'moonFire', 'moonBoom']) assert.ok(game.split(`case '${e}':`).length === 2, e); // (once each: a second case for an event never runs)
+  for (const s of ['blaster', 'scopeAim', 'scopeFire', 'moonCharge', 'moonFire', 'moonBoom', 'corn', 'cornSpin', 'cornStop']) assert.ok(sound.includes(`  ${s}: () =>`), s);
+});

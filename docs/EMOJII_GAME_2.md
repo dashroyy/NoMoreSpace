@@ -90,6 +90,32 @@ sets `arena.classic`: everything above holds unless said otherwise):
   Rainbow), 🧨 Firecrackers (rockets with blasts; 🎆 Fireworks Show). **Upgrades:** 🎒 Bomb Bag, 👟 Zoomies.
   Up to 5 upgrades now. **Heroes:** 🤖 Robo (🔆 Wave Cannon) and 👽 Alien (🌀 Time Warp).
 
+## The gun range: shotgun, sniper laser, charge cannon, minigun
+Four more Party weapons (13 in all). They come up as cards like the others, robots take them too, and each has its own
+layered Web Audio sound (`sound.js`) and hit effects (`game.js`: `blasterFire`, `snipe`, `moonFire`, `moonBoom`).
+- **🔫 Blaster** (shotgun): a cone of 5 → 9 pellets with a short reach (0.4 s) that shoves what it hits back up the
+  screen (`push`); best up close, pierces at level 5. 🌊 **Tidal Blaster** (+👟 Zoomies): 14 piercing pellets that
+  shove twice as hard. Sound: a boom with a crack on top and a thump, then the pump (chk-chk).
+- **🔭 Sniper Laser** (aim, then fire): a sight locks onto the toughest thing on screen (the boss first) and follows
+  it (`arena.snipe`); 0.55 s later (0.4 from level 3) one laser shot goes through everything on that line to the edge
+  of the field (`snipeLine`). 💠 **Hyper Scope** (+🍀 Luck): three sights (spare ones double up on the boss), every
+  shot a crit. Sound: three lock-on beeps, then a crack, a laser and an echoing boom. The beam is cyan (pink evolved):
+  player things are never red or yellow.
+- **🌕 Moon Cannon** (charge attack): a moon in front of you fills in 🌒 🌓 🌔 🌕 (`arena.moonF`, about 2 s; paused
+  while docked), then rolls up the screen through everything and bursts at the top or on the boss (the boss takes the
+  blast ×1.3). 🌞 **Sun Cannon** (+💪 Might): charges twice as fast, a huge sun, a huge blast. Sound: a whine that
+  climbs over the last stretch of the charge, a deep whoomp, a burst with falling sparkles.
+- **🍿 Popcorn Gatling** (minigun): spins up, rattles off a burst of popcorn, winds down and cools off (`arena.corn`);
+  two barrels from level 4, and at level 5 each kernel pops into 3 bits when it hits. 🌽 **Corn Storm** (+🔥 Hot
+  Streak): never stops, three barrels, every kernel pops. Sound: a spin-up, quick pops, a wind-down.
+- Balance. Bench (damage per second, enemies held in place) on a boss close up at levels 1 / 3 / 5 / evolved:
+  Blaster 6 / 9 / 11 / 28, Sniper 3 / 6 / 10 / 38, Moon 4 / 7 / 12 / 26, Popcorn 4 / 6 / 12 / 33 (Smile Beam
+  4 / 12 / 18 / 52, Rainbow Laser 4 / 6 / 8 / 22, Firecrackers 2 / 8 / 18 / 31). Robot sims (Party Full, every robot
+  handed one gun at the start): the Sniper and the Moon never miss the boss, so they came out on top with Firecrackers
+  and were toned down (the Sniper hits softer and slower, the Moon's boss blast ×1.5 → ×1.3); the Blaster came out
+  last and got more reach and punch. With all four in the card pool, robots ascend as often as before (3.95 of 8 vs
+  3.67 over 8 runs each, within the noise) and bosses fall just as fast.
+
 ## Lucky boxes 🎁🍀 (Party)
 Inspired by kart racers' item boxes (the odds depend on your place, so the races stay close), Super Mario Bros. 35's
 item roulette and the power-ups there that swap the music while they last. All the names and pictures are our own.
@@ -162,8 +188,8 @@ item roulette and the power-ups there that swap the music while they last. All t
   Bosses: **Meownicide** 😼👑, Mega Bomb 💣, Bonkers 🤡, The Mothership 🛸, Octo-Doom 🐙, and the final boss **THE SWEATY AUBERGINE** 🍆💦: it dashes about,
   rains sweat drops (with a gap to slip through), spits out sweaty mini-aubergines and goes into SWEATY MODE at half
   health. Beat it to *ascend* 🗿. Every boss adds extra attacks when it is ENRAGED (below half health).
-- **Roguelite:** gems give XP; each level and each round survived is an upgrade pick (cards in the break). 6 weapons
-  (✨🌟🪐⚡🧄💘, up to 4, 5 levels) and 8 passives (up to 4).
+- **Roguelite:** gems give XP; each level and each round survived is an upgrade pick (cards in the break). 13 weapons
+  (✨🌟🪐⚡🧄💘 and more below, up to 4, 5 levels) and 8 passives (up to 4).
 - **Heroes** (each with its own weapon, hearts and a right-click / E special): Smiley 👋, Wizard ☄️, Knight 🛡️,
   Archer 🏹, Ninja 💨, Angel ✨, Vampire 🦇 (a heart back every 45 kills; bat swarm), Super 💥 (garlic + beam; a punch
   straight up the screen).
