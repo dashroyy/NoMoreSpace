@@ -11,7 +11,8 @@ const MIN_PLAYERS = 1;
 // which rounds are played, in order (Extended slips its three arcade stages in between, the Aubergine still last)
 const LENGTHS = { quick: [0, 2, 5], full: [0, 1, 2, 3, 4, 5], extended: [0, 1, 6, 2, 7, 3, 8, 4, 5] };
 // Party: everything (upgrades, shop, treasure, surprises, twists). Classic: the simple arcade game (see R.CLASSIC).
-const MODES = ['party', 'classic'];
+// Nightmare: Classic's rules in a bullet hell, for experts (see R.NIGHTMARE).
+const MODES = ['party', 'classic', 'nightmare'];
 const TIMES = { countdown: 4, bossMax: 45, cleared: 2.5, break: 14, classicBreak: 5 }; // seconds (Classic has nothing to pick in its breaks)
 const TARGET_MODES = ['random', 'leader', 'revenge', 'weakest'];
 const KO_CREDIT_MS = 12_000; // an attack this recent earns the knockout
@@ -47,7 +48,8 @@ class EmojiGame {
     this.seed = 0;
     this.order = null;
     this.planKey = null;
-    this.classic = false; // this match is Classic (set when it starts)
+    this.classic = false; // this match is Classic (set when it starts; Nightmare is Classic too)
+    this.nightmare = false; // this match is Nightmare
     for (const p of this.players) {
       p.alive = true;
       p.score = 0;
@@ -68,6 +70,7 @@ class EmojiGame {
 
   // everything about the current round (its enemies, surprises, boss and look), the same for every arena
   plan() {
+    if (this.nightmare) return R.nightmarePlan(this.round, this.tier()); // (Nightmare: the hand-made stages, fiercer bosses)
     if (!this.seed || this.classic) return R.classicPlan(this.round, this.tier()); // (Classic: the hand-made stages)
     const key = `${this.roundIdx}:${this.round}`;
     if (this.planKey !== key) {
@@ -200,7 +203,8 @@ class EmojiGame {
     this.resetMatch();
     // a fresh game every time: the seed decides the stages, the waves, the bosses' twists, the look and the music
     this.seed = 1 + Math.floor(this.random() * 2 ** 31);
-    this.classic = this.settings.mode === 'classic';
+    this.nightmare = this.settings.mode === 'nightmare';
+    this.classic = this.settings.mode === 'classic' || this.nightmare;
     const stages = LENGTHS[this.settings.length] || LENGTHS.full;
     // (Classic plays the hand-made stages in their usual order, with no twist)
     this.order = this.classic ? [...stages] : R.stageOrder(this.seed, stages.length);
@@ -212,7 +216,7 @@ class EmojiGame {
   }
 
   makeBotArena(p) {
-    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator, classic: this.classic });
+    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator, classic: this.classic, nightmare: this.nightmare });
     p.brain = newBrain(p.skill ?? 0.6, this.random);
   }
 
@@ -372,7 +376,7 @@ class EmojiGame {
       hat: p.hat || null,
       // the run: what they built, and what did the damage
       weapons: p.snap?.w || {}, evolved: p.snap?.ev || [], relics: p.snap?.rl || [], pacts: p.snap?.pc || [], synergies: p.snap?.sy || [],
-      damage: p.snap?.dm || [], bestChain: p.snap?.bc || 0, grazes: p.snap?.gz || 0,
+      damage: p.snap?.dm || [], bestChain: p.snap?.bc || 0, grazes: p.snap?.gz || 0, flawless: p.snap?.fl || 0,
     }));
     this.onEvent('phase', { phase: 'ended' }, null);
     this.changed();
@@ -417,6 +421,7 @@ class EmojiGame {
       settings: this.settings,
       mutator: this.mutator,
       classic: this.classic,
+      nightmare: this.nightmare,
       players: this.players.map((p) => ({
         id: p.id, name: p.name, hero: this.heroOf(p), hat: p.hat || null, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
         badges: p.badges, kos: p.kos, place: p.place, bossDown: p.bossDown, targetMode: p.targetMode, target: p.target,
@@ -466,6 +471,7 @@ function sanitizeSnap(s) {
     dm: Array.isArray(s.dm) ? [...new Map(s.dm.filter((d) => Array.isArray(d) && R.DMG_SOURCES.includes(d[0])).map((d) => [d[0], Math.max(0, num(d[1], 100))]))].slice(0, 5) : [],
     bc: Math.max(0, num(s.bc, 9999)), gz: Math.max(0, num(s.gz, 1e6)),
     m: Math.max(1, Math.min(5, Number(s.m) || 1)), bm: Math.max(1, Math.min(5, Number(s.bm) || 1)), k: num(s.k, 1e6), bo: num(s.bo, 10), asc: s.asc ? 1 : 0, hero: R.own(R.HEROES, s.hero) ? s.hero : null, sp: num(s.sp, 60),
+    fl: Math.max(0, num(s.fl, 10)),
   };
 }
 

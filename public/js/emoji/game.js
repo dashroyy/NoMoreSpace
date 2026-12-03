@@ -143,7 +143,7 @@ export function sync() {
   // a fresh arena for a fresh match (or after coming back to the page mid-match)
   if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
     const meP = player(store.me);
-    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic });
+    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare });
     arena.hat = meP?.hat || null; // (just for looks)
     fx = new Fx();
     bolts = [];
@@ -172,10 +172,15 @@ export function sync() {
   applied = ph === 'countdown' ? 'countdown' : key;
   const a = arena;
   const round = R.ROUNDS[st.round];
-  const plan = st.seed && !st.classic ? R.planRound(st.seed, st.roundIdx, st.round, st.tier ?? st.round) : R.classicPlan(st.round, st.tier ?? st.round);
+  const plan = st.nightmare
+    ? R.nightmarePlan(st.round, st.tier ?? st.round)
+    : st.seed && !st.classic
+      ? R.planRound(st.seed, st.roundIdx, st.round, st.tier ?? st.round)
+      : R.classicPlan(st.round, st.tier ?? st.round);
   if (ph === 'countdown') {
     const mut = R.MUTATORS[st.mutator];
-    if (st.classic) showBanner({ text: 'CLASSIC', sub: 'Catch 🆙 · click for a 💣', icon: '🕹️', life: 3.5, color: '#7dffb0', font: PIXEL, size: 40 });
+    if (st.nightmare) showBanner({ text: 'NIGHTMARE', sub: 'Only the dot can be hit · ✨ graze for 💣', icon: '💀', life: 3.5, color: '#ff4d6d', font: PIXEL, size: 40 });
+    else if (st.classic) showBanner({ text: 'CLASSIC', sub: 'Catch 🆙 · click for a 💣', icon: '🕹️', life: 3.5, color: '#7dffb0', font: PIXEL, size: 40 });
     else showBanner(mut ? { text: mut.name.toUpperCase(), sub: mut.text, icon: mut.icon, life: 3.5, color: '#7dffb0' } : { text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
     S.score({ style: st.classic ? 'chipbreak' : 'intro', round: 0, roundIdx: 0 });
   } else if (ph === 'wave') {
@@ -188,8 +193,8 @@ export function sync() {
     // a stage card in the stage's own colours (and its own music)
     showBanner({ text: `STAGE ${st.roundIdx + 1}`, sub: grace ? `${round.name} · 🕊️ no sabotage yet` : round.name, icon: th.decor[0], life: 2.8, color: th.accent, ...(st.classic ? { font: PIXEL, size: 44 } : {}) });
     stageWipe = { t: 0, color: th.accent };
-    // (Classic: all 8-bit, a little faster every stage)
-    S.score(st.classic ? { style: 'chip', round: st.round, roundIdx: st.roundIdx, climb: true } : { style: round.music || 'wave', round: st.round, roundIdx: st.roundIdx, variant: plan.music });
+    // (Classic: all 8-bit, a little faster every stage; Nightmare: darker and faster still)
+    S.score(st.classic ? { style: st.nightmare ? 'nightwave' : 'chip', round: st.round, roundIdx: st.roundIdx, climb: true } : { style: round.music || 'wave', round: st.round, roundIdx: st.roundIdx, variant: plan.music });
     S.stinger('round');
     warpT = 1.1;
   } else if (ph === 'boss') {
@@ -197,14 +202,14 @@ export function sync() {
       if (a.phase === 'break' || a.round !== st.round) a.startRound(st.round, st.tier ?? st.round, plan);
       a.startBoss();
     }
-    if (st.classic) S.score({ style: R.BOSSES[round.boss].final ? 'chipfinal' : 'chipboss', round: st.round, roundIdx: st.roundIdx, urgent: true, climb: true });
+    if (st.classic) S.score({ style: R.BOSSES[round.boss].final ? 'chipfinal' : st.nightmare ? 'nightboss' : 'chipboss', round: st.round, roundIdx: st.roundIdx, urgent: true, climb: true });
     else S.score({ style: R.BOSSES[round.boss].final ? 'final' : 'boss', boss: round.boss, round: st.round, roundIdx: st.roundIdx, urgent: true, variant: plan.music });
   } else if (ph === 'cleared') {
     /* the moment between the boss and the break */
   } else if (ph === 'break') {
     if (a.alive && a.phase !== 'break') a.startBreak();
     if (a.alive) {
-      if (st.classic) showBanner({ text: 'CLEARED!', sub: st.roundIdx + 1 < (st.rounds?.length || 6) ? 'Next stage coming up' : 'That was the last one!', icon: '🕹️', life: 2.4, color: '#7dffb0', font: PIXEL, size: 44 });
+      if (st.classic) showBanner({ text: 'CLEARED!', sub: st.roundIdx + 1 < (st.rounds?.length || 6) ? 'Next stage coming up' : 'That was the last one!', icon: st.nightmare ? '💀' : '🕹️', life: 2.4, color: '#7dffb0', font: PIXEL, size: 44 });
       else showBanner({ text: 'ROUND CLEARED', sub: 'Pick upgrades · shop at the bottom', icon: '🎉', life: 2.4, color: '#7dffb0' });
     }
     S.score({ style: st.classic ? 'chipbreak' : 'break', round: st.round, roundIdx: st.roundIdx });
@@ -348,7 +353,7 @@ function handle(e) {
       // say what hit you, so a hit never feels random
       const icon = hitIcon(e.by, a);
       fx.float(`${icon} OUCH!`, a.player.x, a.player.y - 70, { color: '#ff6b81', size: 32, life: 1.1 });
-      if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: a.classic ? 'High-five 👋 to heal' : 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
+      if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: a.nightmare ? 'Beat a boss without a hit for ❤️' : a.classic ? 'High-five 👋 to heal' : 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
       hud.broken.push({ i: a.hearts, t: 0 }); // the heart you lost breaks in the panel
       fx.burst(a.player.x, a.player.y, 14, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
       break;
@@ -579,6 +584,23 @@ function handle(e) {
     case 'graze':
       fx.burst(e.x, e.y, 3, ['#ffffff', '#bfe8ff'], { speed: 160, size: 3, life: 0.25 });
       S.sfx('graze', e.x);
+      if (a.nightmare) hud.grazePop = 1;
+      break;
+    case 'grazeBomb':
+      // (Nightmare) enough grazes: a bomb
+      fx.float('✨ +1 💣', a.player.x, a.player.y - 80, { color: '#bfe8ff', size: 34, life: 1.3 });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 150, life: 0.55, max: 0.55, color: '191,232,255' });
+      hud.bombPop = 1;
+      break;
+    case 'tell':
+      // (Nightmare) a boss winds up a big attack (the ring itself is drawn on the boss)
+      S.sfx('tick', e.x);
+      break;
+    case 'flawless':
+      // (Nightmare) a boss beaten without a scratch: a heart back, and a lot of points
+      showBanner({ text: 'FLAWLESS!', sub: `+${e.pts.toLocaleString('en-US')} · ❤️`, icon: '🏅', color: '#ffe14d', life: 2.6, y: FIELD.h * 0.3, font: PIXEL, size: 44 });
+      fx.burst(e.x, e.y, 30, ['#ffe14d', '#ffffff', '#ff9ab0'], { speed: 460, emoji: '🏅' });
+      S.stinger('level');
       break;
     case 'rocketBoom':
       rings.push({ x: e.x, y: e.y, r0: 6, r1: e.r, life: 0.3, max: 0.3, color: '255,170,60' });
@@ -724,6 +746,8 @@ function frameOnce(now) {
   hud.multPop = Math.max(0, hud.multPop - realDt * 2.5);
   hud.multLost = Math.max(0, hud.multLost - realDt * 1.5);
   hud.gunPop = Math.max(0, (hud.gunPop || 0) - realDt * 3);
+  hud.bombPop = Math.max(0, (hud.bombPop || 0) - realDt * 2.5);
+  hud.grazePop = Math.max(0, (hud.grazePop || 0) - realDt * 6);
   hud.broken = hud.broken.filter((b) => (b.t += realDt) < 0.8);
   beamsUp = beamsUp.filter((b) => (b.life -= dt) > 0);
   bolts = bolts.filter((b) => (b.life -= realDt) > 0);
@@ -1148,8 +1172,8 @@ function drawHud(t, k) {
   text(ctx, phaseName, x + 24, y + 108, 22, { align: 'left', color: phaseColor });
   const mut = R.MUTATORS[st.mutator];
   if (st.classic) {
-    emo(ctx, k, '🕹️', x + w - 196, y + 108, 24);
-    text(ctx, 'CLASSIC', x + w - 178, y + 109, 14, { align: 'left', color: '#7dffb0', font: PIXEL, weight: 400 });
+    emo(ctx, k, st.nightmare ? '💀' : '🕹️', x + w - 196, y + 108, 24);
+    text(ctx, st.nightmare ? 'NIGHTMARE' : 'CLASSIC', x + w - 178, y + 109, 14, { align: 'left', color: st.nightmare ? '#ff6b81' : '#7dffb0', font: PIXEL, weight: 400 });
   } else if (mut) {
     // this match's twist, as a little badge
     emo(ctx, k, mut.icon, x + w - 196, y + 108, 24);
@@ -1340,6 +1364,8 @@ function drawHudClassic(t, k, x, y, w) {
     const f = b.t / 0.8;
     emo(ctx, k, '💔', x + 36 + b.i * 50 + f * 20, y + 42 + f * f * 70, 42 * (1 + f * 0.3), { rot: f * 1.2, alpha: 1 - f });
   }
+  // (Nightmare) still flawless against this boss? Then it will give a heart back
+  if (a.nightmare && a.boss) emo(ctx, k, '🏅', x + w - 44, y + 42, 40, { alpha: a.bossHit ? 0.18 : 1, sx: a.bossHit ? 1 : 1 + Math.sin(t * 6) * 0.06 });
   y += 100;
   // the gun: six bars, the sixth is the Mega Grin
   const gun = a.gun();
@@ -1378,9 +1404,24 @@ function drawHudClassic(t, k, x, y, w) {
   // bombs: the only button
   const BH = 150;
   panel(ctx, x, y, w, BH, { glow: a.bombs ? 'rgba(255,225,77,0.3)' : null, line: a.bombs ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
-  const shown = Math.max(a.bombs, R.CLASSIC.bombs);
-  for (let i = 0; i < Math.min(shown, 6); i++) emo(ctx, k, '💣', x + 56 + i * 74, y + 62, 62, { alpha: i < a.bombs ? 1 : 0.18, rot: i < a.bombs ? Math.sin(t * 3 + i) * 0.06 : 0 });
-  text(ctx, pointer.touch ? 'TAP FOR A BOMB' : 'CLICK · SPACE · X', x + w / 2, y + 124, 18, { color: a.bombs ? '#ffe14d' : '#8f86b5', font: PIXEL, weight: 400 });
+  const nm = a.nightmare;
+  const shown = Math.max(a.bombs, nm ? R.NIGHTMARE.bombMax : R.CLASSIC.bombs);
+  const pop = nm ? hud.bombPop || 0 : 0;
+  for (let i = 0; i < Math.min(shown, 6); i++) emo(ctx, k, '💣', x + 56 + i * 74, y + (nm ? 50 : 62), (nm ? 54 : 62) * (i === a.bombs - 1 ? 1 + pop * 0.3 : 1), { alpha: i < a.bombs ? 1 : 0.18, rot: i < a.bombs ? Math.sin(t * 3 + i) * 0.06 : 0 });
+  if (nm) {
+    // (Nightmare) grazes fill this bar: full, it gives a bomb
+    const gf = Math.min(1, a.grazeBank / R.NIGHTMARE.grazeBomb);
+    emo(ctx, k, '✨', x + 38, y + 96, 28, { sx: 1 + (hud.grazePop || 0) * 0.25 });
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.roundRect(x + 62, y + 88, w - 86, 16, 8);
+    ctx.fill();
+    ctx.fillStyle = a.bombs >= R.NIGHTMARE.bombMax ? '#ffe14d' : '#bfe8ff';
+    ctx.beginPath();
+    ctx.roundRect(x + 62, y + 88, Math.max(8, (w - 86) * gf), 16, 8);
+    ctx.fill();
+  }
+  text(ctx, pointer.touch ? 'TAP FOR A BOMB' : 'CLICK · SPACE · X', x + w / 2, y + (nm ? 132 : 124), 18, { color: a.bombs ? '#ffe14d' : '#8f86b5', font: PIXEL, weight: 400 });
   hits.push({ x, y, w, h: BH, fn: () => (wantBomb = true) });
   y += BH + 16;
   // the streak: kills in a row send things at your target all by themselves
@@ -1425,6 +1466,13 @@ function drawHudPortrait(t, k) {
     panel(ctx, bx, H.y + 10, 110, 110, { line: a.bombs ? '#ffe14d' : 'rgba(255,255,255,0.14)', glow: a.bombs ? 'rgba(255,225,77,0.35)' : null });
     emo(ctx, k, '💣', bx + 55, H.y + 56, 58, { alpha: a.bombs ? 1 : 0.3 });
     text(ctx, `×${a.bombs}`, bx + 55, H.y + 102, 26, { color: a.bombs ? '#ffe14d' : '#8f86b5' });
+    if (a.nightmare) {
+      // (Nightmare) the grazes towards the next bomb
+      ctx.fillStyle = '#bfe8ff';
+      ctx.beginPath();
+      ctx.roundRect(bx + 10, H.y + 112, Math.max(4, 90 * Math.min(1, a.grazeBank / R.NIGHTMARE.grazeBomb)), 5, 3);
+      ctx.fill();
+    }
     hits.push({ x: bx, y: H.y + 10, w: 110, h: 110, fn: () => (wantBomb = true) });
     return;
   }

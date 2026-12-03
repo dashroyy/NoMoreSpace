@@ -34,6 +34,9 @@ const STYLES = {
   chipboss: { bpm: 152, scale: 'minor', prog: [0, 5, 6, 4], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
   chipfinal: { bpm: 160, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
   chipbreak: { bpm: 100, scale: 'major', prog: [0, 3, 4, 0], drums: 'none', bass: 'pulse', bassEvery: 4, lead: 'chip', chill: true },
+  // Nightmare mode: the same 8-bit band, in a darker key and in a hurry
+  nightwave: { bpm: 150, scale: 'harmonic', prog: [0, 5, 4, 0], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
+  nightboss: { bpm: 164, scale: 'phrygian', prog: [0, 1, 6, 1], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
 };
 // every boss its own theme (changes made to the boss style)
 const BOSS_STYLES = {

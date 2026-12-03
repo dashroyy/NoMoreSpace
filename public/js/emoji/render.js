@@ -725,6 +725,17 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   ctx.restore();
   // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...)
   for (const f of a.foes) {
+    // (Nightmare) a bloom bullet that has stopped flashes white: it is about to fire at you
+    const bl = f.bloom;
+    if (bl && !bl.fired && bl.t >= bl.stop * 0.6) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,255,255,${Math.floor(t * 16) % 2 ? 0.95 : 0.35})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (f.icon) {
       if (f.frost || f.split) {
         ctx.strokeStyle = f.frost ? 'rgba(127,216,255,0.8)' : 'rgba(255,159,28,0.8)';
@@ -736,7 +747,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       emo(ctx, k, f.icon, f.x, f.y, 30, { rot: t * 5 });
       continue;
     }
-    const rgb = f.frost ? '127,216,255' : f.split ? '255,159,28' : '255,79,142';
+    const rgb = f.frost ? '127,216,255' : f.split ? '255,159,28' : f.revenge ? '255,64,64' : '255,79,142';
     const tail = ctx.createLinearGradient(f.x, f.y, f.x - f.vx * 0.06, f.y - f.vy * 0.06);
     tail.addColorStop(0, `rgba(${rgb},0.55)`);
     tail.addColorStop(1, `rgba(${rgb},0)`);
@@ -791,7 +802,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
 
   // ---- the shop strip (Classic: scanlines over the field, and an arcade status bar instead) ----
   if (a.classic) {
-    drawScanlines(ctx, t);
+    drawScanlines(ctx, t, a.nightmare);
     drawClassicBar(ctx, k, a, t);
   } else drawDock(ctx, k, a, t, hold);
 
@@ -806,7 +817,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   ctx.save();
   rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
   ctx.lineWidth = 4;
-  ctx.strokeStyle = a.effects.mirror ? '#a77dff' : a.boss ? 'rgba(255,90,140,0.8)' : a.classic ? 'rgba(125,255,176,0.6)' : 'rgba(140,200,255,0.55)';
+  ctx.strokeStyle = a.effects.mirror ? '#a77dff' : a.boss ? 'rgba(255,90,140,0.8)' : a.nightmare ? 'rgba(255,60,90,0.7)' : a.classic ? 'rgba(125,255,176,0.6)' : 'rgba(140,200,255,0.55)';
   ctx.shadowColor = ctx.strokeStyle;
   ctx.shadowBlur = 18;
   ctx.stroke();
@@ -993,8 +1004,12 @@ function drawBoss(ctx, k, b, t) {
   ctx.shadowBlur = 40;
   shadow(ctx, b.x, b.y, b.r * 1.1);
   const flip = def.move === 'dash' && b.dash ? (b.dash.vx < 0 ? -1 : 1) : 1;
-  emo(ctx, k, def.icon, b.x + (b.enraged ? (Math.random() - 0.5) * 4 : 0), b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
+  // (Nightmare) winding up a dash: it shakes, and an arrow shows which way it is about to go
+  const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / R.NIGHTMARE.dashTell : 0;
+  const shake = b.enraged || windUp ? (Math.random() - 0.5) * (4 + windUp * 8) : 0;
+  emo(ctx, k, def.icon, b.x + shake, b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob });
   ctx.restore();
+  if (windUp) drawDashArrow(ctx, b, size, windUp, t);
   if (def.hat) emo(ctx, k, def.hat, b.x, b.y - size * 0.52, size * 0.42, { rot: wob * 2 });
   if (def.sweat) {
     // sweat drops fly off it (faster when it is in its sweaty mode)
@@ -1044,6 +1059,53 @@ function drawBoss(ctx, k, b, t) {
     emo(ctx, k, def.icon, b.x, b.y, size, { rot: wob, sx: flip, alpha: Math.min(1, b.flash * 9) });
     ctx.restore();
   }
+  // (Nightmare) winding up a big attack: it glows, and a ring closes in on it until it fires
+  for (const w of b.tells || []) {
+    const f = Math.max(0, Math.min(1, 1 - w.t / w.max));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    emo(ctx, k, def.icon, b.x, b.y, size, { rot: wob, sx: flip, alpha: 0.25 + f * 0.45 });
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = f > 0.7 ? '#ffffff' : '#ff4d6d';
+    ctx.shadowColor = '#ff4d6d';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3 + f * 5;
+    ctx.globalAlpha = 0.5 + f * 0.5;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, size * (1.05 - f * 0.5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    if (w.icon) emo(ctx, k, w.icon, b.x, b.y - size * 0.62, 30 + f * 12, { alpha: 0.6 + f * 0.4 });
+  }
+  ctx.restore();
+}
+
+// (Nightmare) the Aubergine's dash, shown before it goes: a red arrow, brighter the closer it is to setting off
+function drawDashArrow(ctx, b, size, f, t) {
+  const len = size * 0.9 + 70 + f * 50;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.dash.ang);
+  ctx.globalAlpha = 0.45 + f * 0.55;
+  ctx.strokeStyle = Math.floor(t * 14) % 2 ? '#ffffff' : '#ff4d6d';
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.shadowColor = '#ff4d6d';
+  ctx.shadowBlur = 18;
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.setLineDash([18, 12]);
+  ctx.beginPath();
+  ctx.moveTo(size * 0.45, 0);
+  ctx.lineTo(len, 0);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(len + 30, 0);
+  ctx.lineTo(len - 4, -22);
+  ctx.lineTo(len - 4, 22);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
@@ -1166,6 +1228,8 @@ function drawPlayer(ctx, k, a, t) {
   const face = !a.alive ? '😵' : a.hero === 'classic' && mood ? { hurt: '😖', worried: '😰', cool: '😎' }[mood] : hero.icon;
   emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
   ctx.restore();
+  // (Nightmare) only the dot in the middle can be hit: show it, and a faint ring where bullets graze
+  if (a.nightmare && a.alive) drawHitDot(ctx, p, t);
   // your hat (just for looks)
   if (a.hat && R.HATS[a.hat]) emo(ctx, k, R.HATS[a.hat].icon, p.x + Math.sin(p.tilt) * 26, p.y - 30 + rc * 5 + Math.sin(t * 4) * 2 - sq * 8, 36, { rot: p.tilt * 1.2 });
   if (a.alive) {
@@ -1211,8 +1275,32 @@ function drawPlayer(ctx, k, a, t) {
   }
 }
 
+// (Nightmare) the one spot that can be hit: a white-hot dot in a red ring (and the graze zone, faintly, around it)
+function drawHitDot(ctx, p, t) {
+  const pulse = 1 + Math.sin(t * 9) * 0.15;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(191,232,255,0.16)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 8]);
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, R.NIGHTMARE.grazeR + 6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.shadowColor = '#ff2d55';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = 'rgba(255,45,85,0.85)';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, (R.NIGHTMARE.hitR + 4) * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, R.NIGHTMARE.hitR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 // (Classic) fine dark lines across the field, a soft band rolling down and darker corners: an old arcade screen
-function drawScanlines(ctx, t) {
+function drawScanlines(ctx, t, nightmare = false) {
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,0.13)';
   for (let yy = 0; yy < FIELD.h; yy += 3) ctx.fillRect(0, yy, FIELD.w, 1);
@@ -1225,7 +1313,7 @@ function drawScanlines(ctx, t) {
   ctx.fillRect(0, y - 80, FIELD.w, 160);
   const vg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.36, FIELD.w / 2, FIELD.h / 2, FIELD.h * 0.74);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  vg.addColorStop(1, nightmare ? 'rgba(70,0,16,0.5)' : 'rgba(0,0,0,0.32)'); // (Nightmare: blood-red corners)
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   ctx.restore();
@@ -1236,7 +1324,7 @@ function drawClassicBar(ctx, k, a, t) {
   const y = FIELD.h;
   ctx.fillStyle = '#07051a';
   ctx.fillRect(0, y, FIELD.w, DOCK_H);
-  ctx.fillStyle = '#7dffb0';
+  ctx.fillStyle = a.nightmare ? '#ff4d6d' : '#7dffb0';
   ctx.fillRect(0, y, FIELD.w, 3);
   const pix = { font: PIXEL, weight: 400 };
   // the score, like the old machines: six digits at least
@@ -1252,7 +1340,7 @@ function drawClassicBar(ctx, k, a, t) {
   }
   // the bombs
   text(ctx, 'BOMB', FIELD.w - 26, y + 34, 16, { ...pix, align: 'right', color: '#ffe14d' });
-  for (let i = 0; i < Math.min(Math.max(a.bombs, R.CLASSIC.bombs), 5); i++) emo(ctx, k, '💣', FIELD.w - 40 - i * 36, y + 74, 32, { alpha: i < a.bombs ? 1 : 0.2 });
+  for (let i = 0; i < Math.min(Math.max(a.bombs, a.nightmare ? R.NIGHTMARE.bombMax : R.CLASSIC.bombs), 5); i++) emo(ctx, k, '💣', FIELD.w - 40 - i * 36, y + 74, 32, { alpha: i < a.bombs ? 1 : 0.2 });
 }
 
 function drawDock(ctx, k, a, t, hold) {

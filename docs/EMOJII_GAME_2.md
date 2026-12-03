@@ -3,7 +3,7 @@
 `/emoji` — a 1–12 player emoji shooter battle royale, grown out of *The Emoji Game: Remastered* (same emoji, the
 purple-and-blue party look, its two tunes and its laugh).
 
-## Two modes: 🎉 Party and 🕹️ Classic
+## Three modes: 🎉 Party, 🕹️ Classic and 💀 Nightmare
 Picked on the home screen (Play vs robots) and by the host in the lobby (`settings.mode`; `engine.MODES`).
 **Party** is everything below. **Classic** is the simple old arcade game (`R.CLASSIC`, `arena.classic`):
 - **Everybody is Smiley** 😀 (`Arena` forces the hero; `engine.heroOf` shows Smiley in the match and the results,
@@ -29,6 +29,31 @@ Picked on the home screen (Play vs robots) and by the host in the lobby (`settin
   button and the streak. Results show the gun's power as six bars.
 - Balance (robots, `sim` runs): Full, about half the robots ascend (Party about 40%); Extended about a quarter (as
   Party); median scores about the same as Party.
+
+**Nightmare** 💀 is Classic thrown into a bullet hell, for experts (`R.NIGHTMARE`, `arena.nightmare`, which also
+sets `arena.classic`: everything above holds unless said otherwise):
+- **Only the dot can be hit**: a glowing dot in the middle of Smiley (`hitR` 4 px; `reachOf()` swaps every hit
+  check). Bullets that brush past are **grazes** (+20 each, `grazeR`); every 40 grazes earn a 💣 (up to 3, then
+  points). A bar under the bombs in the side panel fills as you graze.
+- **Three hearts, one bomb a stage, no healing**: high fives give points only. Beat a boss **without a scratch**
+  (`flawless`) and a ❤️ flies to you with +1,000 × stage; get hit once and it is gone (a 🏅 in the side panel shows
+  whether this fight is still clean). The no-hit multiplier climbs faster (`NIGHTMARE_NO_HIT`).
+- **Fiercer enemies**: bullets fly 10% faster; invaders, UFOs (a fan of three) and butterflies aim at you and shoot
+  more often; dying enemies spit a bullet back at you (`revenge`; an elite, a ring), never from right next to you
+  and never germs or mines.
+- **Fiercer bosses** (`nightmarePlan`): thicker patterns, 22% more often (their helpers at the usual pace), angry at
+  60% health, and an extra attack each (`NIGHTMARE_ATTACKS`): a **stream** (shot after shot at wherever you are now)
+  or a **bloom** (a ring that stops dead, flashes, then fires at you). Lady Bugzilla and the Dragoon get no extra.
+- **Fair warning**: every big attack is wound up first (`tell`, 0.45 s: the boss glows inside a closing red ring, its
+  bullet's icon above it, a tick sound), and the Aubergine shows a flashing arrow before each dash (`dashTell`).
+  The final Aubergine's chasers are slower and give up after 6 s (`chaserLife`), and it has 85% of its health
+  (`finalHp`).
+- Same hand-made stages in the same order every game (learn them), its own best score on this device
+  (`best.nightmare`), a red CRT, darker chiptunes (`nightwave`, `nightboss`), and a 💀 NIGHTMARE results panel with
+  🏅 flawless bosses. Its own wiki tab.
+- Balance (robots, `sim` runs): Full, about 5% ascend (Classic about half); Quick 0-8% a batch; Extended, a few
+  reach the Aubergine and none beat it in the test runs. Robots dodge bullets well (the dot is tiny) and die mostly
+  to chasers and crowded waves. Survivors score high: a clean run keeps the faster multiplier at ×5.
 
 **Shields** (both modes): a shield that takes a hit puts out bomb fire and clears bullets around you
 (`breathingRoom`) and keeps you safe for 1.5 s, so the no-hit multiplier really survives it.

@@ -247,6 +247,23 @@
     return { stage, tier, wave: ROUNDS[stage].wave, spawns: ROUNDS[stage].spawns, happenings: [], boss: { id: ROUNDS[stage].boss, attacks: def.attacks, rage: def.rage || [], mods: [] }, look: null, music: null };
   }
 
+  // (Nightmare) the same hand-made round, but its boss fires thicker patterns, more often, plus its extra attack
+  function nightmarePlan(stage, tier = stage) {
+    const plan = classicPlan(stage, tier);
+    const thicker = ([kind, every, o]) => {
+      const t = { ...o };
+      // (a chasing aubergine gives up sooner: you cannot shoot down, so it is there to keep you moving, not to kill)
+      if (kind === 'summon' && t.kind === 'aub') t.life = NIGHTMARE.chaserLife;
+      if (t.n && ['spread', 'aimed', 'rain'].includes(kind)) t.n += 2;
+      if (t.n && ['ring', 'sweep'].includes(kind)) t.n = Math.round(t.n * 1.4);
+      // (its helpers still come at the usual pace: a swarm of chasers is not a pattern you can learn)
+      return [kind, kind === 'summon' ? every : +(every / NIGHTMARE.bossRate).toFixed(2), t];
+    };
+    const extra = NIGHTMARE_ATTACKS[plan.boss.id];
+    plan.boss = { ...plan.boss, attacks: [...plan.boss.attacks.map(thicker), ...(extra ? [extra] : [])], rage: plan.boss.rage.map(thicker) };
+    return plan;
+  }
+
   // Weapons fire by themselves; you collect them and level them up (5 levels each, 4 weapons at most)
   const WEAPONS = {
     beam: { icon: '✨', name: 'Smile Beam', max: 5, text: ['A beam of pure joy', 'Two beams', 'Faster beams', 'Three beams', 'Beams pierce'] },
@@ -378,6 +395,40 @@
     [0.17, [[-20, -210], [-10, -90], [0, 0], [10, 90], [20, 210]]],
   ];
 
+  // Nightmare mode 💀: Classic's ship and gun, thrown into a bullet hell. Three hearts and no healing: only a boss beaten
+  // without a scratch gives one back. Only the glowing dot in the middle of your face can be hit (`hitR`), so you can
+  // slip through gaps that would catch the whole face; a bullet that brushes past your face is a graze, which pays
+  // `grazePts`, and every `grazeBomb` grazes earn a bomb (up to `bombMax`). Enemies shoot more often and aim at you, and
+  // spit a bullet back when they die (never from right next to you: `revengeNear`). Bosses fire thicker patterns more
+  // often (`bossRate`), glow for a moment (`tell`) before each big attack (the Aubergine shows an arrow before each
+  // dash: `dashTell`), get angry sooner, and know two more attacks:
+  // a stream of shots that follows you, and a ring that stops dead and then shoots at you. Same hand-made stages, in
+  // the same order, every game (learn them!), and its own best score.
+  const NIGHTMARE = { hearts: 3, bombs: 1, bombMax: 3, hitR: 4, grazeR: 30, grazePts: 20, grazeBomb: 40, tell: 0.45, dashTell: 0.5, chaserLife: 6, finalHp: 0.85, foeSpd: 1.1, bossRate: 1.22, rageAt: 0.6, revenge: 170, revengeNear: 130, killPts: 1, flawlessPts: 1000 };
+  // (Nightmare) the no-hit multiplier climbs faster (it is much harder to stay clean)
+  const NIGHTMARE_NO_HIT = [
+    [0, 1],
+    [6, 1.5],
+    [14, 2],
+    [24, 3],
+    [36, 4],
+    [50, 5],
+  ];
+  // (Nightmare) every boss's extra attack: a stream that follows you, or a ring that stops and then shoots at you
+  const NIGHTMARE_ATTACKS = {
+    meownicide: ['stream', 4.6, { n: 8, spd: 290, icon: '🐾' }],
+    megabomb: ['bloom', 4.4, { n: 12, spd: 150 }],
+    clown: ['stream', 3.8, { n: 10, spd: 320, icon: '🥧' }],
+    mothership: ['bloom', 4, { n: 16, spd: 160 }],
+    octo: ['bloom', 4.2, { n: 14, spd: 170, icon: '💧', r: 10 }],
+    aubergine: ['stream', 3.6, { n: 12, spd: 340, icon: '💦', r: 10 }],
+    watcher: ['stream', 3.4, { n: 10, spd: 330, icon: '💧' }],
+    // (Lady Bugzilla's shooting squadrons and the Dragoon's fire are plenty, three hearts in, on their own)
+  };
+  // (Nightmare) the attacks a boss winds up first (a spiral is one long stream, and summons, lasers and tractor beams
+  // have their own warnings)
+  const TOLD = ['spread', 'ring', 'aimed', 'rain', 'sweep', 'stream', 'bloom', 'bombs'];
+
   // ---- roguelite treasures ----
   // Relics: treasures that last the whole game. A beaten boss drops a chest 🧰 (and shrines ⛩️ grant them): pick 1 of 3.
   const RARITY = {
@@ -468,9 +519,10 @@
   // The arena
   // ---------------------------------------------------------------------------
   class Arena {
-    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false } = {}) {
+    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false, nightmare = false } = {}) {
       this.random = random;
-      this.classic = !!classic; // Classic mode (see CLASSIC)
+      this.nightmare = !!nightmare; // Nightmare mode (see NIGHTMARE): Classic's rules, made far harder
+      this.classic = !!classic || this.nightmare; // Classic mode (see CLASSIC)
       this.mutator = !this.classic && own(MUTATORS, mutator) ? mutator : null;
       this.name = name;
       // (in Classic everybody flies Smiley: the same ship for all, no hero's perks)
@@ -560,6 +612,14 @@
         this.bombs = CLASSIC.bombs;
         this.shop = [];
       }
+      if (this.nightmare) {
+        // (Nightmare: three hearts and a single bomb; grazing earns more)
+        this.hearts = this.maxHearts = NIGHTMARE.hearts;
+        this.bombs = NIGHTMARE.bombs;
+      }
+      this.grazeBank = 0; // (Nightmare) grazes towards the next bomb
+      this.flawless = 0; // (Nightmare) bosses beaten without being hit
+      this.bossHit = false; // (Nightmare) hit during this boss fight?
     }
 
     emit(e) {
@@ -582,12 +642,12 @@
       if (!this.alive) return;
       this.round = i;
       this.tier = tier;
-      // (Classic always plays the hand-made stage: no surprises, no boss twists)
-      this.plan = this.classic || !plan ? classicPlan(i, tier) : plan;
+      // (Classic always plays the hand-made stage: no surprises, no boss twists; Nightmare's bosses are fiercer)
+      this.plan = this.nightmare ? nightmarePlan(i, tier) : this.classic || !plan ? classicPlan(i, tier) : plan;
       this.happenings = this.plan.happenings.map((h) => ({ ...h, done: false }));
       this.goldenUntil = 0;
       this.beams = [];
-      this.bombs = Math.max(this.bombs, this.classic ? CLASSIC.bombs : BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
+      this.bombs = Math.max(this.bombs, this.nightmare ? NIGHTMARE.bombs : this.classic ? CLASSIC.bombs : BOMBS + (this.passives.bombbag || 0)); // a fresh stock every round
       this.phase = 'wave';
       this.phaseT = 0;
       this.cards = null;
@@ -634,15 +694,17 @@
       // they stop getting tougher past the last stage of a Full game)
       const bossTier = this.classic ? Math.min(this.tier, CLASSIC.tierMax) : this.tier;
       const hp = this.classic
-        ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05))
+        ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05) * (this.nightmare && def.final ? NIGHTMARE.finalHp : 1))
         : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
         t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
         fury: 1 + Math.max(0, bossTier - 2) * 0.05, // (later bosses attack faster)
-        rageAt: mods.berserk ? 0.75 : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
+        rageAt: mods.berserk ? 0.75 : this.nightmare ? NIGHTMARE.rageAt : 0.5, rageSpeed: mods.berserk ? 1.6 : 1.4, shieldT: 0, shieldCd: 3, blinkCd: 4.5, lastHit: 0, swayPhase: 0,
+        tells: [], // (Nightmare) attacks it is winding up: { kind, o, t, max }
       };
+      this.bossHit = false;
       this.emit({ type: 'boss', boss: this.boss.id, mods: pb.mods });
       this.emit({ type: 'sfx', name: 'warning' });
     }
@@ -962,19 +1024,31 @@
       this.score += Math.round(raw ? n : n * this.noHitMult() * this.scoreMult());
     }
 
+    // the multiplier's steps (Nightmare's climb faster)
+    noHitTable() {
+      return this.nightmare ? NIGHTMARE_NO_HIT : NO_HIT;
+    }
+
     noHitMult() {
       let m = 1;
-      for (const [secs, mult] of NO_HIT) if (this.clean >= secs) m = mult;
+      for (const [secs, mult] of this.noHitTable()) if (this.clean >= secs) m = mult;
       return this.pacts && this.pacts.void ? Math.min(3, m) : m; // (the Void Deal caps it)
     }
 
     // how far along to the next step of the multiplier (0..1), and what that next step is
     noHitProgress() {
-      const i = NO_HIT.findIndex(([secs]) => this.clean < secs);
-      if (i < 0 || (this.pacts.void && NO_HIT[i][1] > 3)) return { f: 1, next: null };
-      const [from] = NO_HIT[i - 1];
-      const [to, mult] = NO_HIT[i];
+      const table = this.noHitTable();
+      const i = table.findIndex(([secs]) => this.clean < secs);
+      if (i < 0 || (this.pacts.void && table[i][1] > 3)) return { f: 1, next: null };
+      const [from] = table[i - 1];
+      const [to, mult] = table[i];
       return { f: (this.clean - from) / (to - from), next: mult };
+    }
+
+    // How close something has to come to hurt you: your face (less a little `slack`), or in Nightmare only the dot
+    // in the middle of it.
+    reachOf(r, slack = 0) {
+      return this.nightmare ? r + NIGHTMARE.hitR : r + PLAYER.r - slack;
     }
 
     gainXp(n) {
@@ -1889,7 +1963,8 @@
       const mult = (1 + Math.min(this.chain, 50) * 0.04) * (e.elite ? 3 : 1) * (e.small ? 0.4 : 1);
       // (Classic's spread gun mows down far more, so each kill there is worth a little less: scores, and the hat
       // tickets they win, come out about the same in both modes)
-      this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1) * (this.classic ? CLASSIC.killPts : 1));
+      this.addScore(def.pts * mult * (this.mutator === 'poo' && e.kind === 'poo' ? 2 : 1) * (this.nightmare ? NIGHTMARE.killPts : this.classic ? CLASSIC.killPts : 1));
+      if (this.nightmare && !this.noPop) this.revenge(e);
       if (e.kind === 'mine' && !this.noPop) {
         // a mine bursts into a ring of bullets (shoot it from afar)
         const off = this.rand(0, Math.PI);
@@ -1958,6 +2033,25 @@
       }
     }
 
+    // (Nightmare) a dying enemy spits a slow bullet at you (a golden elite, a ring of them); never from right next to
+    // you, and never germs (there are far too many of them)
+    revenge(e) {
+      if (e.kind === 'germ' || e.kind === 'mine') return;
+      const p = this.player;
+      if (Math.hypot(e.x - p.x, e.y - p.y) < NIGHTMARE.revengeNear || e.y < 0 || e.y > FIELD.h) return;
+      const spd = NIGHTMARE.revenge;
+      if (e.elite) {
+        const off = this.rand(0, Math.PI);
+        for (let i = 0; i < 8; i++) {
+          const a = off + (i / 8) * Math.PI * 2;
+          this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, life: 5, revenge: true });
+        }
+      } else {
+        const a = Math.atan2(p.y - e.y, p.x - e.x);
+        this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 7, life: 5, revenge: true });
+      }
+    }
+
     hurtBoss(d) {
       const b = this.boss;
       if (!b || b.hp <= 0 || b.entering) return;
@@ -1992,8 +2086,15 @@
       this.emit({ type: 'flash' });
       if (this.classic) {
         // Classic: the boss leaves a 🆙 and a ❤️, and both fly straight to you
+        // (Nightmare: the ❤️ only if you beat it without being hit; that is the only healing there is)
         this.dropUp(b.x - 30, b.y, { vx: -90, vy: -220, pop: 0.6, home: true, life: 60 });
-        this.pickups.push({ id: this.nextId++, kind: 'heart', x: clamp(b.x + 30, 30, FIELD.w - 30), y: clamp(b.y, 30, FIELD.h - 60), vx: 90, vy: -220, t: 0, life: 60, pop: 0.6, home: true });
+        const flawless = this.nightmare && !this.bossHit;
+        if (!this.nightmare || flawless) this.pickups.push({ id: this.nextId++, kind: 'heart', x: clamp(b.x + 30, 30, FIELD.w - 30), y: clamp(b.y, 30, FIELD.h - 60), vx: 90, vy: -220, t: 0, life: 60, pop: 0.6, home: true });
+        if (flawless) {
+          this.flawless += 1;
+          this.addScore(NIGHTMARE.flawlessPts * (this.tier + 1));
+          this.emit({ type: 'flawless', x: b.x, y: b.y, pts: NIGHTMARE.flawlessPts * (this.tier + 1) });
+        }
       } else {
         // a shower of loot
         for (let i = 0; i < 14; i++) this.pickups.push({ id: this.nextId++, kind: i % 3 ? 'gem5' : 'coin', value: i % 3 ? 5 : 3, x: b.x + this.rand(-60, 60), y: b.y + this.rand(-40, 40), vx: this.rand(-160, 160), vy: this.rand(-200, 0), t: 0, life: 14 });
@@ -2044,7 +2145,8 @@
           case 'aub': {
             const a = Math.atan2(p.y - e.y, p.x - e.x);
             const spT = Math.min(this.tier, 6);
-            const sp = e.kind === 'aub' ? (e.sent ? 96 + spT * 10 : 120 + spT * 14) : 70 + spT * 8;
+            // (Nightmare: a boss's chasing aubergines go at the slower pace of a sent one)
+            const sp = e.kind === 'aub' ? (e.sent || (this.nightmare && e.minion) ? 96 + spT * 10 : 120 + spT * 14) : 70 + spT * 8;
             e.x += Math.cos(a) * sp * dt;
             e.y += Math.sin(a) * sp * dt;
             e.ang = a;
@@ -2098,8 +2200,15 @@
               if (e.x < 40 || e.x > FIELD.w - 40) e.dir *= -1;
               e.shootT -= dt;
               if (e.shootT <= 0) {
-                e.shootT = this.rand(2, 3.4);
-                this.foes.push({ x: e.x, y: e.y + 20, vx: 0, vy: 260, r: 7, life: 5 });
+                if (this.nightmare) {
+                  // (Nightmare: more often, and aimed at you)
+                  e.shootT = this.rand(1.4, 2.5);
+                  const a = Math.atan2(p.y - e.y - 20, p.x - e.x);
+                  this.foes.push({ x: e.x, y: e.y + 20, vx: Math.cos(a) * 250, vy: Math.sin(a) * 250, r: 7, life: 5 });
+                } else {
+                  e.shootT = this.rand(2, 3.4);
+                  this.foes.push({ x: e.x, y: e.y + 20, vx: 0, vy: 260, r: 7, life: 5 });
+                }
               }
             }
             e.leaveT -= dt;
@@ -2111,7 +2220,8 @@
             if (e.shootT <= 0) {
               e.shootT = 1.6;
               const a = Math.atan2(p.y - e.y, p.x - e.x);
-              this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * 270, vy: Math.sin(a) * 270, r: 8, life: 5 });
+              // (Nightmare: a fan of three)
+              for (const da of this.nightmare ? [-0.2, 0, 0.2] : [0]) this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a + da) * 270, vy: Math.sin(a + da) * 270, r: 8, life: 5 });
             }
             if ((e.dir > 0 && e.x > FIELD.w + 60) || (e.dir < 0 && e.x < -60)) e.gone = true;
             break;
@@ -2135,7 +2245,7 @@
         }
         // touching an enemy hurts (a fizzing bomb does not; its blast and its fire do)
         const reach = e.kind === 'bomb' ? (e.stage === 'boom' ? 82 : e.stage === 'fire' ? 44 : -999) : e.r;
-        if (reach > 0 && Math.hypot(e.x - p.x, e.y - p.y) < reach + PLAYER.r) this.hurtPlayer(e.kind);
+        if (reach > 0 && Math.hypot(e.x - p.x, e.y - p.y) < this.reachOf(reach)) this.hurtPlayer(e.kind);
       }
       this.enemies = this.enemies.filter((e) => e.hp > 0 && !e.gone && e.y < FIELD.h + 60);
     }
@@ -2161,7 +2271,7 @@
         e.y = e.slotY + Math.sin(e.t * 2.3 + e.id) * 6;
         e.shootT -= dt;
         if (e.shootT <= 0) {
-          e.shootT = this.rand(2.5, 4.5);
+          e.shootT = this.nightmare ? this.rand(2, 3.6) : this.rand(2.5, 4.5);
           const a = Math.atan2(p.y - e.y, p.x - e.x);
           this.foes.push({ x: e.x, y: e.y + 14, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, r: 7, life: 5 });
         }
@@ -2245,12 +2355,15 @@
           const at = this.random() < 0.55;
           const a = at ? Math.atan2(p.y - b.y, p.x - b.x) + this.rand(-0.3, 0.3) : this.rand(0, Math.PI * 2);
           const sp = this.rand(260, 520) * speed;
-          b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + this.rand(0.5, 1.1) };
+          // (Nightmare: it winds up first, an arrow showing which way it will go: `go` is when it sets off)
+          const wait = this.nightmare ? NIGHTMARE.dashTell : 0;
+          b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + wait + this.rand(0.5, 1.1), go: b.t + wait, ang: a };
         }
         // (in Classic, where your gun only shoots up, it keeps to the top of the screen like an old arcade boss)
         const low = this.classic ? FIELD.h * CLASSIC.bossLow : FIELD.h - b.r - 40;
-        b.x += b.dash.vx * dt;
-        b.y += b.dash.vy * dt;
+        const go = b.t >= b.dash.go;
+        b.x += go ? b.dash.vx * dt : 0;
+        b.y += go ? b.dash.vy * dt : 0;
         if (b.x < b.r || b.x > FIELD.w - b.r) b.dash.vx *= -1;
         if (b.y < b.r || b.y > low) b.dash.vy *= -1;
         b.x = clamp(b.x, b.r, FIELD.w - b.r);
@@ -2261,17 +2374,31 @@
         b.cd[i] -= dt * speed * (b.fury || 1);
         if (b.cd[i] > 0) return;
         b.cd[i] = every;
-        this.bossAttack(b, kind, o);
+        this.bossFire(b, kind, o);
       });
       if (b.enraged && b.rage.length) {
         b.rage.forEach(([kind, every, o], i) => {
           b.rcd[i] -= dt * (b.fury || 1);
           if (b.rcd[i] > 0) return;
           b.rcd[i] = every;
-          this.bossAttack(b, kind, o);
+          this.bossFire(b, kind, o);
         });
       }
-      if (Math.hypot(b.x - p.x, b.y - p.y) < b.r + PLAYER.r - 6) this.hurtPlayer('boss');
+      // (Nightmare) the attacks it has been winding up go off
+      if (b.tells && b.tells.length) {
+        for (const w of b.tells) w.t -= dt;
+        const go = b.tells.filter((w) => w.t <= 0);
+        b.tells = b.tells.filter((w) => w.t > 0);
+        for (const w of go) this.bossAttack(b, w.kind, w.o);
+      }
+      if (Math.hypot(b.x - p.x, b.y - p.y) < this.reachOf(b.r, 6)) this.hurtPlayer('boss');
+    }
+
+    // A boss attacks. (In Nightmare it glows first, showing what is coming, and the attack goes off a moment later.)
+    bossFire(b, kind, o) {
+      if (!this.nightmare || !TOLD.includes(kind)) return this.bossAttack(b, kind, o);
+      b.tells.push({ kind, o, t: NIGHTMARE.tell, max: NIGHTMARE.tell, icon: o.icon || null });
+      this.emit({ type: 'tell', kind, x: b.x, y: b.y });
     }
 
     bossAttack(b, kind, o) {
@@ -2283,8 +2410,27 @@
         if (b.mods && b.mods.frost) f.frost = true;
         return f;
       };
-      const bullet = (a, spd) => this.foes.push(tag({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: o.r || (icon ? 13 : 8), icon, life: 7 }));
-      if (kind === 'spread') {
+      const bullet = (a, spd) => {
+        const f = tag({ x: b.x + Math.cos(a) * b.r * 0.6, y: b.y + Math.sin(a) * b.r * 0.6, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: o.r || (icon ? 13 : 8), icon, life: 7 });
+        this.foes.push(f);
+        return f;
+      };
+      if (kind === 'stream') {
+        // (Nightmare) a stream of shots, each one aimed at wherever you are right then: keep moving across
+        for (let i = 0; i < o.n; i++) {
+          setTimeoutLike(this, i * 0.08, () => {
+            if (this.boss !== b) return;
+            bullet(Math.atan2(this.player.y - b.y, this.player.x - b.x), o.spd);
+          });
+        }
+      } else if (kind === 'bloom') {
+        // (Nightmare) a ring bursts out, slows to a stop, flashes... and then every bullet shoots at where you are
+        const off = this.rand(0, Math.PI);
+        for (let i = 0; i < o.n; i++) {
+          const f = bullet(off + (i / o.n) * Math.PI * 2, o.spd * 2.2);
+          f.bloom = { t: 0, stop: 0.8, hold: 0.45, spd: o.spd * 1.5, v0x: f.vx, v0y: f.vy };
+        }
+      } else if (kind === 'spread') {
         const aim = Math.atan2(p.y - b.y, p.x - b.x);
         for (let i = 0; i < o.n; i++) bullet(aim + (i - (o.n - 1) / 2) * 0.22, o.spd);
       } else if (kind === 'ring') {
@@ -2354,7 +2500,7 @@
             const dy = p.y - bm.y0;
             const along = dx * Math.cos(bm.ang) + dy * Math.sin(bm.ang);
             const across = Math.abs(-dx * Math.sin(bm.ang) + dy * Math.cos(bm.ang));
-            if (along > 0 && across < bm.w / 2 + PLAYER.r - 6) this.hurtPlayer('laser');
+            if (along > 0 && across < this.reachOf(bm.w / 2, 6)) this.hurtPlayer('laser');
           }
         } else if (bm.kind === 'tractor') {
           const b = this.boss;
@@ -2381,8 +2527,28 @@
         for (const l of this.later.filter((x) => x.t <= 0)) l.fn();
         this.later = this.later.filter((x) => x.t > 0);
       }
-      const fs = (this.mutator === 'turbo' ? 1.15 : 1) * (this.pacts.fever ? 1.15 : 1);
+      const fs = (this.mutator === 'turbo' ? 1.15 : 1) * (this.pacts.fever ? 1.15 : 1) * (this.nightmare ? NIGHTMARE.foeSpd : 1);
+      const hitAt = (f) => this.reachOf(f.r, 3);
+      const grazeAt = (f) => f.r + (this.nightmare ? NIGHTMARE.grazeR : PLAYER.r + 18);
       for (const f of this.foes) {
+        if (f.bloom) {
+          // (Nightmare) a bloom bullet slows to a stop, waits (flashing), then shoots at where you are
+          const bl = f.bloom;
+          bl.t += dt;
+          if (bl.t < bl.stop) {
+            const k = 1 - bl.t / bl.stop;
+            f.vx = bl.v0x * k;
+            f.vy = bl.v0y * k;
+          } else if (!bl.fired && bl.t < bl.stop + bl.hold) {
+            f.vx = 0;
+            f.vy = 0;
+          } else if (!bl.fired) {
+            bl.fired = true;
+            const a = Math.atan2(p.y - f.y, p.x - f.x);
+            f.vx = Math.cos(a) * bl.spd;
+            f.vy = Math.sin(a) * bl.spd;
+          }
+        }
         f.x += f.vx * dt * fs;
         f.y += f.vy * dt * fs;
         f.life -= dt;
@@ -2397,14 +2563,15 @@
         // the shop strip is out of reach of enemy fire
         if (f.y > FIELD.h - 4) f.life = 0;
         const d = Math.hypot(f.x - p.x, f.y - p.y);
-        if (f.life > 0 && d < f.r + PLAYER.r - 3) {
+        if (f.life > 0 && d < hitAt(f)) {
           f.life = 0;
           this.hurtPlayer('bullet');
           if (f.frost) this.effects.slow = Math.max(this.effects.slow || 0, 2.5); // a Frosty boss's shot slows you
-        } else if (f.life > 0 && !f.grazed && d < f.r + PLAYER.r + 18 && p.inv <= 0 && !this.docked) {
+        } else if (f.life > 0 && !f.grazed && d < grazeAt(f) && p.inv <= 0 && !this.docked && this.alive) {
           f.grazed = true;
           this.grazes += 1;
-          this.addScore(SCORE.graze * (this.relics.shades ? 3 : 1));
+          if (this.nightmare) this.nightmareGraze();
+          else this.addScore(SCORE.graze * (this.relics.shades ? 3 : 1));
           this.specialCd = Math.max(0, this.specialCd - (this.relics.shades ? 0.5 : 0.2));
           if (this.t - (this.lastGraze || 0) > 0.06) {
             this.lastGraze = this.t;
@@ -2413,6 +2580,23 @@
         }
       }
       this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -150);
+    }
+
+    // (Nightmare) a graze pays big, and every so many of them earn a bomb (paid as points when your bombs are full)
+    nightmareGraze() {
+      this.addScore(NIGHTMARE.grazePts);
+      this.grazeBank += 1;
+      if (this.grazeBank < NIGHTMARE.grazeBomb) return;
+      this.grazeBank = 0;
+      const p = this.player;
+      if (this.bombs < NIGHTMARE.bombMax) {
+        this.bombs += 1;
+        this.emit({ type: 'grazeBomb', bombs: this.bombs, x: p.x, y: p.y });
+        this.emit({ type: 'sfx', name: 'powerup' });
+      } else {
+        this.addScore(NIGHTMARE.grazePts * 10);
+        this.emit({ type: 'text', text: `✨ +${NIGHTMARE.grazePts * 10}`, x: p.x, y: p.y - 60, color: '#bfe8ff', big: true });
+      }
     }
 
     // After a hit: the bullets around you vanish and the enemies touching you are knocked away, so one mistake
@@ -2462,6 +2646,7 @@
       }
       this.hearts -= 1;
       p.inv = 2;
+      if (this.boss) this.bossHit = true; // (Nightmare: no flawless heart from this boss)
       if (this.noHitMult() > 1) this.emit({ type: 'multLost', mult: this.noHitMult() });
       this.clean = 0;
       this.breathingRoom(150);
@@ -2570,8 +2755,8 @@
         if (!this.classic) this.coins += 2;
         this.player.squash = 1;
         // every second high-five heals a heart
-        // (every one with the Lucky Glove; none at all after the Zombie Deal)
-        if (this.hearts < this.maxHearts && !this.pacts.zombie) {
+        // (every one with the Lucky Glove; none at all after the Zombie Deal, or in Nightmare)
+        if (this.hearts < this.maxHearts && !this.pacts.zombie && !this.nightmare) {
           this.fives = (this.fives || 0) + 1;
           if (this.fives >= (this.relics.glove ? 1 : 2)) {
             this.fives = 0;
@@ -2703,6 +2888,7 @@
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
         rl: Object.keys(this.relics), pc: Object.keys(this.pacts), sy: Object.keys(this.syn), ev: Object.keys(this.evolved), dm: this.damageShare(), bc: this.bestChain, gz: this.grazes,
         w: this.weapons, bb: this.bombs, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
+        fl: this.flawless,
       };
     }
   }
@@ -2714,6 +2900,7 @@
 
   return {
     FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
+    NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,

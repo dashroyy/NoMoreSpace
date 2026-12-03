@@ -374,6 +374,13 @@ input:focus {
   background: rgba(125, 255, 176, 0.14);
   box-shadow: 0 0 24px rgba(125, 255, 176, 0.35);
 }
+/* (Nightmare) the same Smiley, in danger red */
+.hero.classic-ship.nightmare-ship,
+.hero.classic-ship.nightmare-ship:hover {
+  border-color: #ff4d6d;
+  background: rgba(255, 77, 109, 0.14);
+  box-shadow: 0 0 24px rgba(255, 77, 109, 0.45);
+}
 .hero.small .hero-face {
   font-size: 44px;
 }
@@ -422,10 +429,10 @@ input:focus {
 .lobby-len button:disabled {
   cursor: default;
 }
-/* the two ways to play: Party (everything) and Classic (the simple old arcade game) */
+/* the three ways to play: Party (everything), Classic (the simple old arcade game) and Nightmare (that, as a bullet hell) */
 .modes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 .mode {
@@ -471,6 +478,42 @@ input:focus {
   font-size: 17px;
   font-weight: 400;
   margin: 6px 0 4px;
+}
+.mode[data-mode='nightmare'].on {
+  border-color: #ff4d6d;
+  background: rgba(255, 77, 109, 0.18);
+  box-shadow: 0 0 22px rgba(255, 77, 109, 0.35);
+}
+.mode[data-mode='nightmare'] b {
+  font-family: 'Press Start 2P', 'Courier New', monospace;
+  font-size: 15px;
+  font-weight: 400;
+  margin: 6px 0 4px;
+  color: #ff9ab0;
+}
+.mode[data-mode='nightmare'].on .big {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@media (max-width: 560px) {
+  .modes {
+    gap: 8px;
+  }
+  .mode {
+    padding: 8px 4px 10px;
+  }
+  .mode .big {
+    font-size: 36px;
+  }
+  .mode b {
+    font-size: 20px;
+  }
+  .mode span:not(.big) {
+    font-size: 13px;
+  }
+  .mode[data-mode='classic'] b,
+  .mode[data-mode='nightmare'] b {
+    font-size: 11px;
+  }
 }
 .mode:disabled {
   cursor: default;
@@ -1013,6 +1056,18 @@ body[data-screen='game'] .mute {
   font-weight: 800;
   color: var(--green);
   animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), pulse 1.4s ease-in-out 0.5s infinite;
+}
+/* (Nightmare keeps its own best score, in red) */
+.best.nm,
+.new-best.nm {
+  color: #ff6b81;
+}
+.run.nm {
+  border-color: rgba(255, 77, 109, 0.6);
+  box-shadow: 0 0 26px rgba(255, 77, 109, 0.25);
+}
+.run.nm .run-title {
+  color: #ff9ab0;
 }
 @media (max-width: 760px) {
   .mutators {

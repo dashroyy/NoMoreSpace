@@ -297,10 +297,10 @@ test('quick picks mid-fight, healing high-fives, and a quick shop', () => {
 
 test('the soundtrack: one live band with styles for waves, bosses, the final and the break, wired to the game', () => {
   const score = fs.readFileSync(path.join(ROOT, 'public/js/emoji/score.js'), 'utf8');
-  // (and Classic's chiptunes)
-  for (const style of ['intro', 'wave', 'dark', 'boss', 'final', 'break', 'chipboss', 'chipfinal', 'chipbreak']) assert.ok(score.includes(`  ${style}: { bpm`), style);
+  // (and Classic's chiptunes, and Nightmare's darker ones)
+  for (const style of ['intro', 'wave', 'dark', 'boss', 'final', 'break', 'chipboss', 'chipfinal', 'chipbreak', 'nightwave', 'nightboss']) assert.ok(score.includes(`  ${style}: { bpm`), style);
   const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
-  for (const call of ["'chipbreak' : 'intro'", "'final' : 'boss'", "'chipfinal' : 'chipboss'", "'chipbreak' : 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
+  for (const call of ["'chipbreak' : 'intro'", "'final' : 'boss'", "'chipfinal' : st.nightmare ? 'nightboss' : 'chipboss'", "st.nightmare ? 'nightwave' : 'chip'", "'chipbreak' : 'break'", 'S.intensity(', 'S.danger(', "S.stinger('boss')", "S.stinger('victory')"]) assert.ok(game.includes(call), call);
 });
 
 test('junk from a client is refused: names every object has ("constructor", "__proto__") are not heroes, lengths or mutators', () => {
@@ -1451,6 +1451,318 @@ test('a Classic practice match over the socket', async () => {
     assert.strictEqual(latest.classic, true);
     assert.strictEqual(latest.settings.mode, 'classic');
     assert.strictEqual(latest.mutator, null);
+  } finally {
+    sock.close();
+  }
+});
+
+// ---- Nightmare 💀: Classic's ship in a bullet hell ----
+function nightmareArena(seed = 60, round = 1, tier = round) {
+  const a = new R.Arena({ random: seeded(seed), hero: 'robo', mutator: 'giants', nightmare: true });
+  a.startRound(round, tier, R.planRound(1234, round, round, tier));
+  a.enemies = [];
+  a.spawnT = {};
+  for (const k of Object.keys(a.plan.spawns)) a.spawnT[k] = 999;
+  a.handT = 999;
+  a.player.inv = 0;
+  a.drain();
+  return a;
+}
+// a still bullet, `d` px to the right of the player
+const still = (a, d, r = 7) => ({ x: a.player.x + d, y: a.player.y, vx: 0, vy: 0, r, life: 5 });
+
+test("Nightmare: Classic's ship and stages, three hearts and one bomb, and every boss fiercer (its helpers at the usual pace)", () => {
+  const a = nightmareArena();
+  assert.ok(a.nightmare && a.classic, 'Nightmare is Classic, made harder');
+  assert.strictEqual(a.hero, 'classic', 'everybody is Smiley');
+  assert.strictEqual(a.mutator, null);
+  assert.strictEqual(a.hearts, R.NIGHTMARE.hearts);
+  assert.strictEqual(a.maxHearts, R.NIGHTMARE.hearts);
+  assert.strictEqual(a.bombs, R.NIGHTMARE.bombs);
+  assert.deepStrictEqual(a.weapons, { beam: 1 });
+  assert.deepStrictEqual(a.plan.happenings, [], 'the hand-made stage');
+  for (let i = 0; i < R.ROUNDS.length; i++) {
+    const c = R.classicPlan(i, i).boss;
+    const n = R.nightmarePlan(i, i).boss;
+    const extra = R.NIGHTMARE_ATTACKS[c.id];
+    assert.strictEqual(n.attacks.length, c.attacks.length + (extra ? 1 : 0), c.id);
+    c.attacks.forEach(([kind, every, o], j) => {
+      const [k2, every2, o2] = n.attacks[j];
+      assert.strictEqual(k2, kind);
+      if (kind === 'summon') assert.strictEqual(every2, every, `${c.id}: helpers come at the usual pace`);
+      else assert.ok(every2 < every, `${c.id} ${kind} comes more often`);
+      if (['spread', 'aimed', 'rain', 'ring', 'sweep'].includes(kind) && o.n) assert.ok(o2.n > o.n, `${c.id} ${kind} is thicker`);
+    });
+  }
+  const fin = R.nightmarePlan(5, 5).boss.attacks.find(([k, , o]) => k === 'summon' && o.kind === 'aub');
+  assert.strictEqual(fin[2].life, R.NIGHTMARE.chaserLife, 'the final chasers give up sooner');
+  assert.ok(R.nightmarePlan(5, 5).boss.attacks.some(([k]) => k === 'stream'));
+  // the multiplier climbs faster
+  a.clean = R.NIGHTMARE_NO_HIT[1][0];
+  assert.strictEqual(a.noHitMult(), R.NIGHTMARE_NO_HIT[1][1]);
+  assert.ok(R.NIGHTMARE_NO_HIT[R.NIGHTMARE_NO_HIT.length - 1][0] < R.NO_HIT[R.NO_HIT.length - 1][0]);
+});
+
+test('Nightmare: only the dot in the middle can be hit; a bullet that would catch Classic Smiley grazes past and pays', () => {
+  const c = classicArena(61);
+  c.foes = [still(c, 14)];
+  c.updateFoes(1 / 60);
+  assert.strictEqual(c.hearts, R.CLASSIC.hearts - 1, 'in Classic that is a hit');
+  const a = nightmareArena(61);
+  a.t = 5; // (a graze sparkle at most every few frames)
+  a.foes = [still(a, 14)];
+  const before = a.score;
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.hearts, R.NIGHTMARE.hearts, 'in Nightmare it slips past');
+  assert.strictEqual(a.grazeBank, 1);
+  assert.ok(a.score >= before + R.NIGHTMARE.grazePts);
+  assert.ok(a.drain().some((e) => e.type === 'graze'));
+  // dead centre still hurts
+  a.foes = [still(a, 2)];
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.hearts, R.NIGHTMARE.hearts - 1);
+});
+
+test('Nightmare: every so many grazes earn a bomb (up to the most you can hold, then points)', () => {
+  const a = nightmareArena(62);
+  a.grazeBank = R.NIGHTMARE.grazeBomb - 1;
+  a.foes = [still(a, 20)];
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.bombs, R.NIGHTMARE.bombs + 1);
+  assert.strictEqual(a.grazeBank, 0);
+  assert.ok(a.drain().some((e) => e.type === 'grazeBomb'));
+  a.bombs = R.NIGHTMARE.bombMax;
+  a.grazeBank = R.NIGHTMARE.grazeBomb - 1;
+  const before = a.score;
+  a.foes = [still(a, 20)];
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.bombs, R.NIGHTMARE.bombMax, 'no more than the most');
+  assert.ok(a.score >= before + R.NIGHTMARE.grazePts * 11, 'paid as points instead');
+  // a fresh round tops you up to one bomb, no more
+  a.bombs = 0;
+  a.startRound(2, 2);
+  assert.strictEqual(a.bombs, R.NIGHTMARE.bombs);
+});
+
+test('Nightmare: high fives never heal; a boss beaten without a scratch gives a heart and big points, one with a scratch gives nothing', () => {
+  const a = nightmareArena(63);
+  a.hearts = 1;
+  for (let i = 0; i < 4; i++) a.collect({ kind: 'hand', x: 300, y: 300, t: 0, life: 5 });
+  assert.strictEqual(a.hearts, 1, 'no healing from high fives');
+  // flawless
+  a.startBoss();
+  a.boss.entering = false;
+  const before = a.score;
+  a.hurtBoss(a.boss.hp + 1);
+  assert.strictEqual(a.flawless, 1);
+  assert.ok(a.pickups.some((k) => k.kind === 'heart' && k.home), 'a heart flies to you');
+  assert.ok(a.score >= before + R.NIGHTMARE.flawlessPts * (a.tier + 1));
+  const ev = a.drain().find((e) => e.type === 'flawless');
+  assert.ok(ev && ev.pts === R.NIGHTMARE.flawlessPts * (a.tier + 1));
+  assert.strictEqual(sanitizeSnap(a.snapshot()).fl, 1, 'the results hear about it');
+  // hit once during the fight: no heart
+  const b = nightmareArena(64);
+  b.startBoss();
+  b.boss.entering = false;
+  b.hurtPlayer('bullet');
+  b.hurtBoss(b.boss.hp + 1);
+  assert.strictEqual(b.flawless, 0);
+  assert.ok(!b.pickups.some((k) => k.kind === 'heart'));
+  assert.ok(b.pickups.some((k) => k.kind === 'up'), 'the 🆙 still comes');
+  assert.ok(!b.drain().some((e) => e.type === 'flawless'));
+});
+
+test('Nightmare: a boss glows before a big attack (a tell), then fires; spirals and summons need none, and Classic has none', () => {
+  const a = nightmareArena(65, 0, 0);
+  a.startBoss();
+  const b = a.boss;
+  b.entering = false;
+  a.bossFire(b, 'ring', { n: 10, spd: 200 });
+  assert.strictEqual(a.foes.length, 0, 'nothing yet');
+  assert.strictEqual(b.tells.length, 1);
+  assert.ok(a.drain().some((e) => e.type === 'tell' && e.kind === 'ring'));
+  b.cd = b.cd.map(() => 99);
+  for (let i = 0; i < 4; i++) a.updateBoss(0.1);
+  assert.strictEqual(a.foes.length, 0, 'still winding up');
+  for (let i = 0; i < 2; i++) a.updateBoss(0.1);
+  assert.strictEqual(a.foes.length, 10, 'and then it fires');
+  assert.strictEqual(b.tells.length, 0);
+  a.bossFire(b, 'spiral', { arms: 3, spd: 200 });
+  assert.strictEqual(a.foes.length, 13, 'a spiral needs no tell');
+  assert.ok(R.TOLD.includes('stream') && R.TOLD.includes('bloom') && !R.TOLD.includes('summon') && !R.TOLD.includes('laser'));
+  const c = classicArena(65, 0, 0);
+  c.startBoss();
+  c.boss.entering = false;
+  c.bossFire(c.boss, 'ring', { n: 10, spd: 200 });
+  assert.strictEqual(c.foes.length, 10, 'Classic fires at once');
+});
+
+test('Nightmare: a stream follows you shot by shot; a bloom ring stops dead, then every bullet flies at you', () => {
+  const a = nightmareArena(66, 0, 0);
+  a.startBoss();
+  const b = a.boss;
+  b.entering = false;
+  b.x = 320;
+  b.y = 150;
+  a.player.inv = 99;
+  a.player.x = 100;
+  a.bossAttack(b, 'stream', { n: 6, spd: 300 });
+  for (let i = 0; i < 3; i++) a.updateFoes(0.05);
+  a.player.x = 540;
+  for (let i = 0; i < 10; i++) a.updateFoes(0.05);
+  assert.strictEqual(a.foes.length, 6);
+  assert.ok(a.foes[0].vx < 0 && a.foes[5].vx > 0, 'the later shots went where you went');
+  a.foes = [];
+  a.player.x = 320;
+  a.player.y = 760;
+  a.bossAttack(b, 'bloom', { n: 8, spd: 150 });
+  assert.strictEqual(a.foes.length, 8);
+  assert.ok(a.foes.every((f) => f.bloom));
+  for (let i = 0; i < 18; i++) a.updateFoes(0.05);
+  assert.ok(a.foes.every((f) => f.vx === 0 && f.vy === 0), 'stopped dead');
+  for (let i = 0; i < 12; i++) a.updateFoes(0.05);
+  for (const f of a.foes) {
+    const toYou = Math.atan2(a.player.y - f.y, a.player.x - f.x);
+    const going = Math.atan2(f.vy, f.vx);
+    assert.ok(Math.abs(Math.atan2(Math.sin(toYou - going), Math.cos(toYou - going))) < 0.25, 'aimed at you');
+  }
+});
+
+test('Nightmare: enemies aim at you, and spit a bullet back when they die (never from right next to you, never germs)', () => {
+  const a = nightmareArena(67, 2, 2);
+  a.player.x = 100;
+  a.player.y = 760;
+  const inv = a.spawn('invader', { x: 500, y: 200 });
+  inv.row = 150;
+  inv.shootT = 0;
+  inv.leaveT = 99;
+  a.update(1 / 60, { x: 100, y: 760 });
+  const shot = a.foes[a.foes.length - 1];
+  assert.ok(shot && shot.vx < 0 && shot.vy > 0, 'an invader shoots at you, not straight down');
+  a.foes = [];
+  a.enemies = [];
+  a.kill(a.spawn('poo', { x: 500, y: 200 }));
+  assert.strictEqual(a.foes.length, 1);
+  assert.ok(a.foes[0].revenge && a.foes[0].vx < 0 && a.foes[0].vy > 0, 'a dying enemy spits back at you');
+  a.foes = [];
+  a.kill(a.spawn('poo', { x: 130, y: 700 }));
+  assert.strictEqual(a.foes.length, 0, 'not from right next to you');
+  a.kill(a.spawn('germ', { x: 500, y: 200 }));
+  assert.strictEqual(a.foes.length, 0, 'germs just pop');
+  const elite = a.spawn('poo', { x: 500, y: 200 });
+  elite.elite = true;
+  a.kill(elite);
+  assert.strictEqual(a.foes.length, 8, 'an elite bursts into a ring');
+  // Classic: none of that
+  const c = classicArena(67, 2, 2);
+  c.kill(c.spawn('poo', { x: 500, y: 200 }));
+  assert.strictEqual(c.foes.length, 0);
+});
+
+test('Nightmare: the final Aubergine shows an arrow before each dash, its chasers are slower, and it has a little less health', () => {
+  const a = nightmareArena(68, 5, 5);
+  a.startBoss();
+  const b = a.boss;
+  b.entering = false;
+  b.cd = b.cd.map(() => 99);
+  a.player.inv = 99;
+  a.updateBoss(1 / 60);
+  assert.ok(b.dash && b.dash.go > b.t, 'it winds up first');
+  assert.ok(Math.abs(b.dash.go - b.t - R.NIGHTMARE.dashTell) < 0.02);
+  assert.ok(Number.isFinite(b.dash.ang), 'the way it will go (for the arrow)');
+  const x0 = b.x;
+  const y0 = b.y;
+  for (let i = 0; i < 20; i++) a.updateBoss(1 / 60);
+  assert.strictEqual(b.x, x0);
+  assert.strictEqual(b.y, y0);
+  for (let i = 0; i < 15; i++) a.updateBoss(1 / 60);
+  assert.ok(b.x !== x0 || b.y !== y0, 'then off it goes');
+  const c = classicArena(68, 5, 5);
+  c.startBoss();
+  c.boss.entering = false;
+  c.updateBoss(1 / 60);
+  assert.ok(c.boss.dash.go <= c.boss.t, 'Classic dashes at once');
+  assert.strictEqual(b.maxHp, Math.round(c.boss.maxHp * R.NIGHTMARE.finalHp));
+  // chasers: a boss's helpers are slower in Nightmare
+  const step = (ar) => {
+    ar.player.x = 320;
+    ar.player.y = 760;
+    ar.player.inv = 99;
+    const e = ar.spawn('aub', { x: 320, y: 100, minion: true, life: 9 });
+    const y = e.y;
+    ar.updateEnemies(0.1);
+    return e.y - y;
+  };
+  assert.ok(step(nightmareArena(69, 5, 5)) < step(classicArena(69, 5, 5)));
+});
+
+test('Nightmare matches on the server: the mode, the view, robots in Nightmare, flawless bosses in the results', () => {
+  const g = new EmojiGame('TEST', { random: seeded(70) });
+  const h = g.addPlayer('Host', 'ninja');
+  g.setSettings(h.id, { mode: 'nightmare', mutator: 'giants' });
+  assert.strictEqual(g.settings.mode, 'nightmare');
+  g.addBot(h.id);
+  g.start(h.id, 0);
+  assert.strictEqual(g.mutator, null);
+  const view = g.viewFor(h.id);
+  assert.strictEqual(view.nightmare, true);
+  assert.strictEqual(view.classic, true, 'Nightmare plays by the Classic rules');
+  assert.ok(view.players.every((p) => p.hero === 'classic'));
+  const bot = g.players.find((p) => p.isBot);
+  assert.ok(bot.arena.nightmare && bot.arena.classic);
+  assert.strictEqual(bot.arena.hearts, R.NIGHTMARE.hearts);
+  g.setPhase('break', g.breakTime(), 1000);
+  assert.strictEqual(g.endsAt - 1000, 5000, 'short breaks');
+  // a whole Nightmare match of robots plays out
+  const m = new EmojiGame('TEST', { random: seeded(71) });
+  m.settings.length = 'quick';
+  m.settings.mode = 'nightmare';
+  for (let i = 0; i < 4; i++) m.addBot(null);
+  let now = 0;
+  m.start(null, now);
+  while (m.phase !== 'ended' && now < 15 * 60000) {
+    now += 50;
+    m.tick(now);
+  }
+  assert.strictEqual(m.phase, 'ended');
+  assert.strictEqual(m.results.length, 4);
+  assert.ok(m.results.every((r) => r.hero === 'classic' && Number.isFinite(r.flawless)));
+  assert.ok(m.results.some((r) => r.flawless > 0), 'robots beat bosses without a scratch');
+  for (const p of m.players) assert.ok(p.arena.nightmare && p.arena.maxHearts === R.NIGHTMARE.hearts);
+  // a mode nobody knows is ignored
+  m.toLobby(null);
+  m.setSettings(m.players[0].id, { mode: 'hard' });
+  assert.notStrictEqual(m.settings.mode, 'hard');
+});
+
+test('Nightmare on the page: its own button, its own best score, a wiki tab, and the arena knows', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  assert.ok(main.includes("['nightmare', '💀', 'Nightmare'"), 'a mode button');
+  assert.ok(main.includes("'best.nightmare'"), 'its own best score');
+  assert.ok(main.includes("['nightmare', '💀', 'Nightmare'],") && main.includes("if (tab === 'nightmare')"), 'a wiki tab');
+  assert.ok(game.includes('nightmare: !!st.nightmare'), 'the arena is told');
+  assert.ok(game.includes("case 'flawless'") && game.includes("case 'grazeBomb'") && game.includes("case 'tell'"));
+  assert.ok(render.includes('function drawHitDot') && render.includes('function drawDashArrow'));
+});
+
+test('a Nightmare practice match over the socket', async () => {
+  const port = await listen();
+  const sock = io(`http://localhost:${port}/emoji`, { transports: ['websocket'], forceNew: true });
+  try {
+    let latest = null;
+    sock.on('state', (s) => (latest = s));
+    const reply = await new Promise((resolve) => sock.emit('create', { name: 'Tester', hero: 'robo', practice: true, bots: 2, length: 'quick', mode: 'nightmare' }, resolve));
+    assert.ok(reply.ok, reply.error);
+    const end = Date.now() + 8000;
+    while (!(latest && latest.phase === 'countdown')) {
+      if (Date.now() > end) throw new Error('timed out');
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.strictEqual(latest.nightmare, true);
+    assert.strictEqual(latest.classic, true);
+    assert.strictEqual(latest.settings.mode, 'nightmare');
   } finally {
     sock.close();
   }

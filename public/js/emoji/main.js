@@ -12,12 +12,17 @@ const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#
 let hero = R.HEROES[saved.get('hero')] ? saved.get('hero') : 'classic';
 let length = ['quick', 'full', 'extended'].includes(saved.get('length')) ? saved.get('length') : 'full';
 const LENGTH_LABELS = { quick: '⚡ Quick · 3', full: '🏆 Full · 6', extended: '🌌 Extended · 9' };
-// the two ways to play: everything, or the simple old arcade game
-let mode = saved.get('mode') === 'classic' ? 'classic' : 'party';
+// the three ways to play: everything, the simple old arcade game, or that arcade game in a bullet hell (for experts)
+let mode = ['classic', 'nightmare'].includes(saved.get('mode')) ? saved.get('mode') : 'party';
 const MODES = [
   ['party', '🎉', 'Party', 'Upgrades, shop and treasure'],
   ['classic', '🕹️', 'Classic', 'Just shoot, dodge and power up'],
+  ['nightmare', '💀', 'Nightmare', 'Bullet hell · for experts'],
 ];
+// your best score on this device (Nightmare keeps its own)
+const bestKey = (m) => (m === 'nightmare' ? 'best.nightmare' : 'best');
+const bestOf = (m) => Number(saved.get(bestKey(m), 0)) || 0;
+const bestLine = (m) => (bestOf(m) ? `<div class="best${m === 'nightmare' ? ' nm' : ''}">${m === 'nightmare' ? '💀' : '🏆'} Best ${bestOf(m).toLocaleString('en-US')}</div>` : '');
 const modeButtons = (on, { disabled = false } = {}) =>
   MODES.map(([id, icon, name, line]) => `<button data-mode="${id}" class="mode${on === id ? ' on' : ''}" aria-pressed="${on === id}" ${disabled ? 'disabled' : ''}><span class="big">${icon}</span><b>${name}</b><span>${line}</span></button>`).join('');
 let shown = null;
@@ -97,20 +102,20 @@ function bindHeroes(root) {
   );
 }
 
-// the hero picker on the home screen; in Classic, just Smiley (everybody flies the same ship)
+// the hero picker on the home screen; in Classic and Nightmare, just Smiley (everybody flies the same ship)
 function heroPick() {
-  if (mode === 'classic') return `<div class="heroes solo">${classicShip()}</div>`;
+  if (mode !== 'party') return `<div class="heroes solo">${classicShip(mode === 'nightmare')}</div>`;
   return `<div class="pick-title">Pick your hero</div>
         <div class="heroes">${R.HERO_IDS.map((id) => heroCard(id)).join('')}</div>
         <div class="hero-info">${heroInfo(hero)}</div>`;
 }
-function classicShip() {
+function classicShip(nightmare = false) {
   const h = R.HEROES.classic;
-  return `<div class="hero on classic-ship" title="Everybody flies Smiley in Classic">
+  return `<div class="hero on classic-ship${nightmare ? ' nightmare-ship' : ''}" title="Everybody flies Smiley in ${nightmare ? 'Nightmare' : 'Classic'}">
     <span class="hero-face">${h.icon}</span>
     <span class="hero-name">${esc(h.name)}</span>
-    <span class="hero-stats"><span title="Hearts">${'❤️'.repeat(R.CLASSIC.hearts)}</span></span>
-    <span class="hero-kit"><span class="chip" title="${esc(R.WEAPONS.beam.name)}">${R.WEAPONS.beam.icon}</span><span class="chip" title="Bombs">💣</span></span>
+    <span class="hero-stats"><span title="Hearts">${'❤️'.repeat(nightmare ? R.NIGHTMARE.hearts : R.CLASSIC.hearts)}</span></span>
+    <span class="hero-kit"><span class="chip" title="${esc(R.WEAPONS.beam.name)}">${R.WEAPONS.beam.icon}</span><span class="chip" title="Bombs">💣</span>${nightmare ? '<span class="chip" title="Only the dot can be hit">🎯</span>' : ''}</span>
   </div>`;
 }
 
@@ -132,7 +137,7 @@ function renderHome() {
         <div class="orbit" aria-hidden="true"><span>💩</span><span>👋</span><span>🍆</span><span>💣</span><span>👾</span><span>😼</span></div>
         <div class="logo-face" aria-hidden="true">😀</div>
         <h1><span class="t1">THE EMOJII GAME</span><span class="t2">2</span></h1>
-        ${Number(saved.get('best', 0)) ? `<div class="best">🏆 Best ${Number(saved.get('best', 0)).toLocaleString('en-US')}</div>` : ''}
+        <div class="best-slot">${bestLine(mode)}</div>
       </header>
       <div class="home-card">
         <label class="name"><span>Your name</span><input id="name" maxlength="16" autocomplete="nickname" value="${esc(saved.get('name', ''))}" placeholder="Smiley" /></label>
@@ -178,10 +183,12 @@ function renderHome() {
         x.classList.toggle('on', x === b);
         x.setAttribute('aria-pressed', x === b);
       });
-      // (Classic has no heroes to pick: everybody is Smiley)
+      // (Classic and Nightmare have no heroes to pick: everybody is Smiley; Nightmare has its own best score)
       const pick = screens.home.querySelector('.hero-pick');
       pick.innerHTML = heroPick();
       bindHeroes(pick);
+      screens.home.querySelector('.best-slot').innerHTML = bestLine(mode);
+      document.body.classList.toggle('nm', mode === 'nightmare');
       S.unlock();
       S.sfx('click');
     }),
@@ -262,6 +269,7 @@ const WIKI_TABS = [
   ['twists', '🎲', 'Twists'],
   ['scoring', '🏆', 'Scoring'],
   ['classic', '🕹️', 'Classic'],
+  ['nightmare', '💀', 'Nightmare'],
 ];
 const card = (icon, name, line, extra = '') => `<div class="wcard"><span class="wicon">${icon}</span><b>${esc(name)}</b>${line ? `<span class="wline">${esc(line)}</span>` : ''}${extra}</div>`;
 
@@ -367,6 +375,25 @@ function wikiPage(tab) {
         card('🔥', 'Streaks', 'Kills in a row still send 💩💣🍆 at your target'),
       ].join('')
     );
+  if (tab === 'nightmare') {
+    const N = R.NIGHTMARE;
+    return (
+      `<p class="wnote">💀 Classic, as a bullet hell. For experts!</p>` +
+      [
+        card('🎯', 'Tiny weak spot', 'Only the glowing dot on Smiley can be hit: slip through the gaps'),
+        card('❤️', `${N.hearts} hearts`, 'No healing: high fives give points, not hearts'),
+        card('🏅', 'Flawless', `Beat a boss without a scratch: a ❤️ back and +${N.flawlessPts.toLocaleString('en-US')} × stage`),
+        card('✨', 'Graze', `Brush past a bullet: +${N.grazePts}. Every ${N.grazeBomb} grazes: a 💣 (up to ${N.bombMax})`),
+        card('⚠️', 'Warning', 'Bosses flash before a big attack. The Aubergine shows an arrow before it dashes'),
+        card('〰️', 'Stream', 'A line of shots that follows you: keep moving!'),
+        card('🌸', 'Bloom', 'A ring stops dead... then fires at you'),
+        card('👾', 'Aimed shots', 'Enemies shoot at you, and spit a bullet back when they die'),
+        card('✖️', 'Multiplier', `Climbs faster: ×${R.NIGHTMARE_NO_HIT[R.NIGHTMARE_NO_HIT.length - 1][1]} after ${R.NIGHTMARE_NO_HIT[R.NIGHTMARE_NO_HIT.length - 1][0]}s without a hit`),
+        card('📜', 'Learn it', 'Same stages, same order, every game'),
+        card('💀', 'Own best', 'Nightmare keeps its own best score'),
+      ].join('')
+    );
+  }
   if (tab === 'twists')
     return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
   // scoring
@@ -433,6 +460,7 @@ function howTo() {
     </div>
     <p class="hint">🎲 Every game is different: new stage order, new surprises, new boss twists.</p>
     <p class="hint">🕹️ <b>Classic</b>: the simple game. Everybody is Smiley 😀 with one gun: catch 🆙 to power it up, a hit knocks it down (catch it again!). Every button is a 💣. No cards, no shop.</p>
+    <p class="hint">💀 <b>Nightmare</b>: Classic as a bullet hell, for experts. Only the glowing dot on Smiley can be hit. ${'❤️'.repeat(R.NIGHTMARE.hearts)} and no healing: beat a boss without a scratch to get one back. Brush past bullets ✨ to earn 💣.</p>
     <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
@@ -448,7 +476,7 @@ function renderLobby(st) {
   const isHost = you.isHost;
   const link = `${location.origin}/emoji?join=${st.code}`;
   const slots = [];
-  const classic = st.settings.mode === 'classic'; // (everybody is Smiley)
+  const classic = st.settings.mode !== 'party'; // (Classic and Nightmare: everybody is Smiley)
   for (const p of st.players) {
     const h = classic ? R.HEROES.classic : R.HEROES[p.hero] || R.HEROES.classic;
     slots.push(`<div class="seat${p.id === store.me ? ' me' : ''}${p.connected || p.isBot ? '' : ' away'}">
@@ -476,9 +504,9 @@ function renderLobby(st) {
             .join('')}
         </div>
       </div>
-      <div class="modes lobby-modes">${modeButtons(st.settings.mode === 'classic' ? 'classic' : 'party', { disabled: !isHost })}</div>
+      <div class="modes lobby-modes">${modeButtons(MODES.some(([id]) => id === st.settings.mode) ? st.settings.mode : 'party', { disabled: !isHost })}</div>
       ${
-        st.settings.mode === 'classic'
+        classic
           ? ''
           : `<div class="mutators" aria-label="This match's twist">
         ${['random', 'none', ...R.MUTATOR_IDS]
@@ -522,10 +550,10 @@ function renderResults(st) {
   const isHost = st.you?.isHost;
   const mine = res.find((r) => r.id === store.me);
   const podium = [res[1], res[0], res[2]].filter(Boolean);
-  // your best score ever (on this device)
-  const best = Number(saved.get('best', 0)) || 0;
-  const newBest = mine && mine.score > best;
-  if (newBest) saved.set('best', String(mine.score));
+  // your best score ever (on this device; Nightmare keeps its own)
+  const bestMode = st.nightmare ? 'nightmare' : 'party';
+  const newBest = mine && mine.score > bestOf(bestMode);
+  if (newBest) saved.set(bestKey(bestMode), String(mine.score));
   // tickets 🎟️ for the hats (once per game)
   const gameKey = `${st.code}:${st.seed}`;
   if (mine && saved.get('ticketsFor') !== gameKey) {
@@ -540,7 +568,7 @@ function renderResults(st) {
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
       ${mine && mine.ascended ? `<div class="stone"><span class="stone-face">🗿</span><span class="stone-text">You have ascended,<br>you have become stone</span></div>` : ''}
-      ${newBest ? `<div class="new-best">🎉 NEW BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
+      ${newBest ? `<div class="new-best${st.nightmare ? ' nm' : ''}">🎉 NEW ${st.nightmare ? '💀 ' : ''}BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
       <div class="podium">
         ${podium
           .map(
@@ -560,7 +588,7 @@ function renderResults(st) {
         <span>#${mine.rank}</span>
         <span>💀 ${mine.kills}</span><span>🏆 ${mine.bosses}</span><span>⭐ ${mine.kos}</span>${st.classic ? `<span>🆙 ${gunOf(mine)}</span>` : `<span>⬆️ ${mine.level}</span>`}${mine.bestMult > 1 ? `<span>✖️${mine.bestMult}</span>` : ''}${mine.ascended ? '<span>🗿</span>' : ''}
       </div>
-      ${st.classic ? classicRun(mine) : runPanel(mine)}`
+      ${st.classic ? classicRun(mine, st.nightmare) : runPanel(mine)}`
           : ''
       }
       ${gain ? `<div class="ticket-gain">+${gain.gained} 🎟️ <span>${tickets()} in all</span></div>` : ''}
@@ -592,13 +620,13 @@ function renderResults(st) {
 
 // (Classic) how strong your gun ended up: 1..5, and 6 for the Mega Grin
 const gunOf = (r) => Math.min(5, r.weapons?.beam || 1) + ((r.evolved || []).includes('beam') ? 1 : 0);
-function classicRun(r) {
+function classicRun(r, nightmare = false) {
   const gun = gunOf(r);
   const bars = Array.from({ length: R.CLASSIC.gunMax }, (_, i) => `<i class="${i < gun ? (i === R.CLASSIC.gunMax - 1 ? 'on max' : 'on') : ''}"></i>`).join('');
-  return `<div class="run">
-    <div class="run-title">🕹️ CLASSIC</div>
+  return `<div class="run${nightmare ? ' nm' : ''}">
+    <div class="run-title">${nightmare ? '💀 NIGHTMARE' : '🕹️ CLASSIC'}</div>
     <div class="run-build"><span class="run-w${gun >= R.CLASSIC.gunMax ? ' evo' : ''}">${gun >= R.CLASSIC.gunMax ? '😁' : '✨'}</span><span class="gun-bars" title="Power ${gun}">${bars}</span></div>
-    <div class="run-stats"><span title="Best combo">🔥 ${r.bestChain || 0}</span><span title="Grazes">✨ ${r.grazes || 0}</span></div>
+    <div class="run-stats"><span title="Best combo">🔥 ${r.bestChain || 0}</span><span title="Grazes">✨ ${r.grazes || 0}</span>${nightmare ? `<span title="Bosses beaten without a scratch">🏅 ${r.flawless || 0}</span>` : ''}</div>
   </div>`;
 }
 
