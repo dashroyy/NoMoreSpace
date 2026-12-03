@@ -251,9 +251,10 @@ test('the page, the data, and a live practice match: pick a trainer, buy a critt
     assert.ok((await emit('create', { name: 'Ash-not', practice: true, bots: 3 })).ok);
     await until(() => st && st.phase === 'pick');
     assert.strictEqual(st.players.length, 4);
-    assert.ok((await emit('trainer', { id: st.you.trainerOffer[1] })).ok);
+    const trainer = st.you.trainerOffer[1];
+    assert.ok((await emit('trainer', { id: trainer })).ok);
     await until(() => st.phase === 'shop', 20000);
-    assert.strictEqual(st.you.gold, 3);
+    assert.strictEqual(st.you.gold, trainer === 'comet' ? 4 : 3, 'round 1 pays 3 (Captain Comet adds 1)');
     const slot = st.you.shop.findIndex(Boolean);
     assert.ok((await emit('act', { type: 'buy', slot })).ok);
     await until(() => st.you.bench.some(Boolean));
