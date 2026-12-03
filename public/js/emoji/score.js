@@ -37,6 +37,9 @@ const STYLES = {
   // Nightmare mode: the same 8-bit band, in a darker key and in a hurry
   nightwave: { bpm: 150, scale: 'harmonic', prog: [0, 5, 4, 0], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
   nightboss: { bpm: 164, scale: 'phrygian', prog: [0, 1, 6, 1], drums: 'chip', bass: 'pulse', bassEvery: 1, lead: 'chip' },
+  // the lucky power-ups' own music: a Rainbow Rush races along, bright and happy; a Mega Burger stomps, huge and heavy
+  rush: { bpm: 184, scale: 'major', prog: [0, 4, 5, 3], drums: 'break', bass: 'octave', bassEvery: 1, lead: 'square' },
+  mega: { bpm: 90, scale: 'mixolydian', prog: [0, 6, 3, 0], drums: 'rock', bass: 'octave', bassEvery: 1, lead: 'dist' },
 };
 // every boss its own theme (changes made to the boss style)
 const BOSS_STYLES = {

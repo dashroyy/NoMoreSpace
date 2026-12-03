@@ -350,9 +350,90 @@
     overdrive: { icon: '🚀', desc: "Shoot 60% faster for 10 s", name: 'Overdrive', attack: false, dur: 10 },
     magnet: { icon: '🧲', desc: 'Pulls in every gem and coin for 15 s', name: 'Super Magnet', attack: false, dur: 15 },
     smart: { icon: '🎇', desc: 'One more smart bomb (press X): clears every bullet and blasts everything', name: 'Smart Bomb', attack: false },
+    // the lucky ones: only from a 🎁 (never in the shop), and far likelier the further behind you are
+    jackpot: { icon: '💰', desc: 'A shower of coins', name: 'Jackpot', attack: false, lucky: true },
+    burger: { icon: '🍔', desc: 'Grow huge for 6 s: squash everything you touch, nothing can hurt you', name: 'Mega Burger', attack: false, dur: 6, lucky: true, big: true },
+    unicorn: { icon: '🦄', desc: 'Rainbow power for 6 s: nothing can hurt you, you shoot almost twice as fast and burn what you touch', name: 'Rainbow Rush', attack: false, dur: 6, lucky: true, big: true },
+    thunder: { icon: '⚡', desc: 'Lightning strikes whoever is in 1st place (they can dodge it)', name: 'Thunderbolt', attack: true, leader: true, lucky: true, big: true },
   };
   const POWER_IDS = Object.keys(POWERS);
   const ATTACK_IDS = POWER_IDS.filter((k) => POWERS[k].attack);
+
+  // The lucky boxes (🎁): a box spins like a slot machine before it shows what you got, and the further behind you
+  // are, the luckier it is (like the item boxes of a kart race: the leader gets coins and shields, the last place
+  // gets the big stuff). The luck: 0 = in the lead, 1 = near the front, 2 = behind, 3 = at the back.
+  const LUCKY = {
+    spin: 1.5, // seconds the box spins
+    coins: 20, // in a Jackpot
+    giant: 2.6, // how big a Mega Burger makes you
+    crushEvery: 0.2, // seconds between squashes, for whatever you are touching
+    crush: 8, // the damage of a squash (times your might)
+    stomp: 0.004, // a boss you are touching loses this much of its health every squash (2% a second)
+    rushRate: 1.8, // Rainbow Rush: your guns
+    boltWarn: 1.4, // a Thunderbolt: seconds from the warning to the strike
+    boltTrack: 0.8, // (for this long its mark follows you; after that it stays put: move!)
+    boltW: 96, // how wide the strike is
+  };
+  // the weight of each item in a box, by luck [in the lead, near the front, behind, at the back]
+  const BOX_ODDS = {
+    // for you
+    jackpot: [14, 7, 3, 1],
+    shield: [12, 8, 5, 2],
+    magnet: [6, 4, 2, 1],
+    heal: [4, 6, 5, 4],
+    overdrive: [6, 6, 5, 3],
+    smart: [2, 4, 4, 4],
+    nuke: [1, 2, 4, 6],
+    unicorn: [1, 2, 5, 9],
+    burger: [0, 2, 5, 9],
+    // for somebody else (about half of every box, as before; the leader's are the small ones)
+    poos: [16, 11, 6, 3],
+    bombs: [12, 11, 7, 4],
+    swarm: [10, 10, 8, 4],
+    slow: [6, 7, 6, 4],
+    fog: [6, 7, 7, 5],
+    mirror: [2, 6, 7, 5],
+    aub: [2, 5, 8, 7],
+    thunder: [0, 1, 6, 12],
+  };
+  // the chance (0 to 1) of each item at a luck
+  function boxOdds(luck) {
+    const l = clamp(Math.round(luck) || 0, 0, 3);
+    const total = Object.values(BOX_ODDS).reduce((s, w) => s + w[l], 0);
+    const out = {};
+    for (const [id, w] of Object.entries(BOX_ODDS)) if (w[l] > 0) out[id] = w[l] / total;
+    return out;
+  }
+  // an item from a box at a luck (`r`: a random number from 0 to 1)
+  function boxItem(luck, r) {
+    let left = r;
+    let last = null;
+    for (const [id, p] of Object.entries(boxOdds(luck))) {
+      last = id;
+      if ((left -= p) < 0) return id;
+    }
+    return last;
+  }
+  // Where somebody stands among the players still in ({ place: 1 is the lead, of: how many, even: all level, as at
+  // the start }): players are { id, score, alive }. Players level on points share the better place.
+  function standingOf(players, id) {
+    const live = players.filter((p) => p.alive || p.id === id);
+    const me = live.find((p) => p.id === id);
+    if (!me) return null;
+    const above = live.filter((p) => p.score > me.score).length;
+    const below = live.filter((p) => p.score < me.score).length;
+    return { place: above + 1, of: live.length, even: !above && !below };
+  }
+  // how lucky your boxes are at a standing: by place, and one better when you are down to your last heart
+  function luckFor(standing, hearts = 9) {
+    let luck = 1;
+    if (standing && standing.of > 1 && !standing.even) {
+      const f = (standing.place - 1) / (standing.of - 1);
+      luck = f <= 0 ? 0 : f < 0.4 ? 1 : f < 0.75 ? 2 : 3;
+    }
+    if (hearts <= 1) luck += 1;
+    return Math.min(3, luck);
+  }
 
   // The shop strip: three things for you, three to throw at somebody else (the ones on sale change every round)
   const SHOP_SELF = { shield: 5, heal: 6, overdrive: 6, smart: 6, magnet: 4, nuke: 10 };
@@ -557,7 +638,10 @@
       if (hero.also) this.weapons[hero.also] = 1;
       this.passives = {};
       this.power = null; // the power-up being held
-      this.effects = {}; // name -> seconds left (fog, mirror, slow, overdrive, magnet)
+      this.spin = null; // a lucky box spinning: { t, dur, item, luck }
+      this.standing = null; // where you are in the match ({ place, of }: whoever runs the arena keeps it up to date)
+      this.crushT = 0;
+      this.effects = {}; // name -> seconds left (fog, mirror, slow, overdrive, magnet, burger, unicorn)
       this.chain = 0;
       this.chainT = 0;
       this.bestChain = 0;
@@ -1243,6 +1327,73 @@
       return true;
     }
 
+    // ---- the lucky boxes ----
+
+    // how lucky your boxes are right now (0 to 3: see luckFor)
+    luck() {
+      return luckFor(this.standing, this.hearts);
+    }
+
+    // You fly into a 🎁: it spins, then shows what you got. (Holding a power-up, or with a box already spinning:
+    // a couple of coins instead.)
+    openBox(k) {
+      if (this.power || this.spin) {
+        this.coins += 2;
+        this.emit({ type: 'text', text: '+2 🪙', x: k.x, y: k.y - 30, color: '#ffe14d' });
+        this.emit({ type: 'sfx', name: 'coin', x: k.x });
+        return;
+      }
+      const luck = this.luck();
+      const item = boxItem(luck, this.random());
+      this.spin = { t: 0, dur: LUCKY.spin, item, luck };
+      this.emit({ type: 'spin', item, luck, dur: LUCKY.spin });
+    }
+
+    spinTick(dt) {
+      const s = this.spin;
+      s.t += dt;
+      if (s.t < s.dur) return;
+      this.spin = null;
+      this.power = s.item;
+      const big = !!POWERS[s.item].big;
+      this.emit({ type: 'power', kind: s.item, luck: s.luck, big });
+      this.emit({ type: 'sfx', name: big ? 'bigwin' : 'powerup' });
+    }
+
+    // a Mega Burger or a Rainbow Rush: nothing can hurt you
+    unstoppable() {
+      return !!(this.effects.burger || this.effects.unicorn);
+    }
+
+    // how far around you things get squashed (a Mega Burger makes you huge)
+    crushR() {
+      return this.effects.burger ? PLAYER.size * LUCKY.giant * 0.4 : PLAYER.size * 0.45;
+    }
+
+    // (a Mega Burger or a Rainbow Rush) bullets that touch you are swallowed, and whatever you touch is squashed:
+    // enemies, and the boss too
+    crushTick(dt) {
+      const p = this.player;
+      const reach = this.crushR();
+      const before = this.foes.length;
+      this.foes = this.foes.filter((f) => !(f.life > 0 && Math.hypot(f.x - p.x, f.y - p.y) < reach + f.r));
+      if (this.foes.length < before) this.emit({ type: 'gulp', n: before - this.foes.length, x: p.x, y: p.y });
+      if ((this.crushT -= dt) > 0) return;
+      this.crushT = LUCKY.crushEvery;
+      this.src = 'power';
+      let n = 0;
+      for (const e of this.enemies) {
+        if (e.hp > 0 && !e.gone && Math.hypot(e.x - p.x, e.y - p.y) < reach + e.r) {
+          this.damage(e, LUCKY.crush * this.might());
+          n += 1;
+        }
+      }
+      const b = this.boss;
+      const stomp = !!(b && !b.entering && b.hp > 0 && Math.hypot(b.x - p.x, b.y - p.y) < reach + b.r);
+      if (stomp) this.hurtBoss(Math.max(LUCKY.crush * this.might(), b.maxHp * LUCKY.stomp));
+      if (n || stomp) this.emit({ type: 'crush', x: p.x, y: p.y, n, boss: stomp, giant: !!this.effects.burger });
+    }
+
     // A power-up or a shop item takes effect: on yourself, or sent at your target.
     activate(kind, via) {
       const def = POWERS[kind];
@@ -1257,6 +1408,23 @@
       if (kind === 'overdrive') this.effects.overdrive = POWERS.overdrive.dur;
       if (kind === 'magnet') this.effects.magnet = POWERS.magnet.dur;
       if (kind === 'smart') this.bombs = Math.min(6, this.bombs + 1);
+      if (kind === 'burger' || kind === 'unicorn') {
+        // (one at a time: a new one takes over from the other)
+        delete this.effects[kind === 'burger' ? 'unicorn' : 'burger'];
+        this.effects[kind] = def.dur;
+        this.crushT = 0;
+        this.emit({ type: 'mode', kind, dur: def.dur, x: this.player.x, y: this.player.y });
+      }
+      if (kind === 'jackpot') {
+        // coins burst out of you, then fly back in
+        const p = this.player;
+        for (let i = 0; i < LUCKY.coins; i++) {
+          const a = this.rand(0, Math.PI * 2);
+          const sp = this.rand(260, 520);
+          this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: p.x, y: p.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, t: 0, life: 8, pop: this.rand(0.35, 0.6), home: true });
+        }
+        this.emit({ type: 'jackpot', x: p.x, y: p.y });
+      }
       if (kind === 'nuke') {
         this.src = 'power';
         this.noPop = true;
@@ -1293,7 +1461,18 @@
       const def = POWERS[a.kind];
       if (!def) return;
       if (def.dur) {
+        // (a Mega Burger or a Rainbow Rush shrugs it off)
+        if (this.unstoppable()) {
+          this.emit({ type: 'text', text: `${def.icon} NOPE!`, x: this.player.x, y: this.player.y - 70, color: '#fff3a0' });
+          return;
+        }
         this.effects[a.kind] = Math.max(this.effects[a.kind] || 0, a.dur || def.dur);
+        return;
+      }
+      if (a.kind === 'thunder') {
+        // a Thunderbolt: its mark follows you for a moment, stops, and the lightning strikes there
+        this.beams.push({ kind: 'bolt', x0: this.player.x, y0: 0, w: LUCKY.boltW, warn: LUCKY.boltWarn, track: LUCKY.boltTrack, dur: 0.3, t: 0, from: a.from || null });
+        this.emit({ type: 'sfx', name: 'boltwarn', x: this.player.x });
         return;
       }
       const n = Math.min(14, a.n || def.n || 1);
@@ -1324,6 +1503,7 @@
       this.warpT = Math.max(0, this.warpT - dt);
 
       this.movePlayer(dt, input);
+      if (this.spin) this.spinTick(dt);
       if (this.classic) {
         // Classic has one button: every button is the bomb
         if (input.fire || input.special || input.bomb) this.classicBomb();
@@ -1376,6 +1556,7 @@
       if (this.boss) this.updateBoss(dt * slow);
       this.updateBeams(dt * slow);
       this.updateFoes(dt * slow);
+      if (this.unstoppable()) this.crushTick(dt);
       this.updatePickups(dt);
       this.updateShop(dt);
       this.updateCards(dt);
@@ -1421,7 +1602,8 @@
         this.dockBan -= dt;
         p.ty = Math.min(p.ty, FIELD.h - PLAYER.r - 4);
       }
-      const base = this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06 - (this.relics.boots ? 0.08 : 0);
+      // (a Rainbow Rush makes you quick)
+      const base = this.effects.unicorn ? 0.3 : this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06 - (this.relics.boots ? 0.08 : 0);
       const k = 1 - Math.pow(base, dt * 60);
       const ox = p.x;
       p.x += (p.tx - p.x) * k;
@@ -1637,7 +1819,7 @@
     // ---- weapons ----
 
     fireRate() {
-      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.mutator === 'turbo' ? 1.3 : 1) * (this.pacts.fever ? 1.3 : 1);
+      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.effects.unicorn ? LUCKY.rushRate : 1) * (this.mutator === 'turbo' ? 1.3 : 1) * (this.pacts.fever ? 1.3 : 1);
     }
 
     might() {
@@ -2526,6 +2708,18 @@
             const across = Math.abs(-dx * Math.sin(bm.ang) + dy * Math.cos(bm.ang));
             if (along > 0 && across < this.reachOf(bm.w / 2, 6)) this.hurtPlayer('laser');
           }
+        } else if (bm.kind === 'bolt') {
+          // a Thunderbolt: its mark follows you, then stays put, and the lightning strikes all the way down there
+          if (bm.t < bm.track) bm.x0 += (p.x - bm.x0) * Math.min(1, dt * 9);
+          if (!bm.fired && bm.t >= bm.warn) {
+            bm.fired = true;
+            // (hit: it took a heart or a shield; in the shop strip, or unstoppable, it does nothing)
+            const before = this.hearts + this.shield;
+            if (Math.abs(p.x - bm.x0) < this.reachOf(bm.w / 2, 6)) this.hurtPlayer('bolt');
+            this.emit({ type: 'bolt', x: bm.x0, hit: this.hearts + this.shield < before, from: bm.from });
+            this.emit({ type: 'shake', n: 12 });
+            this.emit({ type: 'sfx', name: 'thunder', x: bm.x0 });
+          }
         } else if (bm.kind === 'tractor') {
           const b = this.boss;
           if (!b) {
@@ -2648,7 +2842,7 @@
 
     hurtPlayer(by) {
       const p = this.player;
-      if (p.inv > 0 || !this.alive || this.docked) return;
+      if (p.inv > 0 || !this.alive || this.docked || this.unstoppable()) return;
       // a shield (or the Teddy Bear) takes the hit, then clears the space around you and keeps you safe for a moment:
       // otherwise whatever hit you (a bomb's fire, a boss you are touching) hits again a moment later and takes the
       // heart, and your multiplier, after all
@@ -2813,12 +3007,7 @@
           this.emit({ type: 'text', text: `MAX POWER +${CLASSIC.upBonus}`, x: k.x, y: k.y - 30, color: '#ffe14d', big: true });
           this.emit({ type: 'sfx', name: 'chime' });
         }
-      } else if (k.kind === 'box') {
-        const pool = this.random() < 0.6 ? ATTACK_IDS : POWER_IDS.filter((x) => !POWERS[x].attack);
-        this.power = pool[Math.floor(this.random() * pool.length)];
-        this.emit({ type: 'power', kind: this.power });
-        this.emit({ type: 'sfx', name: 'powerup' });
-      }
+      } else if (k.kind === 'box') this.openBox(k);
     }
 
     // ---- the shop strip, and the upgrade cards ----
@@ -2990,7 +3179,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

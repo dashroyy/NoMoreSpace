@@ -47,7 +47,9 @@ let hitStop = 0; // a crit freezes the arena for a few hundredths of a second
 let slowmo = 0; // seconds of slow motion left (specials, a boss going down)
 let punch = 0; // the camera punches in, then settles
 let beamsUp = []; // columns of light straight up (the Super Punch, level-ups, chests, relics)
-let bolts = []; // the Storm Cloud's lightning
+let bolts = []; // the Storm Cloud's lightning (and a Thunderbolt's)
+let reel = null; // a lucky box spinning: { items, luck, last } (the arena's own spin says how far it has got)
+let modeWas = null; // the lucky mode we were in last frame (a Mega Burger, a Rainbow Rush), to hear it start and stop
 let synFx = null; // a synergy: its two pictures fly together
 let rageTint = 0; // the arena flushes red when a boss gets angry
 const combo = { n: 0, pop: 0 }; // the combo counter's own animation
@@ -106,6 +108,7 @@ export function startGame() {
 
 export function stopGame() {
   running = false;
+  S.overlay(null);
   S.score(null);
 }
 
@@ -147,6 +150,9 @@ export function sync() {
     arena.hat = meP?.hat || null; // (just for looks)
     fx = new Fx();
     bolts = [];
+    reel = null;
+    modeWas = null;
+    S.overlay(null);
     synFx = null;
     rageTint = 0;
     rings = [];
@@ -492,11 +498,57 @@ function handle(e) {
       fx.float(`-🪙${e.price}`, a.player.x, FIELD.h - 20, { color: '#ffe14d', size: 26 });
       fx.burst(a.player.x, FIELD.h + 40, 12, ['#ffe14d', '#ffffff'], { emoji: R.POWERS[e.item].icon });
       break;
+    case 'spin':
+      // a lucky box: a reel of what you might get, ending on what you did get
+      reel = makeReel(e.item, e.luck);
+      break;
     case 'power': {
       const def = R.POWERS[e.kind];
-      fx.float(`${def.icon} ${def.name.toUpperCase()}!`, a.player.x, a.player.y - 70, { color: def.attack ? '#ff8fb1' : '#9be7ff', size: 30, life: 1.4 });
+      hud.powerPop = 1;
+      if (e.big) {
+        // a big win: it bursts out of the box
+        showBanner({ text: def.name.toUpperCase() + '!', icon: def.icon, life: 1.6, color: e.kind === 'unicorn' ? '#ff9af0' : e.kind === 'thunder' ? '#ffe14d' : '#ffb347', size: 60 });
+        fx.burst(a.player.x, a.player.y - 60, 30, ['#ffe14d', '#ff9af0', '#7fe0ff', '#ffffff'], { speed: 420, emoji: def.icon });
+        rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 190, life: 0.45, max: 0.45, color: '255,225,77' });
+      } else fx.float(`${def.icon} ${def.name.toUpperCase()}!`, a.player.x, a.player.y - 70, { color: def.attack ? '#ff8fb1' : '#9be7ff', size: 30, life: 1.4 });
       break;
     }
+    case 'mode': {
+      // a Mega Burger or a Rainbow Rush starts: its own music, and you light up
+      const giant = e.kind === 'burger';
+      showBanner({ text: giant ? 'MEGA!' : 'RAINBOW RUSH!', icon: giant ? '🍔' : '🦄', life: 1.4, color: giant ? '#ffb347' : '#ff9af0', size: 64 });
+      fx.burst(e.x, e.y, 40, giant ? ['#ffb347', '#ffe14d', '#ff5a1f'] : ['#ff5a5a', '#ffb347', '#ffe14d', '#7dffb0', '#7fe0ff', '#b98bff'], { speed: 520, size: 8 });
+      rings.push({ x: e.x, y: e.y, r0: 20, r1: 260, life: 0.5, max: 0.5, color: giant ? '255,180,71' : '255,154,240' });
+      fx.shake = Math.max(fx.shake, giant ? 18 : 8);
+      S.sfx(giant ? 'grow' : 'rush');
+      break;
+    }
+    case 'jackpot':
+      showBanner({ text: 'JACKPOT!', icon: '💰', life: 1.4, color: '#ffe14d', size: 60 });
+      fx.burst(e.x, e.y, 26, ['#ffe14d', '#ffd23f', '#ffffff'], { speed: 460, emoji: '🪙' });
+      S.sfx('jackpot');
+      break;
+    case 'bolt':
+      // a Thunderbolt strikes: a great jagged bolt down the whole lane
+      bolts.push({ x: e.x, y: FIELD.h, life: 0.45, max: 0.45, pts: boltPath(e.x, FIELD.h), gold: true });
+      bolts.push({ x: e.x, y: FIELD.h, life: 0.3, max: 0.3, pts: boltPath(e.x, FIELD.h), gold: true });
+      fx.burst(e.x, a.player.y, 18, ['#ffe14d', '#ffffff'], { speed: 380, size: 6, life: 0.5 });
+      redFlash = Math.max(redFlash, e.hit ? 0.5 : 0);
+      punch = Math.max(punch, 0.6);
+      if (!e.hit) fx.float('⚡ DODGED!', a.player.x, a.player.y - 70, { color: '#7dffb0', size: 34, life: 1.3 });
+      break;
+    case 'gulp':
+      // (a Mega Burger, a Rainbow Rush) bullets that touch you just vanish
+      fx.burst(e.x, e.y - 20, Math.min(8, e.n * 2), ['#ffffff', '#fff3a0'], { speed: 160, size: 4, life: 0.3 });
+      break;
+    case 'crush':
+      // (a Mega Burger, a Rainbow Rush) squashing whatever you touch
+      if (e.giant || e.boss) {
+        fx.shake = Math.max(fx.shake, e.boss ? 10 : 6);
+        S.sfx('stomp', e.x);
+      }
+      if (e.boss) fx.float('💥 STOMP!', e.x + (Math.random() - 0.5) * 60, e.y - 90, { color: '#ffb347', size: 30, life: 0.7 });
+      break;
     case 'incoming': {
       const from = player(e.from);
       warn = { text: `${R.POWERS[e.kind].icon} INCOMING${e.n > 1 ? ' ×' + e.n : ''}${from ? ' from ' + from.name : ''}`, life: 1.6 };
@@ -717,8 +769,10 @@ function frameOnce(now) {
       a.lastBossX = a.boss.x;
       a.lastBossY = a.boss.y;
     }
+    a.standing = standingNow(a); // (how lucky your boxes are)
     a.update(dt, input);
     for (const e of a.drain()) handle(e);
+    luckFrame(a);
     S.intensity(musicIntensity(a, st));
     S.danger(a.alive && a.hearts === 1 && ['wave', 'boss'].includes(a.phase));
     if (now - lastSnap > 110) {
@@ -752,6 +806,8 @@ function frameOnce(now) {
   hud.multPop = Math.max(0, hud.multPop - realDt * 2.5);
   hud.multLost = Math.max(0, hud.multLost - realDt * 1.5);
   hud.gunPop = Math.max(0, (hud.gunPop || 0) - realDt * 3);
+  hud.powerPop = Math.max(0, (hud.powerPop || 0) - realDt * 2.5);
+  hud.luckPop = Math.max(0, (hud.luckPop || 0) - realDt * 2);
   hud.bombPop = Math.max(0, (hud.bombPop || 0) - realDt * 2.5);
   hud.grazePop = Math.max(0, (hud.grazePop || 0) - realDt * 6);
   hud.broken = hud.broken.filter((b) => (b.t += realDt) < 0.8);
@@ -794,6 +850,7 @@ function frameOnce(now) {
 // screen is full of enemies or you are on a streak.
 function musicIntensity(a, st) {
   if (!a.alive) return 0.15;
+  if (a.unstoppable()) return 1; // (a Mega Burger, a Rainbow Rush: the whole band)
   if (['break', 'cleared', 'idle'].includes(a.phase)) return 0.2;
   const prog = st.roundIdx / Math.max(1, (st.rounds?.length || 6) - 1);
   let v = 0.25 + prog * 0.35;
@@ -844,6 +901,7 @@ function hitIcon(by, a) {
   if (R.ENEMIES[by]) return R.ENEMIES[by].icon;
   if (by === 'boss') return R.BOSSES[a.boss?.id || R.ROUNDS[a.round].boss]?.icon || '💥';
   if (by === 'laser') return '🔆';
+  if (by === 'bolt') return '⚡';
   if (by === 'bullet') return a.boss?.def.sweat ? '💦' : '🔴';
   return '💥';
 }
@@ -920,10 +978,10 @@ function draw(t) {
       const f = b.life / b.max;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(160,220,255,${f})`;
-      ctx.shadowColor = '#9be7ff';
-      ctx.shadowBlur = 20;
-      ctx.lineWidth = 7 * f + 2;
+      ctx.strokeStyle = b.gold ? `rgba(255,225,90,${f})` : `rgba(160,220,255,${f})`;
+      ctx.shadowColor = b.gold ? '#ffe14d' : '#9be7ff';
+      ctx.shadowBlur = b.gold ? 34 : 20;
+      ctx.lineWidth = (b.gold ? 16 : 7) * f + 2;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       b.pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
@@ -959,6 +1017,7 @@ function draw(t) {
       ctx.arc(a.effects.mirror ? FIELD.w - pointer.ax : pointer.ax, pointer.ay, 9, 0, Math.PI * 2);
       ctx.stroke();
     }
+    drawSpinBubble(ka, a, t);
     drawCombo(ka, a, t);
     drawArenaOverlay(ctx, ka, a, banner, t);
     if (synFx) drawSynergy(ka, synFx);
@@ -1056,6 +1115,121 @@ function draw(t) {
 }
 
 // a zig-zag bolt from the top of the field down to (x, y)
+// ---------------------------------------------------------------------------
+// The lucky boxes: where you stand, the reel, and its music
+// ---------------------------------------------------------------------------
+// where you are in the match right now (everybody's score from their latest arena picture, yours from your own)
+function standingNow(a) {
+  const ps = store.state?.players;
+  if (!ps || !ps.length) return null;
+  return R.standingOf(ps.map((p) => ({ id: p.id, alive: p.alive, score: p.id === store.me ? a.score : (store.minis.get(p.id)?.sc ?? p.score) })), store.me);
+}
+
+const REEL_N = 14; // pictures that flick past before the one you get
+const LUCK_RGB = ['155,231,255', '125,255,176', '255,225,77', '255,122,217']; // in the lead .. at the back
+// the reel: pictures drawn by the same odds as the box itself, then what you got, then one more just past it
+function makeReel(item, luck) {
+  const odds = R.boxOdds(luck);
+  const ids = Object.keys(odds);
+  const draw = () => {
+    let r = Math.random();
+    for (const id of ids) if ((r -= odds[id]) < 0) return id;
+    return ids[ids.length - 1];
+  };
+  const items = [];
+  while (items.length < REEL_N) {
+    const id = draw();
+    if (id !== items[items.length - 1]) items.push(id);
+  }
+  items.push(item, draw());
+  return { items, luck, last: -1 };
+}
+
+// how far round the reel is (it starts fast and slows right down onto your prize), or null when none is spinning
+function reelPos(a) {
+  const s = a.spin;
+  if (!s || !reel) return null;
+  const u = Math.min(1, s.t / s.dur);
+  return REEL_N * (1 - Math.pow(1 - u, 3));
+}
+
+function luckFrame(a) {
+  // the reel clicks as each picture goes past
+  const pos = reelPos(a);
+  if (pos != null) {
+    const i = Math.round(pos);
+    if (i !== reel.last) {
+      reel.last = i;
+      S.sfx('reel');
+    }
+  } else if (reel && !a.spin) reel = null;
+  // a Mega Burger or a Rainbow Rush: its own music while it lasts, and a puff when it wears off
+  const mode = a.alive && a.effects.burger ? 'burger' : a.alive && a.effects.unicorn ? 'unicorn' : null;
+  if (mode !== modeWas) {
+    if (mode) S.overlay({ style: mode === 'burger' ? 'mega' : 'rush' });
+    else {
+      S.overlay(null);
+      if (a.alive) {
+        fx.burst(a.player.x, a.player.y, 18, ['#ffffff', '#d8d0ff', '#ffe14d'], { speed: 280, size: 6 });
+        S.sfx('shrink');
+      }
+    }
+    modeWas = mode;
+  }
+  if (mode === 'unicorn' && Math.random() < 0.6) {
+    const c = `hsl(${Math.floor(Math.random() * 360)},100%,65%)`;
+    fx.burst(a.player.x + (Math.random() - 0.5) * 50, a.player.y + (Math.random() - 0.5) * 50, 1, [c], { speed: 90, size: 5, life: 0.5 });
+  }
+  // the clovers pop when your luck changes
+  const luck = a.luck();
+  if (hud.luck != null && luck !== hud.luck) hud.luckPop = 1;
+  hud.luck = luck;
+}
+
+// the reel's pictures through a window at (x, y): they come in at the top and go out at the bottom
+function drawReelStrip(k, x, y, size, gap, pos) {
+  const base = Math.floor(pos);
+  for (let i = base - 1; i <= base + 2; i++) {
+    if (i < 0 || i >= reel.items.length) continue;
+    const off = (pos - i) * gap;
+    emo(ctx, k, R.POWERS[reel.items[i]].icon, x, y + off, size, { alpha: Math.max(0, 1 - Math.abs(off) / (gap * 1.15)) });
+  }
+}
+
+// a box spinning over your head
+function drawSpinBubble(k, a, t) {
+  const pos = reelPos(a);
+  if (pos == null || !a.alive) return;
+  const p = a.player;
+  const x = p.x;
+  const y = p.y - 50 - (R.PLAYER.size / 2) * (1 + (R.LUCKY.giant - 1) * (a.giantK || 0));
+  const r = 32;
+  const col = LUCK_RGB[reel.luck] || LUCK_RGB[1];
+  ctx.save();
+  ctx.fillStyle = 'rgba(24,14,48,0.85)';
+  ctx.strokeStyle = `rgb(${col})`;
+  ctx.lineWidth = 4;
+  ctx.shadowColor = `rgb(${col})`;
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.clip();
+  drawReelStrip(k, x, y, 44, 52, pos);
+  ctx.restore();
+}
+
+// your luck: three clovers, lit up the further behind you are
+function drawLuck(k, a, x, y, size, t) {
+  const luck = hud.luck ?? a.luck();
+  const pop = hud.luckPop || 0;
+  for (let i = 0; i < 3; i++) {
+    const on = i < luck;
+    emo(ctx, k, '🍀', x - i * (size + 2), y, size * (on ? 1 + pop * 0.4 : 0.9), { alpha: on ? 1 : 0.18, rot: on ? Math.sin(t * 3 + i) * 0.12 : 0 });
+  }
+}
+
 function boltPath(x, y) {
   const pts = [{ x: x + (Math.random() - 0.5) * 80, y: -10 }];
   const n = 8;
@@ -1245,9 +1419,20 @@ function drawHud(t, k) {
   // power
   const pw = a.power ? R.POWERS[a.power] : null;
   const BH = 168; // (the boxes' height)
-  panel(ctx, x, y, bw, BH, { glow: pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
-  if (pw) {
-    emo(ctx, k, pw.icon, x + bw / 2, y + 70, 80, { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
+  const spin = reelPos(a);
+  const lucky = spin != null ? LUCK_RGB[reel.luck] : null;
+  panel(ctx, x, y, bw, BH, { glow: lucky ? `rgba(${lucky},0.6)` : pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: lucky ? `rgb(${lucky})` : pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
+  if (spin != null) {
+    // a box spinning: the reel, slowing down
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 8, y + 8, bw - 16, 126);
+    ctx.clip();
+    drawReelStrip(k, x + bw / 2, y + 70, 80, 96, spin);
+    ctx.restore();
+  } else if (pw) {
+    const pop = hud.powerPop || 0;
+    emo(ctx, k, pw.icon, x + bw / 2, y + 70, 80 * (1 + pop * 0.45), { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
     text(ctx, pw.name, x + bw / 2, y + 124, 22);
     text(ctx, touch ? 'TAP' : 'CLICK / SPACE', x + bw / 2, y + 150, 17, { color: pw.attack ? '#ff9ac0' : '#9be7ff' });
     hits.push({ x, y, w: bw, h: BH, fn: () => (wantFire = true) });
@@ -1255,6 +1440,7 @@ function drawHud(t, k) {
     emo(ctx, k, '🎁', x + bw / 2, y + 70, 66, { alpha: 0.3 });
     text(ctx, 'NO POWER-UP', x + bw / 2, y + 136, 18, { color: '#8f86b5', weight: 700 });
   }
+  if (!a.classic) drawLuck(k, a, x + bw - 22, y + 22, 22, t);
   // special
   const hero = R.HEROES[a.hero];
   const sx = x + bw + 16;
@@ -1487,8 +1673,17 @@ function drawHudPortrait(t, k) {
   // power and special buttons
   const pw = a.power ? R.POWERS[a.power] : null;
   const bx = H.x + H.w - 250;
-  panel(ctx, bx, H.y + 10, 110, 110, { line: pw ? '#ff7aa8' : 'rgba(255,255,255,0.14)' });
-  emo(ctx, k, pw ? pw.icon : '🎁', bx + 55, H.y + 65, 66, { alpha: pw ? 1 : 0.3 });
+  const spin = reelPos(a);
+  panel(ctx, bx, H.y + 10, 110, 110, { line: spin != null ? `rgb(${LUCK_RGB[reel.luck]})` : pw ? '#ff7aa8' : 'rgba(255,255,255,0.14)' });
+  if (spin != null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx + 4, H.y + 14, 102, 102);
+    ctx.clip();
+    drawReelStrip(k, bx + 55, H.y + 65, 66, 78, spin);
+    ctx.restore();
+  } else emo(ctx, k, pw ? pw.icon : '🎁', bx + 55, H.y + 65, 66 * (pw ? 1 + (hud.powerPop || 0) * 0.45 : 1), { alpha: pw ? 1 : 0.3 });
+  if (!a.classic) drawLuck(k, a, bx + 96, H.y + 26, 16, t);
   if (pw) hits.push({ x: bx, y: H.y + 10, w: 110, h: 110, fn: () => (wantFire = true) });
   const hero = R.HEROES[a.hero];
   const sx = H.x + H.w - 128;

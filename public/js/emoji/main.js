@@ -262,6 +262,7 @@ const WIKI_TABS = [
   ['deals', '😈', 'Deals'],
   ['synergies', '🔗', 'Synergies'],
   ['shop', '🛒', 'Shop'],
+  ['luck', '🍀', 'Lucky boxes'],
   ['enemies', '💩', 'Enemies'],
   ['bosses', '😼', 'Bosses'],
   ['surprises', '🎰', 'Surprises'],
@@ -319,6 +320,17 @@ function wikiPage(tab) {
   if (tab === 'shop') {
     const item = (id, price) => card(R.POWERS[id].icon, R.POWERS[id].name, R.POWERS[id].desc, `<span class="wmeta">🪙 ${price}+${R.POWERS[id].attack ? ' · 🎯 sabotage' : ''}</span>`);
     return `<p class="wnote">Q W E R T Y buy from anywhere · 🎁 gifts give you one free, use it with Space</p>` + Object.entries(R.SHOP_SELF).map(([id, p]) => item(id, p)).join('') + Object.entries(R.SHOP_ATTACK).map(([id, p]) => item(id, p)).join('');
+  }
+  if (tab === 'luck') {
+    // the chance of a big one (🍔 🦄 ⚡) at each luck, straight from the box's own odds
+    const big = (l) => Math.round(['burger', 'unicorn', 'thunder'].reduce((s, id) => s + (R.boxOdds(l)[id] || 0), 0) * 100);
+    const tiers = [0, 1, 2, 3].map((l) => `<span class="tier">${l ? '🍀'.repeat(l) : '👑'} ${big(l)}%</span>`).join('');
+    return (
+      `<p class="wnote">🎁 A box spins, then lands on a power-up. The further behind you are, the luckier it is!</p>` +
+      card('🍀', 'Luck', 'Lower place, or your last heart: more 🍀. The leader 👑 gets coins and shields', `<span class="wtiers">${tiers}</span>`) +
+      ['burger', 'unicorn', 'thunder', 'jackpot'].map((id) => card(R.POWERS[id].icon, R.POWERS[id].name, R.POWERS[id].desc, '<span class="wmeta">🎁 only</span>')).join('') +
+      card('🎰', 'Already holding one?', 'A box gives +2 🪙 instead')
+    );
   }
   if (tab === 'enemies')
     return R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, { aub: 'Aubergine', ufo: 'UFO' }[k] || k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts${['butterfly', 'mine', 'rock'].includes(k) ? ' · 🌌 Extended' : ''}</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
@@ -446,6 +458,7 @@ function howTo() {
       <div><span class="big">💎⬆️</span><b>Level up</b><span>Gems give XP. Pick upgrades between rounds.</span></div>
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
+      <div><span class="big">🎰🍀</span><b>Lucky boxes</b><span>Behind? Luckier boxes: 🍔 giant, 🦄 rainbow, ⚡ zaps the leader.</span></div>
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
       <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability. X fires a smart bomb.</span></div>
       <div><span class="big">🧰😈</span><b>Treasure</b><span>Bosses drop a chest: pick a relic. Deals are big, at a price.</span></div>

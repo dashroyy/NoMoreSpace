@@ -632,6 +632,15 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // ---- bullets ----
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
+  if (a.effects.unicorn) {
+    // (a Rainbow Rush: every shot glows a colour of the rainbow)
+    for (const s of a.shots) {
+      ctx.fillStyle = `hsla(${(t * 540 + s.x * 2 + s.y) % 360},100%,62%,0.6)`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   for (const s of a.shots) {
     if (s.kind === 'mega') {
       // the Mega Grin: hot pink lasers with long fading tails
@@ -1188,20 +1197,110 @@ function drawBeams(ctx, k, a, t) {
         }
       }
       ctx.restore();
+    } else if (bm.kind === 'bolt') {
+      // a Thunderbolt: a storm cloud and a flickering lane that follows you, stops (it turns hot: get out!), and
+      // then the strike lights the whole lane up
+      const half = bm.w / 2;
+      const locked = bm.t >= bm.track;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (!live) {
+        const f = bm.t / bm.warn;
+        const flick = locked ? 0.55 + 0.45 * Math.sin(t * 60) : 0.6 + 0.4 * Math.sin(t * 18);
+        ctx.fillStyle = locked ? `rgba(255,190,40,${0.16 + 0.3 * flick})` : `rgba(255,235,120,${0.06 + 0.1 * flick})`;
+        ctx.fillRect(bm.x0 - half, 0, bm.w, FIELD.h);
+        ctx.strokeStyle = locked ? `rgba(255,170,40,${0.5 + 0.5 * flick})` : 'rgba(255,235,120,0.45)';
+        ctx.lineWidth = locked ? 4 : 2;
+        ctx.setLineDash([18, 12]);
+        ctx.lineDashOffset = -t * 300;
+        for (const sx of [bm.x0 - half, bm.x0 + half]) {
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx, FIELD.h);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      } else {
+        const f = Math.max(0, 1 - (bm.t - bm.warn) / bm.dur);
+        const g = ctx.createLinearGradient(bm.x0 - half * 1.6, 0, bm.x0 + half * 1.6, 0);
+        g.addColorStop(0, 'rgba(255,230,120,0)');
+        g.addColorStop(0.5, `rgba(255,255,230,${0.85 * f})`);
+        g.addColorStop(1, 'rgba(255,230,120,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(bm.x0 - half * 1.6, 0, bm.w * 1.6, FIELD.h);
+      }
+      ctx.restore();
+      if (!live) {
+        // the cloud at the top (below the boss's health bar), crackling more and more
+        emo(ctx, k, '🌩️', bm.x0, 96 + Math.sin(t * 9) * 3, 72 + (locked ? Math.sin(t * 40) * 6 : 0));
+        if (Math.floor(t * (locked ? 16 : 6)) % 2) emo(ctx, k, '⚡', bm.x0 + Math.sin(t * 23) * 14, 150, 38);
+      }
     }
   }
+}
+
+// How big you are drawn: a Mega Burger swells you up (wobbling like jelly on the way) and you shrink back when it
+// wears off. Eased here, by the drawing clock.
+function giantScale(a, t) {
+  const dt = Math.min(0.1, Math.max(0, t - (a.drawT ?? t)));
+  a.drawT = t;
+  const want = a.effects.burger ? 1 : 0;
+  a.giantK = (a.giantK || 0) + (want - (a.giantK || 0)) * Math.min(1, dt * 5);
+  if (Math.abs(want - a.giantK) < 0.002) a.giantK = want;
+  const wobble = Math.sin(t * 34) * 0.12 * Math.abs(want - a.giantK);
+  return 1 + (R.LUCKY.giant - 1) * a.giantK + wobble;
 }
 
 function drawPlayer(ctx, k, a, t) {
   const p = a.player;
   const hero = R.HEROES[a.hero];
+  const G = giantScale(a, t);
+  // a Rainbow Rush: every colour at once, round and round (blinking when it is about to wear off)
+  const left = a.effects.unicorn || a.effects.burger || 0;
+  const ending = left > 0 && left < 1.5 && Math.floor(t * 10) % 2 === 0;
+  const rush = a.effects.unicorn > 0 && a.alive;
+  const hue = (t * 540) % 360;
   // a trail of afterimages when you move fast
   const tr = (a.trail ||= []);
   tr.unshift({ x: p.x, y: p.y });
   if (tr.length > 7) tr.length = 7;
   const fast = tr.length > 3 && Math.hypot(tr[0].x - tr[3].x, tr[0].y - tr[3].y) > 40;
-  if (fast && a.alive) for (let i = 2; i < tr.length; i += 2) emo(ctx, k, hero.icon, tr[i].x, tr[i].y, R.PLAYER.size * (1 - i * 0.06), { alpha: 0.25 - i * 0.03 });
+  if (rush) {
+    // a rainbow streak behind you
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = tr.length - 1; i >= 1; i--) {
+      ctx.fillStyle = `hsla(${(hue + i * 45) % 360},100%,60%,${(ending ? 0.2 : 0.6) - i * 0.05})`;
+      ctx.beginPath();
+      ctx.arc(tr[i].x, tr[i].y, 34 - i * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (fast && a.alive) for (let i = 2; i < tr.length; i += 2) emo(ctx, k, hero.icon, tr[i].x, tr[i].y, R.PLAYER.size * G * (1 - i * 0.06), { alpha: 0.25 - i * 0.03 });
   if (p.inv > 0 && Math.floor(t * 18) % 2 && a.specialFx <= 0) return;
+  if (rush || (a.effects.burger > 0 && a.alive)) {
+    // the glow of being unstoppable
+    const R0 = 44 * G;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gl = ctx.createRadialGradient(p.x, p.y, R0 * 0.3, p.x, p.y, R0 * 1.5);
+    gl.addColorStop(0, rush ? `hsla(${hue},100%,65%,${ending ? 0.15 : 0.5})` : `rgba(255,200,90,${ending ? 0.12 : 0.35})`);
+    gl.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, R0 * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (rush) {
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = `hsla(${(hue + i * 120) % 360},100%,62%,${ending ? 0.3 : 0.85})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 38 + i * 6 + Math.sin(t * 12 + i) * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   if (a.alive && !a.docked) {
     const climb = Math.max(0, Math.min(1, (p.y - p.ty) / 120));
     const len = 16 + climb * 26 + Math.sin(t * 45) * 4;
@@ -1217,10 +1316,10 @@ function drawPlayer(ctx, k, a, t) {
     ctx.fill();
     ctx.restore();
   }
-  shadow(ctx, p.x, p.y, 26);
+  shadow(ctx, p.x, p.y + (G - 1) * 30, 26 * G);
   ctx.save();
-  ctx.shadowColor = '#ffe680';
-  ctx.shadowBlur = 22;
+  ctx.shadowColor = rush ? `hsl(${hue},100%,60%)` : '#ffe680';
+  ctx.shadowBlur = rush ? 34 : 22;
   const sq = p.squash;
   const rc = p.recoil || 0;
   const breathe = Math.sin(t * 4) * 0.03; // a gentle idle bob
@@ -1228,23 +1327,24 @@ function drawPlayer(ctx, k, a, t) {
   // get a little sign above their head instead)
   const mood = !a.alive ? 'ko' : p.inv > 1.1 ? 'hurt' : a.hearts === 1 ? 'worried' : a.chain >= 20 ? 'cool' : null;
   const face = !a.alive ? '😵' : a.hero === 'classic' && mood ? { hurt: '😖', worried: '😰', cool: '😎' }[mood] : hero.icon;
-  emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
+  emo(ctx, k, face, p.x, p.y + rc * 5 + Math.sin(t * 4) * 2, R.PLAYER.size * G, { rot: p.tilt, sx: 1 + sq * 0.22 + rc * 0.05 + breathe, sy: 1 - sq * 0.18 - rc * 0.05 - breathe });
   ctx.restore();
+  if (G > 1.05) emo(ctx, k, '🍔', p.x + 30 * G, p.y - 34 * G + Math.sin(t * 5) * 3, 22 * G, { rot: Math.sin(t * 3) * 0.2, alpha: ending ? 0.4 : 1 });
   // (Nightmare) only the dot in the middle can be hit: show it, and a faint ring where bullets graze
   if (a.nightmare && a.alive) drawHitDot(ctx, p, t);
   // your hat (just for looks)
-  if (a.hat && R.HATS[a.hat]) emo(ctx, k, R.HATS[a.hat].icon, p.x + Math.sin(p.tilt) * 26, p.y - 30 + rc * 5 + Math.sin(t * 4) * 2 - sq * 8, 36, { rot: p.tilt * 1.2 });
+  if (a.hat && R.HATS[a.hat]) emo(ctx, k, R.HATS[a.hat].icon, p.x + Math.sin(p.tilt) * 26 * G, p.y - 30 * G + rc * 5 + Math.sin(t * 4) * 2 - sq * 8, 36 * G, { rot: p.tilt * 1.2 });
   if (a.alive) {
     // your hearts, right under you (no need to look at the panel), and any sabotage messing with your controls
     if (a.hearts < a.maxHearts || p.inv > 0) {
       const n = a.maxHearts;
       const w = 21;
-      for (let i = 0; i < n; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', p.x - ((n - 1) * w) / 2 + i * w, p.y + 46, 20, { alpha: i < a.hearts ? 1 : 0.5, sx: a.hearts === 1 && i === 0 ? 1 + Math.sin(t * 10) * 0.2 : 1 });
+      for (let i = 0; i < n; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', p.x - ((n - 1) * w) / 2 + i * w, p.y + 46 + (G - 1) * 34, 20, { alpha: i < a.hearts ? 1 : 0.5, sx: a.hearts === 1 && i === 0 ? 1 + Math.sin(t * 10) * 0.2 : 1 });
     }
     const jams = ['mirror', 'slow', 'fog'].filter((x) => a.effects[x] > 0);
     jams.forEach((x, i) => {
       const lab = { mirror: '🔄 MIRRORED', slow: '🐢 STICKY', fog: '☁️ FOG' }[x];
-      text(ctx, `${lab} ${Math.ceil(a.effects[x])}`, p.x, p.y - 58 - i * 24, 18, { color: '#ffb3d9' });
+      text(ctx, `${lab} ${Math.ceil(a.effects[x])}`, p.x, p.y - 58 * G - i * 24, 18, { color: '#ffb3d9' });
     });
   }
   if (a.hero !== 'classic' && mood && a.alive) emo(ctx, k, { hurt: '💢', worried: '💦', cool: '🔥' }[mood], p.x + 24, p.y - 30 + Math.sin(t * 6) * 3, 24);
@@ -1785,7 +1885,20 @@ export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = fals
       bar(ctx, ax + 6, ay + 4, aw - 12, 4, snap.b[3] / 100, '#ff5ab4');
     }
     if (snap.al) {
-      const fs = Math.max(12, R.PLAYER.size * s * 1.3);
+      // (huge on a Mega Burger, in a ring of rainbow on a Rainbow Rush)
+      const giant = snap.fx?.includes('burger');
+      const fs = Math.max(12, R.PLAYER.size * s * 1.3) * (giant ? R.LUCKY.giant * 0.8 : 1);
+      if (snap.fx?.includes('unicorn')) {
+        ctx.save();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `hsl(${(t * 540) % 360},100%,62%)`;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(X(snap.x), Y(snap.y), fs * 0.7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       emo(ctx, k, hero.icon, X(snap.x), Y(snap.y), fs);
       if (hat) emo(ctx, k, hat, X(snap.x), Y(snap.y) - fs * 0.5, fs * 0.6);
     }

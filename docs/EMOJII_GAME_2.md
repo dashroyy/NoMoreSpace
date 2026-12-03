@@ -90,6 +90,34 @@ sets `arena.classic`: everything above holds unless said otherwise):
   Rainbow), 🧨 Firecrackers (rockets with blasts; 🎆 Fireworks Show). **Upgrades:** 🎒 Bomb Bag, 👟 Zoomies.
   Up to 5 upgrades now. **Heroes:** 🤖 Robo (🔆 Wave Cannon) and 👽 Alien (🌀 Time Warp).
 
+## Lucky boxes 🎁🍀 (Party)
+Inspired by kart racers' item boxes (the odds depend on your place, so the races stay close), Super Mario Bros. 35's
+item roulette and the power-ups there that swap the music while they last. All the names and pictures are our own.
+- **The roulette:** a 🎁 spins for 1.5 s like a slot machine (a reel in the power-up box, ticking as it slows, and a
+  bubble over your head), then lands on what you got. Flying into a box while one spins, or while you hold a
+  power-up, pays +2 🪙 instead. Robots spin too.
+- **Luck** (`BOX_ODDS`, `boxOdds`, `luckFor`, `standingOf`): by your place among the players still in (on points),
+  one better on your last heart: 👑 the leader, 🍀 near the front, 🍀🍀 behind, 🍀🍀🍀 at the back. Players level on
+  points share the better place, and everybody level (the start of a game) is plain 🍀. The three clovers in the
+  power-up box light up with your luck. The leader mostly gets coins, shields and small attacks; the back gets the
+  big three (🍔 🦄 ⚡) about a third of the time. About half of every box is still an attack, as before. Each client keeps
+  its own arena's `standing` up to date from the live scores; the server does it for robots.
+- **🍔 Mega Burger** (`burger`) and **🦄 Rainbow Rush** (`unicorn`): 6 s of nothing hurting you (sabotage
+  bounces off too). Whatever you touch gets squashed (`crushTick`: every 0.2 s, 8 × might to enemies, and 0.4% of a
+  boss's health: 2% a second), and bullets that touch you vanish. The Mega Burger makes you 2.6× as big (wobbling as
+  you grow and shrink); a Rainbow Rush shoots 1.8× as fast, moves quicker, glows every colour with a rainbow trail and
+  rainbow shots. Each has its own music while it lasts (`S.overlay`: the `mega` and `rush` styles in score.js), and
+  everybody's tiles show you huge or in a rainbow ring. Robots charge into the boss while it lasts.
+- **⚡ Thunderbolt** (`thunder`): an attack that always goes to whoever is in the lead (`EmojiGame.leaderFor`; the
+  sender's own target is skipped). After the usual warning, a storm cloud's mark follows the leader for 0.8 s, stops
+  and turns hot, and 0.6 s later lightning strikes the whole lane: one heart, unless they moved out of it (or are
+  unstoppable). Robots dodge it once the mark stops.
+- **💰 Jackpot** (`jackpot`): 20 coins burst out of you and fly back in. Mostly for the leader.
+- None of the four is ever in the shop. Classic and Nightmare have no boxes, so no luck either.
+- **Balance** (robot simulations, Party): about 3.5 of 8 robots ascend in Full (3.4 before, 60 matches each) and 3.2
+  in Extended (3.6 before, a small sample), so the game is as hard as it was; the luck moves *who* gets through. The
+  first try (7 s modes, more big ones, a harder stomp, fewer attacks in the boxes) had 4.7 ascending in Full.
+
 ## Treasure, deals and combos (the roguelite layer)
 - **Relics** (`RELICS`, 17): treasures that last the whole game, in three rarities (common blue, rare purple,
   legendary gold). Every boss but the last drops a **chest** 🧰 (rarer ones later in the game) that floats down and

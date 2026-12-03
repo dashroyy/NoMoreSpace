@@ -1868,3 +1868,245 @@ test('a Nightmare practice match over the socket', async () => {
 });
 
 test.after(() => server.close());
+
+// ---------------------------------------------------------------------------
+// The lucky boxes: a box spins before it shows what you got, and the further behind you are, the luckier it is
+// ---------------------------------------------------------------------------
+test('lucky boxes: a box spins, then lands on what it showed; another box while it spins (or while you hold one) pays 2 coins', () => {
+  const a = new R.Arena({ random: seeded(61), hero: 'knight' });
+  a.startRound(1, 1);
+  a.phase = 'cleared';
+  a.enemies = [];
+  const at = { kind: 'box', x: a.player.x, y: a.player.y };
+  a.collect({ ...at });
+  assert.ok(a.spin && R.POWERS[a.spin.item], 'it spins');
+  assert.strictEqual(a.power, null, 'nothing to use yet');
+  const item = a.spin.item;
+  assert.ok(a.drain().some((e) => e.type === 'spin' && e.item === item && e.dur === R.LUCKY.spin && e.luck === a.luck()));
+  const coins = a.coins;
+  a.collect({ ...at });
+  assert.strictEqual(a.coins, coins + 2, 'a second box pays coins');
+  assert.strictEqual(a.spin.item, item, 'and does not change the spin');
+  for (let i = 0; i < 80; i++) a.update(1 / 60, { fire: true }); // (1.33 s, pressing the button all along)
+  assert.ok(a.spin && !a.power, 'still spinning');
+  for (let i = 0; i < 12; i++) a.update(1 / 60, {});
+  assert.strictEqual(a.spin, null);
+  assert.strictEqual(a.power, item, 'it lands on what it showed');
+  const won = a.drain().find((e) => e.type === 'power');
+  assert.ok(won && won.kind === item && won.big === !!R.POWERS[item].big);
+  a.collect({ ...at });
+  assert.ok(!a.spin && a.power === item && a.coins === coins + 4, 'holding one: coins again');
+});
+
+test('lucky boxes: the further behind you are, the luckier; the leader never gets the big three, the back gets them a third of the time', () => {
+  const big = (l) => ['burger', 'unicorn', 'thunder'].reduce((s, id) => s + (R.boxOdds(l)[id] || 0), 0);
+  for (let l = 0; l < 4; l++) {
+    const o = R.boxOdds(l);
+    assert.ok(Math.abs(Object.values(o).reduce((s, p) => s + p, 0) - 1) < 1e-9, `luck ${l} adds up`);
+    for (const id of Object.keys(o)) assert.ok(R.POWERS[id], id);
+    if (l) assert.ok(big(l) > big(l - 1) && o.jackpot < R.boxOdds(l - 1).jackpot, `luck ${l} is luckier`);
+  }
+  assert.ok(!R.boxOdds(0).burger && !R.boxOdds(0).thunder && big(0) <= 0.02, 'the leader: next to no chance');
+  assert.ok(big(3) >= 0.33, `the back: ${Math.round(big(3) * 100)}%`);
+  for (const id of R.POWER_IDS) assert.ok(R.BOX_ODDS[id], `${id} can come out of a box`);
+  for (const id of ['burger', 'unicorn', 'thunder', 'jackpot']) assert.ok(R.POWERS[id].lucky && !R.SHOP_SELF[id] && !R.SHOP_ATTACK[id], `${id}: never in the shop`);
+  // where you stand: only those still in count; a lower place (or your last heart) is luckier
+  assert.deepStrictEqual(Array.from({ length: 12 }, (_, i) => R.luckFor({ place: i + 1, of: 12 })), [0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3]);
+  assert.strictEqual(R.luckFor({ place: 1, of: 1 }), 1, 'playing alone');
+  assert.strictEqual(R.luckFor(null), 1);
+  assert.strictEqual(R.luckFor({ place: 1, of: 6 }, 1), 1, 'last heart: one luckier');
+  assert.strictEqual(R.luckFor({ place: 6, of: 6 }, 1), 3, '(three at most)');
+  const ps = [{ id: 'a', score: 50, alive: true }, { id: 'b', score: 900, alive: false }, { id: 'c', score: 70, alive: true }];
+  assert.deepStrictEqual(R.standingOf(ps, 'a'), { place: 2, of: 2, even: false });
+  assert.strictEqual(R.standingOf(ps, 'nobody'), null);
+  // everybody level (the start of a game): nobody is the leader yet, nobody is behind
+  const level = ['a', 'b', 'c', 'd'].map((id) => ({ id, score: 0, alive: true }));
+  assert.ok(['a', 'd'].every((id) => R.luckFor(R.standingOf(level, id)) === 1));
+  // and the boxes really come out that way
+  const rnd = seeded(7);
+  for (const l of [0, 3]) {
+    let n = 0;
+    for (let i = 0; i < 4000; i++) if (R.POWERS[R.boxItem(l, rnd())].big) n++;
+    assert.ok(Math.abs(n / 4000 - big(l)) < 0.03, `luck ${l}: ${n / 40}% big`);
+  }
+  const a = new R.Arena({ random: seeded(8) });
+  a.startRound(1, 1);
+  a.standing = { place: 1, of: 8 };
+  assert.strictEqual(a.luck(), 0);
+  a.standing = { place: 8, of: 8 };
+  assert.strictEqual(a.luck(), 3);
+  a.collect({ kind: 'box', x: a.player.x, y: a.player.y });
+  assert.strictEqual(a.spin.luck, 3, 'the box knows how lucky you are');
+});
+
+test('🍔 Mega Burger: huge for 6 s, nothing hurts you, you squash what you touch, swallow bullets and stomp the boss', () => {
+  const a = new R.Arena({ random: seeded(62), hero: 'knight' });
+  a.startRound(2, 2);
+  a.phase = 'cleared';
+  a.enemies = [];
+  a.power = 'burger';
+  a.update(1 / 60, { fire: true });
+  assert.ok(a.effects.burger > R.POWERS.burger.dur - 0.1 && a.unstoppable(), 'mega');
+  assert.ok(a.drain().some((e) => e.type === 'mode' && e.kind === 'burger'));
+  const hearts = a.hearts;
+  const e = a.spawn('poo', { x: a.player.x + 55, y: a.player.y });
+  for (let i = 0; i < 20; i++) a.update(1 / 60, {});
+  assert.ok(e.hp <= 0, 'squashed (a giant reaches far)');
+  assert.ok(a.drain().some((x) => x.type === 'crush'));
+  a.foes.push({ x: a.player.x + 50, y: a.player.y - 30, vx: 0, vy: 0, r: 6, life: 3 });
+  a.update(1 / 60, {});
+  assert.strictEqual(a.foes.length, 0, 'bullets are swallowed');
+  a.hurtPlayer('bullet');
+  a.landAttack({ kind: 'fog', n: 1, dur: 8 });
+  assert.ok(a.hearts === hearts && !a.effects.fog, 'nothing hurts, no sabotage sticks');
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.x = a.player.x;
+  a.boss.y = a.player.y - 80;
+  const hp = a.boss.hp;
+  a.crushT = 0;
+  a.crushTick(1 / 60);
+  assert.ok(a.boss.hp <= hp - a.boss.maxHp * R.LUCKY.stomp + 1e-6, 'the boss gets stomped');
+  // it wears off
+  a.effects.burger = 0.05;
+  a.update(0.1, {});
+  assert.ok(!a.unstoppable());
+  a.player.inv = 0;
+  a.hurtPlayer('bullet');
+  assert.strictEqual(a.hearts, hearts - 1, 'and things hurt again');
+});
+
+test('🦄 Rainbow Rush: 6 s of nothing hurting you, guns almost twice as fast, quicker on your feet; one mode at a time', () => {
+  const mk = () => {
+    const a = new R.Arena({ random: seeded(63), hero: 'knight' });
+    a.startRound(1, 1);
+    a.phase = 'cleared';
+    a.enemies = [];
+    return a;
+  };
+  const a = mk();
+  const b = mk();
+  const rate = a.fireRate();
+  a.activate('unicorn', 'power');
+  assert.ok(a.unstoppable() && a.effects.unicorn === R.POWERS.unicorn.dur);
+  assert.ok(Math.abs(a.fireRate() - rate * R.LUCKY.rushRate) < 1e-9, 'faster guns');
+  const to = { x: a.player.x + 200, y: a.player.y };
+  a.update(1 / 60, to);
+  b.update(1 / 60, to);
+  assert.ok(a.player.x > b.player.x + 3, 'quicker on your feet');
+  const hearts = a.hearts;
+  const e = a.spawn('poo', { x: to.x, y: to.y - 20 });
+  for (let i = 0; i < 40; i++) a.update(1 / 60, to);
+  assert.ok(e.hp <= 0 && a.hearts === hearts, 'it burns what it touches');
+  a.activate('burger', 'power');
+  assert.ok(a.effects.burger && !a.effects.unicorn, 'a Mega Burger takes over');
+});
+
+test('💰 Jackpot: coins burst out of you and fly back in', () => {
+  const a = new R.Arena({ random: seeded(64), hero: 'knight' });
+  a.startRound(0, 0);
+  a.phase = 'cleared';
+  a.enemies = [];
+  a.activate('jackpot', 'power');
+  const coins = a.pickups.filter((k) => k.kind === 'coin');
+  assert.strictEqual(coins.length, R.LUCKY.coins);
+  assert.ok(coins.every((k) => k.home && k.pop > 0));
+  for (let i = 0; i < 240; i++) a.update(1 / 60, {});
+  assert.ok(!a.pickups.some((k) => k.kind === 'coin'), 'all of them come back to you');
+  assert.ok(a.coins >= R.LUCKY.coins, `${a.coins} coins`);
+});
+
+test('⚡ Thunderbolt: always sent at the leader; its mark follows you, stops, then strikes: move and it misses', () => {
+  const g = new EmojiGame('TEST', { random: seeded(65) });
+  const a = g.addPlayer('A');
+  const b = g.addPlayer('B');
+  const c = g.addPlayer('C');
+  g.start(a.id, 0);
+  g.roundIdx = 1;
+  g.round = 1;
+  g.setPhase('wave', 45, 6000);
+  b.score = 500;
+  c.score = 100;
+  a.score = 900; // (the sender leads: it goes to the next best)
+  g.setTarget(a.id, { target: c.id });
+  assert.strictEqual(g.attack(a.id, { kind: 'thunder', n: 1 }, 6000), b.id, 'past your own target, to the leader');
+  g.ko(b.id, 6500);
+  assert.strictEqual(g.attack(a.id, { kind: 'thunder', n: 1 }, 7000), c.id);
+  assert.strictEqual(g.attack(a.id, { kind: 'burger', n: 1 }, 7000), null, 'only attacks can be sent');
+  // landing: stand still and it hits; move away once its mark has stopped and it misses
+  const hit = (dodge) => {
+    const t = new R.Arena({ random: seeded(66), hero: 'knight' });
+    t.startRound(1, 1);
+    t.phase = 'cleared';
+    t.enemies = [];
+    t.applyAttack('thunder', 1, 'x', 0);
+    const x0 = t.player.x;
+    for (let i = 0; i < 90; i++) t.update(1 / 60, { x: x0 + Math.sin(i / 10) * 60, y: t.player.y }); // (wiggling: its mark follows)
+    const bolt = t.beams.find((bm) => bm.kind === 'bolt');
+    assert.ok(bolt, 'the mark is up');
+    for (let i = 0; i < 100; i++) t.update(1 / 60, { x: dodge && bolt.t > bolt.track ? bolt.x0 + 220 : bolt.x0, y: t.player.y });
+    const strike = t.drain().find((e) => e.type === 'bolt');
+    assert.ok(strike, 'it struck');
+    return { strike, hearts: t.hearts, max: t.maxHearts };
+  };
+  const stay = hit(false);
+  assert.ok(stay.strike.hit && stay.hearts === stay.max - 1, 'standing still: hit');
+  const moved = hit(true);
+  assert.ok(!moved.strike.hit && moved.hearts === moved.max, 'moved away: missed');
+  // a Rainbow Rush or a Mega Burger shrugs it off
+  const u = new R.Arena({ random: seeded(67), hero: 'knight' });
+  u.startRound(1, 1);
+  u.phase = 'cleared';
+  u.enemies = [];
+  u.activate('unicorn', 'power');
+  u.landAttack({ kind: 'thunder', n: 1 });
+  for (let i = 0; i < 120; i++) u.update(1 / 60, {});
+  assert.strictEqual(u.hearts, u.maxHearts);
+});
+
+test('lucky boxes on the server and the page: robots know where they stand, dodge bolts, and the page has the reel, music and wiki', () => {
+  const m = new EmojiGame('TEST', { random: seeded(68) });
+  m.settings.length = 'quick';
+  for (let i = 0; i < 4; i++) m.addBot(null);
+  let now = 0;
+  m.start(null, now);
+  let spins = 0;
+  const seen = new Set();
+  while (m.phase !== 'ended' && now < 15 * 60000) {
+    now += 50;
+    m.tick(now);
+    for (const p of m.players) {
+      if (p.arena?.spin) spins++;
+      if (p.arena?.standing) seen.add(p.arena.standing.of);
+      for (const k of p.arena?.effects ? Object.keys(p.arena.effects) : []) seen.add(k);
+    }
+  }
+  assert.strictEqual(m.phase, 'ended');
+  assert.ok(spins > 0, 'boxes spun');
+  assert.ok([...seen].some((x) => typeof x === 'number' && x > 1), 'robots know their place');
+  // a robot gets out from under a Thunderbolt's mark once it stops following
+  const t = new R.Arena({ random: seeded(70), hero: 'knight' });
+  t.startRound(1, 1);
+  t.enemies = [];
+  t.beams.push({ kind: 'bolt', x0: t.player.x, y0: 0, w: R.LUCKY.boltW, warn: R.LUCKY.boltWarn, track: R.LUCKY.boltTrack, dur: 0.3, t: 1 });
+  const go = botInput(t, newBrain(0.8, seeded(71)), 0.3);
+  assert.ok(Math.abs(go.x - t.player.x) > R.LUCKY.boltW / 2 + 10, `the robot moves out of the lane (${Math.round(go.x - t.player.x)})`);
+  // a snapshot carries the modes (to draw a giant or a rainbow on everybody else's screen)
+  const a = new R.Arena({ random: seeded(69) });
+  a.startRound(1, 1);
+  a.activate('burger', 'power');
+  assert.ok(sanitizeSnap(a.snapshot()).fx.includes('burger'));
+  // the page
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  const score = fs.readFileSync(path.join(ROOT, 'public/js/emoji/score.js'), 'utf8');
+  assert.ok(main.includes("['luck', '🍀', 'Lucky boxes'],") && main.includes("if (tab === 'luck')"), 'a wiki tab');
+  assert.ok(main.includes('Lucky boxes</b>'), 'How to play');
+  for (const ev of ['spin', 'mode', 'jackpot', 'bolt', 'crush']) assert.ok(game.includes(`case '${ev}'`), ev);
+  assert.ok(game.includes('function drawReelStrip') && game.includes('function drawSpinBubble') && game.includes('function drawLuck'));
+  assert.ok(render.includes("bm.kind === 'bolt'") && render.includes('function giantScale'));
+  assert.ok(sound.includes('export function overlay') && /\brush: \{ bpm/.test(score) && /\bmega: \{ bpm/.test(score), 'their own music');
+  for (const s of ['reel', 'bigwin', 'jackpot', 'grow', 'shrink', 'stomp', 'boltwarn', 'thunder']) assert.ok(sound.includes(`  ${s}: () =>`), s);
+});

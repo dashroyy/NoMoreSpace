@@ -271,6 +271,7 @@ class EmojiGame {
     for (const p of this.players) {
       if (!p.isBot || !p.arena || !p.alive) continue;
       const a = p.arena;
+      a.standing = R.standingOf(this.players, p.id); // (how lucky its boxes are)
       // big steps are broken up so a slow server tick never lets bullets skip through a robot
       for (let left = dt; left > 1e-6; left -= 0.05) {
         const step = Math.min(0.05, left);
@@ -312,7 +313,8 @@ class EmojiGame {
     const def = R.own(R.POWERS, kind) ? R.POWERS[kind] : null;
     if (!p || !p.alive || !def || !def.attack || !['wave', 'boss', 'cleared'].includes(this.phase)) return null;
     if (this.roundIdx === 0 && this.rounds().length > 3) return null; // the whole warm-up round is a grace period
-    const to = this.targetFor(p);
+    // (a Thunderbolt always goes to whoever is in the lead)
+    const to = def.leader ? this.leaderFor(p) : this.targetFor(p);
     if (!to) return null;
     const boost = Math.min(3, Math.floor(p.badges / 2) + (p.badges ? 1 : 0));
     const amount = Math.min(14, Math.max(1, Math.round(n)) + (def.n ? boost : 0));
@@ -323,6 +325,10 @@ class EmojiGame {
     else this.onEvent('incoming', { kind, n: amount, dur: time, from: p.id }, to.id);
     this.onEvent('zap', { from: p.id, to: to.id, kind, via }, null);
     return to.id;
+  }
+
+  leaderFor(p) {
+    return this.players.filter((o) => o.alive && o.id !== p.id).sort((a, b) => b.score - a.score)[0] || null;
   }
 
   targetFor(p) {

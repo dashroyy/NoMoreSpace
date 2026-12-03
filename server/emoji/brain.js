@@ -17,6 +17,7 @@ function newBrain(skill = 0.6, random = Math.random) {
 
 // danger at a spot, looking `ahead` seconds into the future
 function danger(a, x, y, ahead) {
+  if (a.unstoppable()) return 0; // (a Mega Burger or a Rainbow Rush: nothing can hurt it)
   let d = 0;
   // where each bullet will be over the next moment (sampled), not just where it is now
   for (const f of a.foes) {
@@ -49,6 +50,10 @@ function danger(a, x, y, ahead) {
     } else if (bm.kind === 'tractor') {
       const depth = y - bm.y0;
       if (depth > 0 && Math.abs(x - bm.x0) < 70 + depth * 0.32) d += 260;
+    } else if (bm.kind === 'bolt' && !bm.fired) {
+      // a Thunderbolt's mark: once it stops following, get out from under it
+      const off = Math.abs(x - bm.x0);
+      if (off < bm.w / 2 + 50) d += (bm.w / 2 + 50 - off) * (bm.t >= bm.track ? 16 : 3);
     }
   }
   return d;
@@ -101,7 +106,8 @@ function botInput(a, brain, dt) {
   if (a.classic) for (const e of a.enemies) if (e.kind === 'aub' && e.y < p.y && Math.hypot(e.x - p.x, e.y - p.y) < 280) aim = e;
   if (!aim) for (const e of a.enemies) if (e.kind !== 'bomb' && (!aim || e.y > aim.y)) aim = e;
   const prefX = aim ? aim.x : FIELD.w / 2;
-  const prefY = FIELD.h * (0.72 + 0.08 * brain.skill);
+  // (unstoppable, it charges right into whatever it is shooting at)
+  const prefY = a.unstoppable() && aim ? Math.max(80, aim.y) : FIELD.h * (0.72 + 0.08 * brain.skill);
   const ahead = 0.2 + brain.skill * 0.4;
   let best = null;
   let bestCost = Infinity;

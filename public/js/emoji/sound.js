@@ -76,7 +76,15 @@ async function load(k) {
 export function score(p) {
   wantScore = p;
   if (p) music(null);
-  if (band) band.set(p);
+  if (band) band.set(p && overlaid ? { ...p, ...overlaid } : p);
+}
+// A power-up's own music over the match's for a while (a Mega Burger, a Rainbow Rush): { style }, or null to bring
+// the match's music back
+let overlaid = null;
+export function overlay(p) {
+  overlaid = p ? { style: p.style, urgent: true } : null;
+  if (!band || !wantScore) return;
+  band.set(overlaid ? { ...wantScore, ...overlaid } : { ...wantScore, urgent: true });
 }
 export const intensity = (v) => band && band.intensity(v);
 export const danger = (on) => band && band.danger(on);
@@ -222,6 +230,40 @@ const SFX = {
     tone(600, 2400, 0.3, 'triangle', 0.12, 0.08);
   },
   tick: () => tone(1200, 1200, 0.04, 'square', 0.06),
+  // the lucky boxes: the reel clicking round, a big win, a Jackpot, growing huge and shrinking back, a squash, and
+  // a Thunderbolt (its warning hum, then the crack)
+  reel: () => tone(r(1700, 1900), 1500, 0.03, 'square', 0.045),
+  bigwin: () => {
+    [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => tone(f, f * 1.01, 0.22, 'square', 0.06, i * 0.05));
+    [1046, 1318, 1568, 2093].forEach((f) => tone(f, f, 0.7, 'triangle', 0.07, 0.32));
+  },
+  jackpot: () => {
+    for (let i = 0; i < 10; i++) tone(r(1300, 2000), 2400, 0.08, 'square', 0.04, i * 0.05);
+    [784, 1046, 1318, 1568].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.1, 0.1 + i * 0.07));
+  },
+  grow: () => {
+    tone(110, 440, 0.9, 'sawtooth', 0.12);
+    tone(220, 880, 0.9, 'square', 0.05, 0.05);
+    [262, 330, 392, 523].forEach((f, i) => tone(f, f, 0.2, 'square', 0.06, 0.2 + i * 0.12));
+  },
+  rush: () => {
+    for (let i = 0; i < 12; i++) tone(523 * Math.pow(2, i / 6), 523 * Math.pow(2, i / 6) * 1.01, 0.12, 'square', 0.05, i * 0.035);
+    noise(0.6, 0.1, 6000, 0.1);
+  },
+  shrink: () => tone(700, 160, 0.6, 'triangle', 0.16),
+  stomp: () => {
+    tone(150, 45, 0.22, 'sine', 0.38);
+    noise(0.15, 0.25, 600);
+  },
+  boltwarn: () => {
+    for (let i = 0; i < 6; i++) tone(i % 2 ? 1500 : 1100, i % 2 ? 1500 : 1100, 0.09, 'square', 0.05, i * 0.22);
+  },
+  thunder: () => {
+    noise(0.12, 0.7, 9000);
+    tone(2400, 200, 0.18, 'sawtooth', 0.12);
+    noise(1.6, 0.5, 380, 0.08);
+    tone(70, 30, 1.4, 'sine', 0.4, 0.08);
+  },
   go: () => [523, 784, 1046].forEach((f) => tone(f, f, 0.5, 'triangle', 0.15)),
   rumble: () => {
     tone(60, 30, 2.5, 'sawtooth', 0.18);
@@ -332,9 +374,9 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
-const DUCK = { boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const BIG = new Set(['thunder', 'bigwin', 'grow', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
+const GAP = { reel: 0.03, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {
