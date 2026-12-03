@@ -174,6 +174,16 @@ class EmojiGame {
     this.changed();
   }
 
+  // a new hat (a loot box's goes straight on, in the middle of a match): only for looks, so any time
+  setHat(pid, hat) {
+    const p = this.get(pid);
+    if (!p || p.isBot) return;
+    const h = R.own(R.HATS, hat) ? hat : null;
+    if (p.hat === h) return;
+    p.hat = h;
+    this.changed();
+  }
+
   setSettings(pid, s = {}) {
     this.requireHost(pid);
     if (this.phase !== 'lobby') throw new Error('Only in the lobby.');

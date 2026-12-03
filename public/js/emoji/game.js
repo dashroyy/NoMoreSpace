@@ -1,7 +1,7 @@
 // The Emojii Game 2. The match screen: runs your own arena (it reacts to the mouse instantly), keeps it in step
 // with the server's clock, sends attacks and a little picture of it to everybody else, and draws the whole screen.
 /* global EmojiRules */
-import { store, socket, send, serverNow, player, smoothMini } from './net.js';
+import { store, socket, send, serverNow, player, smoothMini, saved } from './net.js';
 import * as S from './sound.js';
 import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
 
@@ -24,6 +24,7 @@ const BURST_COLORS = {
   bomb: ['#ff9f1c', '#ff4d4d', '#ffe14d'],
   boss: ['#ff5ab4', '#ffe14d', '#ffffff', '#5ee6ff'],
   you: ['#ffe14d', '#ff9f1c', '#ffffff'],
+  loot: ['#b46bff', '#4da6ff', '#ffc83d', '#ffffff'],
 };
 
 let canvas;
@@ -50,6 +51,7 @@ let beamsUp = []; // columns of light straight up (the Super Punch, level-ups, c
 let bolts = []; // the Storm Cloud's lightning (and a Thunderbolt's)
 let reel = null; // a lucky box spinning: { items, luck, last } (the arena's own spin says how far it has got)
 let modeWas = null; // the lucky mode we were in last frame (a Mega Burger, a Rainbow Rush), to hear it start and stop
+let loot = null; // a loot box 📦 being opened at the side of the screen (see openLoot)
 let synFx = null; // a synergy: its two pictures fly together
 let rageTint = 0; // the arena flushes red when a boss gets angry
 const combo = { n: 0, pop: 0 }; // the combo counter's own animation
@@ -146,11 +148,12 @@ export function sync() {
   // a fresh arena for a fresh match (or after coming back to the page mid-match)
   if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
     const meP = player(store.me);
-    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare });
+    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare, loot: lootChance() });
     arena.hat = meP?.hat || null; // (just for looks)
     fx = new Fx();
     bolts = [];
     reel = null;
+    loot = null;
     modeWas = null;
     S.overlay(null);
     synFx = null;
@@ -523,6 +526,14 @@ function handle(e) {
       S.sfx(giant ? 'grow' : 'rush');
       break;
     }
+    case 'lootIn':
+      // a loot box 📦 flies in: a flash where it comes from, and a nudge to go and get it
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: 110, life: 0.45, max: 0.45, color: '180,107,255' });
+      fx.float('📦 GRAB IT!', e.x < FIELD.w / 2 ? 150 : FIELD.w - 150, e.y - 70, { color: '#d9b8ff', size: 30, life: 1.4 });
+      break;
+    case 'loot':
+      openLoot(e);
+      break;
     case 'jackpot':
       showBanner({ text: 'JACKPOT!', icon: '💰', life: 1.4, color: '#ffe14d', size: 60 });
       fx.burst(e.x, e.y, 26, ['#ffe14d', '#ffd23f', '#ffffff'], { speed: 460, emoji: '🪙' });
@@ -773,6 +784,7 @@ function frameOnce(now) {
     a.update(dt, input);
     for (const e of a.drain()) handle(e);
     luckFrame(a);
+    lootFrame(a, realDt);
     S.intensity(musicIntensity(a, st));
     S.danger(a.alive && a.hearts === 1 && ['wave', 'boss'].includes(a.phase));
     if (now - lastSnap > 110) {
@@ -1057,6 +1069,7 @@ function draw(t) {
   // ---- the sides ----
   drawHud(t, k);
   drawSide(t, k);
+  drawLoot(t, k);
 
   // ---- attacks flying between arenas ----
   for (const b of beams) drawBeam(b, k);
@@ -1227,6 +1240,217 @@ function drawLuck(k, a, x, y, size, t) {
   for (let i = 0; i < 3; i++) {
     const on = i < luck;
     emo(ctx, k, '🍀', x - i * (size + 2), y, size * (on ? 1 + pop * 0.4 : 0.9), { alpha: on ? 1 : 0.18, rot: on ? Math.sin(t * 3 + i) * 0.12 : 0 });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Loot boxes 📦 (see R.LOOT): catch one and a rare hat rolls along a strip at the side of the screen while you
+// keep playing. It slows right down onto the one you got; a new one then flies onto your head, and one you already
+// have pays tickets 🎟️ instead. It is yours the moment you catch the box (the roll only shows it off).
+// ---------------------------------------------------------------------------
+const LOOT_N = 24; // hats that roll past before yours
+const LOOT_SPIN = 3.6; // seconds of rolling
+const LOOT_FLY = 0.6; // (a new hat) seconds to fly onto your head, after half a second to admire it
+const LOOT_END = 6.4; // when the card slides away again
+const LOOT_GAP = 100; // (px between hats on the strip)
+const LOOT_RGB = { rare: '77,166,255', epic: '180,107,255', legendary: '255,200,61' };
+// the chance of a box each round: better until you have opened your first one
+const lootChance = () => (Number(saved.get('lootN', 0)) > 0 ? R.LOOT.chance : R.LOOT.first);
+
+function openLoot(e) {
+  const owned = R.lootOwned(saved.get('lootHats', ''));
+  const roll = R.lootRoll(Math.random(), Math.random(), owned);
+  if (roll.dupe) saved.set('tickets', String((Number(saved.get('tickets', 0)) || 0) + roll.tickets));
+  else {
+    saved.set('lootHats', [...owned, roll.hat].join(','));
+    saved.set('hat', roll.hat); // (a new one goes straight on: everybody else sees it too)
+    send('hat', { hat: roll.hat }).catch(() => {});
+  }
+  saved.set('lootN', String((Number(saved.get('lootN', 0)) || 0) + 1));
+  // the strip: hats picked by the same odds, yours, then a few more just past it
+  const items = [];
+  for (let i = 0; i < LOOT_N + 4; i++) items.push(i === LOOT_N ? roll.hat : R.lootRoll(Math.random(), Math.random()).hat);
+  loot = { ...roll, items, t: 0, last: -1, off: (Math.random() - 0.5) * 0.6, from: { x: e.x, y: e.y }, shown: false, worn: false };
+  rings.push({ x: e.x, y: e.y, r0: 16, r1: 180, life: 0.5, max: 0.5, color: '255,255,255' });
+}
+
+// how far along the strip has rolled: fast at first, then slower and slower onto your hat (it stops a little off
+// the middle, then settles onto it)
+function lootPos() {
+  const u = Math.min(1, loot.t / LOOT_SPIN);
+  if (u < 1) return (LOOT_N + loot.off) * (1 - Math.pow(1 - u, 4));
+  return LOOT_N + loot.off * Math.max(0, 1 - (loot.t - LOOT_SPIN) / 0.25);
+}
+
+// the card: over the bottom of the right-hand panel (the kill feed and its buttons), or on a tall screen just under
+// your arena; it slides in from the right and back out again
+function lootCard() {
+  const M = L.minis;
+  const r = L.portrait ? { x: (L.vw - 640) / 2, y: M.y + 4, w: 640, h: 226 } : { x: M.x, y: M.y + M.h - 226, w: M.w, h: 226 };
+  const inF = Math.min(1, loot.t / 0.3);
+  const outF = Math.min(1, Math.max(0, (loot.t - LOOT_END) / 0.35));
+  const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
+  r.x += (L.vw - r.x + 40) * (1 - slide);
+  return r;
+}
+
+// where your hat sits on screen (it flies there)
+function hatSpot(a) {
+  const A = L.arena;
+  return { x: A.x + a.player.x * A.s, y: A.y + (a.player.y - 30) * A.s, size: 36 * A.s };
+}
+
+function lootFrame(a, dt) {
+  if (!loot) return;
+  loot.t += dt;
+  // the strip clicks as each hat goes past
+  const i = Math.round(lootPos());
+  if (loot.t < LOOT_SPIN && i !== loot.last) {
+    loot.last = i;
+    S.sfx('lootTick');
+  }
+  const rar = R.LOOT_RARITY[loot.rarity];
+  if (!loot.shown && loot.t >= LOOT_SPIN) {
+    // it stops: a fanfare as big as its rarity
+    loot.shown = true;
+    S.sfx(loot.rarity === 'legendary' ? 'lootLegend' : loot.rarity === 'epic' ? 'lootEpic' : 'lootRare');
+    const c = lootCard();
+    const big = loot.rarity === 'legendary';
+    screenFx.burst(c.x + c.w / 2, c.y + c.h / 2, big ? 44 : loot.rarity === 'epic' ? 30 : 20, [rar.color, '#ffffff', '#ffe14d'], { layer: 'screen', speed: big ? 560 : 400, life: big ? 1.1 : 0.8, emoji: '✨' });
+    if (big) screenFx.flash = Math.max(screenFx.flash, 0.5);
+    if (!a.alive) {
+      loot.worn = true;
+      a.hat = loot.hat;
+    }
+  }
+  if (!loot.dupe && !loot.worn && loot.t >= LOOT_SPIN + 0.5 + LOOT_FLY) {
+    // it lands on your head
+    loot.worn = true;
+    a.hat = loot.hat;
+    fx.burst(a.player.x, a.player.y - 34, 22, [rar.color, '#ffffff'], { speed: 340, emoji: '✨' });
+    rings.push({ x: a.player.x, y: a.player.y - 30, r0: 10, r1: 140, life: 0.5, max: 0.5, color: LOOT_RGB[loot.rarity] });
+    S.sfx('pick');
+  }
+  if (loot.t >= LOOT_END + 0.35) loot = null;
+}
+
+function drawLoot(t, k) {
+  if (!loot) return;
+  const a = arena;
+  const c = lootCard();
+  const rar = R.LOOT_RARITY[loot.rarity];
+  const rgb = LOOT_RGB[loot.rarity];
+  const shown = loot.t >= LOOT_SPIN;
+  const since = loot.t - LOOT_SPIN;
+  hits.unshift({ x: c.x, y: c.y, w: c.w, h: c.h, fn: () => {} }); // (a click on the card does nothing underneath)
+  panel(ctx, c.x, c.y, c.w, c.h, { r: 20, fill: '#160a30', line: shown ? rar.color : '#b46bff', glow: shown ? `rgba(${rgb},${0.6 + 0.3 * Math.sin(t * 8)})` : 'rgba(180,107,255,0.5)' });
+  // the box, shaking while it rolls; the rarity's name once it stops
+  emo(ctx, k, '📦', c.x + 40, c.y + 36, 42, { rot: shown ? 0 : Math.sin(t * 34) * 0.14 });
+  if (shown) {
+    const pop = Math.min(1, since / 0.18);
+    text(ctx, rar.name + '!', c.x + c.w / 2, c.y + 36, 38 * (0.6 + 0.4 * pop) * (1 + Math.max(0, 0.25 - since) * 1.2), { color: rar.color });
+  }
+  // the strip, through a window
+  const wx = c.x + 14;
+  const wy = c.y + 70;
+  const ww = c.w - 28;
+  const wh = 104;
+  const cx = wx + ww / 2;
+  const cy = wy + wh / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath();
+  ctx.roundRect(wx, wy, ww, wh, 14);
+  ctx.fill();
+  ctx.clip();
+  const pos = lootPos();
+  const flying = !loot.dupe && since >= 0.5 && a && a.alive;
+  for (let i = Math.floor(pos - ww / 2 / LOOT_GAP) - 1; i <= Math.ceil(pos + ww / 2 / LOOT_GAP) + 1; i++) {
+    if (i < 0 || i >= loot.items.length) continue;
+    const id = loot.items[i];
+    const h = R.HATS[id];
+    const x = cx + (i - pos) * LOOT_GAP;
+    const edge = Math.min(1, Math.abs(x - cx) / (ww / 2));
+    const win = shown && i === LOOT_N;
+    let alpha = 1 - edge * edge * edge;
+    if (shown && !win) alpha *= Math.max(0.25, 1 - since * 3);
+    const s = win ? 1 + 0.28 * Math.sin(Math.min(1, since / 0.3) * Math.PI) + 0.1 * Math.min(1, since / 0.3) : 1;
+    const tc = LOOT_RGB[h.rarity];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (win) {
+      // light rays behind your hat
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(x, cy);
+      ctx.rotate(t * 1.6);
+      for (let r = 0; r < 8; r++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = `rgba(${tc},0.35)`;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-9, -80);
+        ctx.lineTo(9, -80);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    const tw = 88 * s;
+    ctx.fillStyle = `rgba(${tc},${win ? 0.5 : 0.28})`;
+    ctx.strokeStyle = `rgb(${tc})`;
+    ctx.lineWidth = win ? 4 : 3;
+    ctx.beginPath();
+    ctx.roundRect(x - tw / 2, cy - tw / 2, tw, tw, 14 * s);
+    ctx.fill();
+    ctx.stroke();
+    if (!(win && flying)) emo(ctx, k, h.icon, x, cy, 64 * s);
+    if (win && loot.dupe) emo(ctx, k, '🎟️', x + tw / 2 - 12, cy + tw / 2 - 12, 32);
+    ctx.restore();
+  }
+  ctx.restore();
+  // the marker: where your hat will stop
+  ctx.save();
+  ctx.fillStyle = '#ffe14d';
+  ctx.shadowColor = '#ffe14d';
+  ctx.shadowBlur = 10;
+  ctx.fillRect(cx - 2, wy + 6, 4, wh - 12);
+  for (const [y0, d] of [[wy - 2, 1], [wy + wh + 2, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 13, y0);
+    ctx.lineTo(cx + 13, y0);
+    ctx.lineTo(cx, y0 + d * 15);
+    ctx.fill();
+  }
+  ctx.restore();
+  // under it: the hat's name (it is new) or the tickets it paid (you had it already)
+  if (shown) {
+    const f = Math.min(1, since / 0.25);
+    if (loot.dupe) text(ctx, `+${loot.tickets} 🎟️`, c.x + c.w / 2, c.y + c.h - 26, 32 * f, { color: '#ffe14d' });
+    else text(ctx, `NEW! ${R.HATS[loot.hat].name}`, c.x + c.w / 2, c.y + c.h - 26, 28 * f, { color: '#ffffff' });
+  }
+  // the box flying in from where you caught it
+  if (loot.t < 0.3 && a) {
+    const f = loot.t / 0.3;
+    const A = L.arena;
+    const x0 = A.x + loot.from.x * A.s;
+    const y0 = A.y + loot.from.y * A.s;
+    emo(ctx, k, '📦', x0 + (c.x + 40 - x0) * f, y0 + (c.y + 36 - y0) * f - Math.sin(f * Math.PI) * 120, 60 - f * 18, { rot: f * 6 });
+  }
+  // (a new hat) it flies out of the strip and onto your head
+  if (flying && !loot.worn) {
+    const f = Math.min(1, (since - 0.5) / LOOT_FLY);
+    const e = f * f * (3 - 2 * f);
+    const to = hatSpot(a);
+    const mx = (cx + to.x) / 2;
+    const my = Math.min(cy, to.y) - 220;
+    const x = (1 - e) * (1 - e) * cx + 2 * (1 - e) * e * mx + e * e * to.x;
+    const y = (1 - e) * (1 - e) * cy + 2 * (1 - e) * e * my + e * e * to.y;
+    ctx.save();
+    ctx.shadowColor = rar.color;
+    ctx.shadowBlur = 24;
+    emo(ctx, k, R.HATS[loot.hat].icon, x, y, 72 + (to.size - 72) * e, { rot: (1 - e) * Math.PI * 2 });
+    ctx.restore();
+    if (Math.random() < 0.7) screenFx.burst(x, y, 1, [rar.color, '#ffffff'], { layer: 'screen', speed: 90, size: 6, life: 0.45 });
   }
 }
 
@@ -1865,6 +2089,7 @@ if (new URLSearchParams(location.search).has('test')) {
       return true;
     },
     arena: () => arena,
+    loot: () => loot, // (a loot box being opened at the side)
     pointer,
     fire: () => (wantFire = true),
     special: () => (wantSpecial = true),

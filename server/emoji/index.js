@@ -137,6 +137,7 @@ function attach(io, { isCodeTaken = () => false } = {}) {
     on('settings', (s) => game().setSettings(me, s));
     on('hero', ({ hero }) => game().setHero(me, hero));
     on('rename', ({ name }) => game().rename(me, name));
+    on('hat', ({ hat }) => game().setHat(me, hat));
     on('start', () => game().start(me));
     on('rematch', () => game().toLobby(me));
     on('target', (t) => game().setTarget(me, t));

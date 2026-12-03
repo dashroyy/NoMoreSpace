@@ -141,6 +141,16 @@ item roulette and the power-ups there that swap the music while they last. All t
   points, +3 for a win, +3 for ascending, 10 at most), kept on the device like the best score. Trade them for hats in
   the 🎩 Hats wardrobe on the home screen (Cap at 3 ... Crown at 70); the results say when a game wins you a new one.
   Hats show in the lobby, on the minis and on the podium; the server checks them and some robots wear them too.
+- **Loot boxes** 📦 (`LOOT`, `LOOT_RARITY`, `lootRoll`): the only way to get the 13 rare hats. In any mode, a round
+  may (25%; 60% until you have opened your first) send a box zipping across your sky 8 to 26 s in, on a wavy line,
+  for about 4 s: no magnet pulls it in, so you have to fly into it. Catch it and a strip of hats rolls on a card at
+  the side of the screen while you play (over the kill feed; on a tall screen, just under your arena), ticking as it
+  slows down onto yours: rare blue 70% (🐸 🌸 🧁 🍉 🪖 🍄), epic purple 25% (🦜 🐙 🎃 🦀), legendary gold 5%
+  (🔥 💎 🌈), each with its own fanfare. A new hat flies off the card onto your head (and the server shows it to
+  everybody at once: `setHat`); one you have already pays 🎟️ 3 / 6 / 15. Owned loot hats are kept on the device
+  (`lootHats`); they glow in their rarity's colour when worn, and legendary ones sparkle. The wardrobe shows them all
+  in their rarity's colour with the odds, the missing ones greyed out. Only your own arena gets boxes (the robots'
+  arenas on the server never do), and they change nothing in the game.
 - **Tougher later, to match the treasure:** enemy health climbs 42% per tier, bosses get +7% health per tier and
   attack faster from tier 3. In robot simulations about 3.3 of 8 robots ascend in Full (3.4 before relics) and 2.6 in
   Extended (2.25 before).

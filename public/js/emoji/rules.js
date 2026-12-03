@@ -574,8 +574,53 @@
     grad: { icon: '🎓', name: 'Graduate', tickets: 35 },
     helmet: { icon: '⛑️', name: 'Rescue Helmet', tickets: 50 },
     crown: { icon: '👑', name: 'Crown', tickets: 70 },
+    // the rare ones: only from loot boxes 📦 (see LOOT)
+    frog: { icon: '🐸', name: 'Frog Friend', loot: true, rarity: 'rare' },
+    blossom: { icon: '🌸', name: 'Blossom', loot: true, rarity: 'rare' },
+    cupcake: { icon: '🧁', name: 'Cupcake', loot: true, rarity: 'rare' },
+    melon: { icon: '🍉', name: 'Melon Slice', loot: true, rarity: 'rare' },
+    army: { icon: '🪖', name: 'Battle Helmet', loot: true, rarity: 'rare' },
+    shroom: { icon: '🍄', name: 'Toadstool', loot: true, rarity: 'rare' },
+    parrot: { icon: '🦜', name: 'Pirate Parrot', loot: true, rarity: 'epic' },
+    octopus: { icon: '🐙', name: 'Octo Hat', loot: true, rarity: 'epic' },
+    pumpkin: { icon: '🎃', name: 'Pumpkin Head', loot: true, rarity: 'epic' },
+    crab: { icon: '🦀', name: 'Crab Hat', loot: true, rarity: 'epic' },
+    fire: { icon: '🔥', name: 'Hot Head', loot: true, rarity: 'legendary' },
+    diamond: { icon: '💎', name: 'Diamond', loot: true, rarity: 'legendary' },
+    rainbow: { icon: '🌈', name: 'Rainbow', loot: true, rarity: 'legendary' },
   };
-  const HAT_IDS = Object.keys(HATS);
+  const HAT_IDS = Object.keys(HATS).filter((id) => !HATS[id].loot); // (won with tickets, in order)
+  const LOOT_HAT_IDS = Object.keys(HATS).filter((id) => HATS[id].loot);
+
+  // Loot boxes 📦 (user: "rare cosmetic loot boxes ... the only way to get the rare ones ... players have to quickly
+  // react to grab them and it rolls the cosmetic on the side"). Now and then one zips across your sky for a few
+  // seconds: catch it and a rare hat rolls at the side of the screen while you play. Only your own arena gets them
+  // (`loot`: the chance per round; the robots' arenas have none), in every mode, as they change nothing in the game.
+  // A roll picks the rarity by its odds, then one of its hats; one you already have turns into tickets instead.
+  const LOOT = { chance: 0.25, first: 0.6, after: [8, 26], life: 5.5, speed: 165, reach: 34 };
+  const LOOT_RARITY = {
+    rare: { odds: 0.7, color: '#4da6ff', tickets: 3, name: 'RARE' },
+    epic: { odds: 0.25, color: '#b46bff', tickets: 6, name: 'EPIC' },
+    legendary: { odds: 0.05, color: '#ffc83d', tickets: 15, name: 'LEGENDARY' },
+  };
+  function lootRoll(r1, r2, owned = []) {
+    let left = r1;
+    let rarity = 'rare';
+    for (const [id, d] of Object.entries(LOOT_RARITY)) {
+      rarity = id;
+      if ((left -= d.odds) < 0) break;
+    }
+    const pool = LOOT_HAT_IDS.filter((id) => HATS[id].rarity === rarity);
+    const hat = pool[Math.min(pool.length - 1, Math.floor(Math.max(0, r2) * pool.length))];
+    const dupe = owned.includes(hat);
+    return { hat, rarity, dupe, tickets: dupe ? LOOT_RARITY[rarity].tickets : 0 };
+  }
+  // the loot hats someone owns, from what their browser saved ("frog,fire"): anything unknown is dropped
+  function lootOwned(saved) {
+    return String(saved || '')
+      .split(',')
+      .filter((id, i, all) => own(HATS, id) && HATS[id].loot && all.indexOf(id) === i);
+  }
   // tickets for one game: one for playing, more for points, for winning and for ascending
   function ticketsFor({ score = 0, rank = 99, ascended = false } = {}) {
     return Math.min(10, 1 + Math.floor(Math.max(0, score) / 50000) + (rank === 1 ? 3 : 0) + (ascended ? 3 : 0));
@@ -600,8 +645,9 @@
   // The arena
   // ---------------------------------------------------------------------------
   class Arena {
-    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false, nightmare = false } = {}) {
+    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false, nightmare = false, loot = 0 } = {}) {
       this.random = random;
+      this.lootChance = clamp(Number(loot) || 0, 0, 1); // (a loot box's chance each round: only a player's own arena)
       this.nightmare = !!nightmare; // Nightmare mode (see NIGHTMARE): Classic's rules, made far harder
       this.classic = !!classic || this.nightmare; // Classic mode (see CLASSIC)
       this.mutator = !this.classic && own(MUTATORS, mutator) ? mutator : null;
@@ -641,6 +687,7 @@
       this.spin = null; // a lucky box spinning: { t, dur, item, luck }
       this.standing = null; // where you are in the match ({ place, of }: whoever runs the arena keeps it up to date)
       this.crushT = 0;
+      this.lootT = null; // seconds until this round's loot box comes by (none: null)
       this.effects = {}; // name -> seconds left (fog, mirror, slow, overdrive, magnet, burger, unicorn)
       this.chain = 0;
       this.chainT = 0;
@@ -739,6 +786,8 @@
       this.spawnT = {};
       this.shop = this.classic ? [] : shopFor(i, tier);
       this.handT = 2;
+      // will a loot box come by this round, and when? (see LOOT)
+      this.lootT = this.lootChance && this.random() < this.lootChance ? this.rand(LOOT.after[0], LOOT.after[1]) : null;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
       if (this.relics.piggy) {
         this.coins += 6;
@@ -1546,6 +1595,14 @@
             this.pooT = 1.4;
             if (this.enemies.filter((e) => e.kind === 'poo').length < 10) this.spawn('poo');
           }
+        }
+      }
+      // a loot box comes by (see LOOT)
+      if (this.lootT != null && (this.phase === 'wave' || this.phase === 'boss') && this.alive) {
+        this.lootT -= dt;
+        if (this.lootT <= 0) {
+          this.lootT = null;
+          this.spawnLoot();
         }
       }
       this.spawnExtras(dt);
@@ -2906,11 +2963,38 @@
 
     // ---- loot ----
 
+    // a loot box 📦 comes in from one side and zips across on a wavy path: catch it before it gets away (see LOOT)
+    spawnLoot() {
+      const left = this.random() < 0.5;
+      const y = this.rand(150, 400);
+      const k = { id: this.nextId++, kind: 'loot', x: left ? -30 : FIELD.w + 30, y, y0: y, vx: (left ? 1 : -1) * LOOT.speed, vy: 0, t: 0, life: LOOT.life, wob: this.rand(0, 6) };
+      this.pickups.push(k);
+      this.emit({ type: 'lootIn', x: left ? 40 : FIELD.w - 40, y });
+      this.emit({ type: 'sfx', name: 'lootIn' });
+      return k;
+    }
+
+    // caught it: whoever runs the arena rolls the hat (it lives in the player's own browser)
+    grabLoot(k) {
+      k.gone = true;
+      this.emit({ type: 'loot', x: k.x, y: k.y });
+      this.emit({ type: 'sfx', name: 'lootGrab' });
+      this.burst({ x: k.x, y: k.y, kind: 'loot' }, 20);
+    }
+
     updatePickups(dt) {
       const p = this.player;
       const magnet = this.effects.magnet ? 900 : 80 + (this.passives.magnet || 0) * 35;
       for (const k of this.pickups) {
         k.t += dt;
+        if (k.kind === 'loot') {
+          // (no magnet pulls it in: you have to go and get it)
+          k.x += k.vx * dt;
+          k.y = k.y0 + Math.sin(k.t * 3 + k.wob) * 60;
+          if (this.alive && !this.docked && Math.hypot(k.x - p.x, k.y - p.y) < PLAYER.r + LOOT.reach) this.grabLoot(k);
+          if (k.t > k.life || k.x < -60 || k.x > FIELD.w + 60) k.gone = true;
+          continue;
+        }
         if (k.kind === 'hand') {
           if (Math.hypot(k.x - p.x, k.y - p.y) < 44) this.collect(k);
           if (k.t > k.life) k.gone = true;
@@ -3178,7 +3262,7 @@
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
-    RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor,
+    RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };

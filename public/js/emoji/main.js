@@ -27,11 +27,13 @@ const modeButtons = (on, { disabled = false } = {}) =>
   MODES.map(([id, icon, name, line]) => `<button data-mode="${id}" class="mode${on === id ? ' on' : ''}" aria-pressed="${on === id}" ${disabled ? 'disabled' : ''}><span class="big">${icon}</span><b>${name}</b><span>${line}</span></button>`).join('');
 let shown = null;
 
-// hats: won with tickets 🎟️ (every game pays out some), worn just for fun
+// hats: won with tickets 🎟️ (every game pays out some), or the rare ones from loot boxes 📦; worn just for fun
 const tickets = () => Number(saved.get('tickets', 0)) || 0;
+const lootHats = () => R.lootOwned(saved.get('lootHats', ''));
+const hasHat = (id) => R.own(R.HATS, id) && (R.HATS[id].loot ? lootHats().includes(id) : tickets() >= R.HATS[id].tickets);
 const myHat = () => {
   const h = saved.get('hat', '');
-  return R.own(R.HATS, h) && tickets() >= R.HATS[h].tickets ? h : null;
+  return hasHat(h) ? h : null;
 };
 // a face (in the page) with its hat on top
 const withHat = (icon, hatId) => (R.own(R.HATS, hatId) ? `<span class="face-wrap">${icon}<span class="hat">${R.HATS[hatId].icon}</span></span>` : icon);
@@ -218,6 +220,7 @@ function wardrobe() {
   const m = $('#modal');
   const have = tickets();
   const cur = myHat();
+  const owned = lootHats();
   const next = R.HAT_IDS.find((id) => R.HATS[id].tickets > have);
   m.hidden = false;
   m.innerHTML = `<div class="sheet wardrobe" role="dialog" aria-label="Hats">
@@ -237,6 +240,19 @@ function wardrobe() {
       }).join('')}
     </div>
     <p class="hint">🎟️ Every game wins tickets: more for big scores, a win 🏆 and ascending 🗿</p>
+    <h3 class="ward-loot">📦 Loot box hats <span>${owned.length} / ${R.LOOT_HAT_IDS.length}</span></h3>
+    <div class="hats">
+      ${R.LOOT_HAT_IDS.map((id) => {
+        const h = R.HATS[id];
+        const ok = owned.includes(id);
+        const rar = R.LOOT_RARITY[h.rarity];
+        return `<button class="hat-pick loot${cur === id ? ' on' : ''}${ok ? '' : ' locked'}" data-hat="${id}" style="--rar:${rar.color}" ${ok ? '' : 'disabled'}><span class="big">${h.icon}</span>${ok ? esc(h.name) : rar.name}</button>`;
+      }).join('')}
+    </div>
+    <div class="loot-odds">${Object.values(R.LOOT_RARITY)
+      .map((r) => `<span style="--rar:${r.color}">${r.name} ${Math.round(r.odds * 100)}%</span>`)
+      .join('')}</div>
+    <p class="hint">📦 The only way to get these: catch a loot box when one flies past in a game. Got it already? 🎟️ instead.</p>
   </div>`;
   $('.x', m).addEventListener('click', () => (m.hidden = true));
   m.onclick = (e) => e.target === m && (m.hidden = true);
@@ -422,6 +438,7 @@ function wikiPage(tab) {
     card('✨', 'Graze', `+${R.SCORE.graze} for every bullet that only just misses`),
     card('💣', 'Bomb', `+${R.SCORE.bombBullet} for every bullet a smart bomb wipes out`),
     card('🎟️', 'Tickets', 'Every game wins tickets for hats 🎩: more for big scores, a win and ascending'),
+    card('📦', 'Loot box', `Grab it before it flies away: a rare hat ${Object.values(R.LOOT_RARITY).map((r) => `${r.name.toLowerCase()} ${Math.round(r.odds * 100)}%`).join(' · ')}`),
   ].join('');
 }
 
@@ -460,6 +477,7 @@ function howTo() {
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
       <div><span class="big">🎰🍀</span><b>Lucky boxes</b><span>Behind? Luckier boxes: 🍔 giant, 🦄 rainbow, ⚡ zaps the leader.</span></div>
+      <div><span class="big">📦🐸</span><b>Loot boxes</b><span>One flies past now and then: grab it quick for a rare hat!</span></div>
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
       <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability. X fires a smart bomb.</span></div>
       <div><span class="big">🧰😈</span><b>Treasure</b><span>Bosses drop a chest: pick a relic. Deals are big, at a price.</span></div>

@@ -2156,3 +2156,96 @@ test('danger colours: whatever can hurt you wears the red outline, warnings are 
   assert.ok(!/red line/i.test(rules) && !/red line/i.test(main), 'the words say yellow too');
   assert.ok(main.includes('<b>Danger colours</b>') && main.includes('🔴 A red glow means it hurts you'), 'How to play and the wiki');
 });
+
+// ---------------------------------------------------------------------------
+// Loot boxes 📦: now and then one zips across your sky; catch it and a rare hat rolls at the side of the screen
+// ---------------------------------------------------------------------------
+test('loot boxes: rare hats only come from a box you catch; it zips past by itself, a dupe pays tickets, robots get none', () => {
+  // the hats: the ticket ones are as they were, the loot ones are only in boxes
+  assert.ok(R.LOOT_HAT_IDS.length >= 10);
+  for (const id of R.LOOT_HAT_IDS) assert.ok(R.HATS[id].icon && R.HATS[id].name && R.LOOT_RARITY[R.HATS[id].rarity] && !R.HATS[id].tickets, id);
+  assert.ok(!R.HAT_IDS.some((id) => R.HATS[id].loot), 'tickets never buy a loot hat');
+  for (const r of Object.keys(R.LOOT_RARITY)) assert.ok(R.LOOT_HAT_IDS.some((id) => R.HATS[id].rarity === r), r);
+  // the odds add up, and the rolls follow them
+  assert.ok(Math.abs(Object.values(R.LOOT_RARITY).reduce((s, r) => s + r.odds, 0) - 1) < 1e-9);
+  const rnd = seeded(5);
+  const n = { rare: 0, epic: 0, legendary: 0 };
+  for (let i = 0; i < 20000; i++) n[R.lootRoll(rnd(), rnd()).rarity]++;
+  for (const [r, d] of Object.entries(R.LOOT_RARITY)) assert.ok(Math.abs(n[r] / 20000 - d.odds) < 0.015, `${r}: ${n[r]}`);
+  assert.strictEqual(R.lootRoll(0, 0).rarity, 'rare');
+  const legend = R.LOOT_HAT_IDS.filter((id) => R.HATS[id].rarity === 'legendary').pop();
+  assert.deepStrictEqual(R.lootRoll(0.999, 0.999), { hat: legend, rarity: 'legendary', dupe: false, tickets: 0 });
+  assert.deepStrictEqual(R.lootRoll(0.999, 0.999, [legend]), { hat: legend, rarity: 'legendary', dupe: true, tickets: R.LOOT_RARITY.legendary.tickets });
+  // what a browser saved: anything odd is dropped, and nothing counts twice
+  assert.deepStrictEqual(R.lootOwned('frog,__proto__,top,frog,fire,'), ['frog', 'fire']);
+  assert.deepStrictEqual(R.lootOwned(null), []);
+
+  // a round with a box in it: it comes by some seconds in
+  const a = new R.Arena({ random: seeded(9), hero: 'classic', loot: 1 });
+  a.startRound(1, 1);
+  assert.ok(a.lootT >= R.LOOT.after[0] && a.lootT <= R.LOOT.after[1], 'it comes by in the middle of the round');
+  a.enemies = [];
+  a.spawnT = { poo: 99, germ: 99 };
+  const p = a.player;
+  p.x = R.FIELD.w / 2;
+  p.y = R.FIELD.h - 60;
+  a.lootT = 0.03;
+  a.drain();
+  for (let i = 0; i < 3; i++) a.update(1 / 60, { x: p.x, y: p.y });
+  const box = a.pickups.find((k) => k.kind === 'loot');
+  assert.ok(box && a.lootT === null, 'one box, once');
+  assert.ok(a.drain().some((e) => e.type === 'lootIn'));
+  // it zips across on a wavy line (no magnet pulls it in) and gets away if nobody catches it
+  a.effects.magnet = 10;
+  const x0 = box.x;
+  a.updatePickups(1);
+  assert.ok(Math.abs(box.x - x0 - box.vx * 1) < 1e-6 && Math.abs(box.y - box.y0) <= 60, 'it keeps to its own path');
+  for (let i = 0; i < 60; i++) a.updatePickups(0.1);
+  assert.ok(box.gone && !a.drain().some((e) => e.type === 'loot'), 'too slow: it got away');
+  // fly into it and it's yours
+  a.pickups = [];
+  const b2 = a.spawnLoot();
+  p.x = b2.x + 10;
+  p.y = b2.y;
+  a.drain();
+  a.updatePickups(1 / 60);
+  assert.ok(b2.gone);
+  const ev = a.drain();
+  assert.ok(ev.some((e) => e.type === 'loot') && ev.some((e) => e.type === 'sfx' && e.name === 'lootGrab'));
+  // ... but not when you are out
+  a.pickups = [];
+  const b3 = a.spawnLoot();
+  p.x = b3.x;
+  p.y = b3.y;
+  a.alive = false;
+  a.updatePickups(1 / 60);
+  assert.ok(!b3.gone);
+
+  // no box at all unless the arena asks for them: the robots' arenas (on the server) don't
+  const plain = new R.Arena({ random: seeded(9), hero: 'classic' });
+  plain.startRound(1, 1);
+  assert.strictEqual(plain.lootT, null);
+  const g = new EmojiGame('LOOT', { random: seeded(71) });
+  const h = g.addPlayer('Host', 'classic', 'top');
+  g.addBot(h.id);
+  g.start(h.id, 0);
+  g.tick(8000);
+  for (const bot of g.players.filter((q) => q.isBot)) assert.strictEqual(bot.arena.lootChance, 0);
+  assert.ok(!g.players.some((q) => q.isBot && R.HATS[q.hat]?.loot), 'robots never wear a loot hat');
+  // a new hat goes straight on, in the middle of a match, and everybody sees it (junk is turned away)
+  g.setHat(h.id, 'fire');
+  assert.strictEqual(g.viewFor(h.id).players.find((q) => q.id === h.id).hat, 'fire');
+  g.setHat(h.id, '__proto__');
+  assert.strictEqual(h.hat, null);
+
+  // the page: the box's odds of coming by, the roll at the side, the wardrobe, the sounds and the words
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  const server = fs.readFileSync(path.join(ROOT, 'server/emoji/index.js'), 'utf8');
+  assert.ok(game.includes('loot: lootChance()') && game.includes("case 'loot':") && game.includes('R.lootRoll(Math.random(), Math.random(), owned)'));
+  assert.ok(game.includes("saved.set('lootHats'") && game.includes("send('hat', { hat: roll.hat })") && game.includes('function drawLoot'));
+  assert.ok(main.includes('R.LOOT_HAT_IDS.map') && main.includes('<b>Loot boxes</b>') && /HATS\[id\]\.loot \? lootHats\(\)\.includes\(id\)/.test(main));
+  for (const s of ['lootIn', 'lootGrab', 'lootTick', 'lootRare', 'lootEpic', 'lootLegend']) assert.ok(sound.includes(`  ${s}: () =>`), s);
+  assert.ok(server.includes("on('hat', ({ hat }) => game().setHat(me, hat));"));
+});

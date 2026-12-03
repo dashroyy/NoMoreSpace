@@ -552,6 +552,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.restore();
     } else if (q.kind === 'chest') drawChest(ctx, k, q, t);
     else if (q.kind === 'shrine') drawShrine(ctx, k, q, t, a, fade);
+    else if (q.kind === 'loot') drawLootBox(ctx, k, q, t);
   }
 
   // ---- enemies ----
@@ -1013,6 +1014,38 @@ function drawShrine(ctx, k, q, t, a, fade) {
   }
 }
 
+// A loot box 📦 zipping past: a magic shimmer (cyan to violet: never the danger colours), turning rays of light and
+// sparkles round it, blinking when it is about to get away
+function drawLootBox(ctx, k, q, t) {
+  const hue = 195 + 75 * (0.5 + 0.5 * Math.sin(t * 5 + q.id));
+  const lf = q.life - q.t < 1.5 ? 0.35 + 0.65 * Math.abs(Math.sin(t * 14)) : 1;
+  ctx.save();
+  ctx.globalAlpha = lf;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(q.x, q.y);
+  ctx.rotate(t * 1.5);
+  ctx.fillStyle = `hsla(${hue},100%,72%,0.18)`;
+  for (let i = 0; i < 8; i++) {
+    ctx.rotate(Math.PI / 4);
+    ctx.beginPath();
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(0, -84);
+    ctx.lineTo(8, 0);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.globalAlpha = lf;
+  ctx.shadowColor = `hsl(${hue},100%,70%)`;
+  ctx.shadowBlur = 28;
+  emo(ctx, k, '📦', q.x, q.y, 58 * (1 + Math.sin(t * 9) * 0.06), { rot: Math.sin(t * 7 + q.id) * 0.2 });
+  ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    const a0 = t * 4 + (i * Math.PI * 2) / 3;
+    emo(ctx, k, '✨', q.x + Math.cos(a0) * 46, q.y + Math.sin(a0) * 38, 18 + Math.sin(t * 9 + i) * 4, { alpha: lf });
+  }
+}
+
 function drawBomb(ctx, k, e, t) {
   if (e.stage === 'fuse') {
     // 🟡 still fizzing, so harmless (shoot it!), but the yellow zone shows how far its blast will reach, filling in
@@ -1435,8 +1468,25 @@ function drawPlayer(ctx, k, a, t) {
   if (G > 1.05) emo(ctx, k, '🍔', p.x + 30 * G, p.y - 34 * G + Math.sin(t * 5) * 3, 22 * G, { rot: Math.sin(t * 3) * 0.2, alpha: ending ? 0.4 : 1 });
   // (Nightmare) only the dot in the middle can be hit: show it, and a faint ring where bullets graze
   if (a.nightmare && a.alive) drawHitDot(ctx, p, t);
-  // your hat (just for looks)
-  if (a.hat && R.HATS[a.hat]) emo(ctx, k, R.HATS[a.hat].icon, p.x + Math.sin(p.tilt) * 26 * G, p.y - 30 * G + rc * 5 + Math.sin(t * 4) * 2 - sq * 8, 36 * G, { rot: p.tilt * 1.2 });
+  // your hat (just for looks; a rare one from a loot box glows in its rarity's colour, a legendary one sparkles)
+  if (a.hat && R.HATS[a.hat]) {
+    const hx = p.x + Math.sin(p.tilt) * 26 * G;
+    const hy = p.y - 30 * G + rc * 5 + Math.sin(t * 4) * 2 - sq * 8;
+    const rar = R.LOOT_RARITY[R.HATS[a.hat].rarity];
+    ctx.save();
+    if (rar) {
+      ctx.shadowColor = rar.color;
+      ctx.shadowBlur = 14 + Math.sin(t * 5) * 6;
+    }
+    emo(ctx, k, R.HATS[a.hat].icon, hx, hy, 36 * G, { rot: p.tilt * 1.2 });
+    ctx.restore();
+    if (R.HATS[a.hat].rarity === 'legendary') {
+      for (let i = 0; i < 2; i++) {
+        const f = (t * 0.9 + i / 2) % 1;
+        emo(ctx, k, '✨', hx + Math.sin(i * 2.4 + t) * 22 * G, hy - 6 - f * 26, 14 * G * (1 - f * 0.5), { alpha: 1 - f });
+      }
+    }
+  }
   if (a.alive) {
     // your hearts, right under you (no need to look at the panel), and any sabotage messing with your controls
     if (a.hearts < a.maxHearts || p.inv > 0) {

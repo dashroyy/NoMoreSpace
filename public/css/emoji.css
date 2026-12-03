@@ -1503,3 +1503,43 @@ body[data-screen='game'] .mute {
   font-weight: 800;
   color: #ff9aa8;
 }
+/* the loot box hats 📦: each in its rarity's colour; the ones you don't have yet show dimmed */
+.ward-loot {
+  margin: 26px 0 12px;
+}
+.ward-loot span {
+  color: var(--soft);
+  font-size: 0.8em;
+}
+.hat-pick.loot {
+  border-color: var(--rar);
+  background: color-mix(in srgb, var(--rar) 16%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--rar) 45%, transparent);
+  color: var(--rar);
+}
+.hat-pick.loot.on {
+  background: color-mix(in srgb, var(--rar) 34%, transparent);
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 18px var(--rar);
+}
+.hat-pick.loot.locked {
+  opacity: 0.5;
+  box-shadow: none;
+}
+.hat-pick.loot.locked .big {
+  filter: grayscale(1) brightness(0.55);
+}
+.loot-odds {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.loot-odds span {
+  padding: 6px 14px;
+  border: 2px solid var(--rar);
+  border-radius: 999px;
+  color: var(--rar);
+  font-size: 20px;
+  font-weight: 800;
+}

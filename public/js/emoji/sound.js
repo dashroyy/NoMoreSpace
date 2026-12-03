@@ -264,6 +264,30 @@ const SFX = {
     noise(1.6, 0.5, 380, 0.08);
     tone(70, 30, 1.4, 'sine', 0.4, 0.08);
   },
+  // loot boxes: a twinkle you can't miss when one comes by, a pop when you catch it, the strip clicking past, and a
+  // bigger reveal for each rarity
+  lootIn: () => {
+    [1568, 2093, 2637, 3136, 2637, 3136].forEach((f, i) => tone(f, f * 1.01, 0.14, 'triangle', 0.09, i * 0.06));
+    tone(1046, 2093, 0.3, 'sine', 0.06, 0.1);
+  },
+  lootGrab: () => {
+    tone(300, 1200, 0.12, 'square', 0.1);
+    noise(0.1, 0.25, 5000);
+    [1318, 1760, 2637].forEach((f, i) => tone(f, f, 0.12, 'triangle', 0.08, 0.06 + i * 0.05));
+  },
+  lootTick: () => tone(r(2200, 2400), 1900, 0.025, 'square', 0.04),
+  lootRare: () => [784, 988, 1318].forEach((f, i) => tone(f, f, 0.22, 'triangle', 0.1, i * 0.07)),
+  lootEpic: () => {
+    [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, f * 1.005, 0.25, 'square', 0.055, i * 0.06));
+    [1046, 1318, 1568].forEach((f) => tone(f, f, 0.6, 'triangle', 0.07, 0.32));
+  },
+  lootLegend: () => {
+    tone(110, 55, 0.5, 'sine', 0.35);
+    noise(0.4, 0.3, 1800);
+    [392, 523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, f * 1.01, 0.3, 'square', 0.055, 0.08 + i * 0.06));
+    [1046, 1318, 1568, 2093].forEach((f) => tone(f, f, 1.2, 'triangle', 0.08, 0.6));
+    for (let i = 0; i < 8; i++) tone(r(2400, 3600), 4000, 0.1, 'sine', 0.035, 0.6 + i * 0.09);
+  },
   go: () => [523, 784, 1046].forEach((f) => tone(f, f, 0.5, 'triangle', 0.15)),
   rumble: () => {
     tone(60, 30, 2.5, 'sawtooth', 0.18);
@@ -374,9 +398,9 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['thunder', 'bigwin', 'grow', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
 const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { reel: 0.03, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { reel: 0.03, lootTick: 0.025, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {
