@@ -2767,6 +2767,50 @@ export class Fx {
     if (this.parts.length > 900) this.parts.splice(0, this.parts.length - 900);
   }
 
+  // ---- the effects kit: sparks, smoke, flares and confetti (on top of the classic dots and emoji) ----
+  // sparks: thin bright streaks of light that fly out and slow hard (impacts, kills); `dir` aims them, `spread` fans
+  sparks(x, y, n, color, { speed = 420, life = 0.32, dir = null, spread = Math.PI * 2, width = 2.5, layer = 'arena' } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = dir == null ? Math.random() * Math.PI * 2 : dir + (Math.random() - 0.5) * spread;
+      const v = speed * (0.45 + Math.random() * 0.55);
+      const l = life * (0.6 + Math.random() * 0.4);
+      this.parts.push({ k: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: l, max: l, c: color, s: width, layer });
+    }
+    this.cap();
+  }
+
+  // smoke: soft puffs that swell, drift up and fade (`color` as 'r,g,b')
+  smoke(x, y, n, { color = '255,255,255', size = 16, life = 0.6, speed = 60, alpha = 0.3, layer = 'arena' } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.3 + Math.random() * 0.7);
+      const l = life * (0.7 + Math.random() * 0.5);
+      this.parts.push({ k: 'smoke', x: x + Math.cos(a) * size * 0.3, y: y + Math.sin(a) * size * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 25, life: l, max: l, c: color, s: size * (0.7 + Math.random() * 0.6), o: alpha, layer });
+    }
+    this.cap();
+  }
+
+  // a flare: a four-pointed star of light that flashes up and is gone (the moment of impact; `color` as 'r,g,b')
+  flare(x, y, size, color = '255,255,255', { life = 0.2, layer = 'arena' } = {}) {
+    this.parts.push({ k: 'flare', x, y, vx: 0, vy: 0, life, max: life, c: color, s: size, r: Math.random() * 0.8, layer });
+    this.cap();
+  }
+
+  // confetti: little paper rectangles that burst up, tumble and flutter down
+  confetti(x, y, n, colors, { speed = 520, life = 1.6, layer = 'arena' } = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.7;
+      const v = speed * (0.35 + Math.random() * 0.65);
+      const l = life * (0.7 + Math.random() * 0.5);
+      this.parts.push({ k: 'confetti', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: l, max: l, c: colors[i % colors.length], s: 8 + Math.random() * 6, r: Math.random() * 6, spin: (Math.random() - 0.5) * 14, flip: 7 + Math.random() * 9, wob: Math.random() * 6, layer });
+    }
+    this.cap();
+  }
+
+  cap() {
+    if (this.parts.length > 1100) this.parts.splice(0, this.parts.length - 1100);
+  }
+
   // an enemy that was just killed: its emoji pops up, spins and falls away
   corpse(x, y, icon, size, { life = 0.55, grow = 0, spin = null, vy = -260, gravity = true } = {}) {
     this.parts.push({ x, y, vx: (Math.random() - 0.5) * 160, vy, life, max: life, c: '#fff', s: 0, e: icon, size, spin: spin ?? (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 6), grow, ghost: !gravity, r: 0, layer: 'arena' });
@@ -2781,13 +2825,30 @@ export class Fx {
       p.life -= dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      if (!p.ghost) p.vy += 500 * dt;
-      p.vx *= Math.pow(0.3, dt);
+      if (p.k === 'spark') {
+        // (air drag, hard: they shoot out and stop; a little gravity bends them)
+        const d = Math.pow(0.015, dt);
+        p.vx *= d;
+        p.vy = p.vy * d + 220 * dt;
+      } else if (p.k === 'smoke') {
+        p.vx *= Math.pow(0.15, dt);
+        p.vy = p.vy * Math.pow(0.3, dt) - 18 * dt;
+      } else if (p.k === 'confetti') {
+        // (paper: it flies up, then floats down slowly, swaying)
+        p.vx *= Math.pow(0.12, dt);
+        p.vy = Math.min(p.vy + 700 * dt, 95);
+        p.x += Math.sin((p.max - p.life) * 5 + p.wob) * 50 * dt;
+      } else if (p.k !== 'flare') {
+        if (!p.ghost) p.vy += 500 * dt;
+        p.vx *= Math.pow(0.3, dt);
+      }
     }
     this.parts = this.parts.filter((p) => p.life > 0);
     for (const f of this.texts) {
       f.life -= dt;
-      f.y -= 50 * dt;
+      // (it jumps up, then settles: fast, slowing)
+      f.vy = (f.vy ?? 130) * Math.pow(0.06, dt);
+      f.y -= f.vy * dt;
     }
     this.texts = this.texts.filter((f) => f.life > 0);
     this.flash = Math.max(0, this.flash - dt * 2.5);
@@ -2795,9 +2856,34 @@ export class Fx {
   }
 
   draw(ctx, k, layer) {
+    let glow = false;
     for (const p of this.parts) {
       if (p.layer !== layer) continue;
       const a = p.life / p.max;
+      if (p.k === 'spark' || p.k === 'flare') {
+        glow = true; // (drawn below, as light)
+        continue;
+      }
+      if (p.k === 'smoke') {
+        ctx.globalAlpha = p.o * a * a;
+        ctx.fillStyle = `rgb(${p.c})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.s * (1 + (1 - a) * 1.8), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      if (p.k === 'confetti') {
+        const age = p.max - p.life;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.r + p.spin * age);
+        ctx.scale(1, Math.cos(age * p.flip)); // (a flat piece of paper turning over)
+        ctx.globalAlpha = Math.min(1, a * 4);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(-p.s / 2, -p.s * 0.3, p.s, p.s * 0.6);
+        ctx.restore();
+        continue;
+      }
       if (p.e && p.size) {
         // a corpse: the enemy itself spinning away, shrinking (or a boss swelling up before it bursts)
         const age = p.max - p.life;
@@ -2812,10 +2898,62 @@ export class Fx {
       }
     }
     ctx.globalAlpha = 1;
+    if (glow) {
+      // light: sparks and flares add up (a white-hot core where they cross)
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const p of this.parts) {
+        if (p.layer !== layer || (p.k !== 'spark' && p.k !== 'flare')) continue;
+        const a = p.life / p.max;
+        if (p.k === 'spark') {
+          ctx.globalAlpha = Math.min(1, a * 1.5);
+          ctx.strokeStyle = p.c;
+          ctx.lineWidth = p.s * (0.35 + a * 0.65);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.04, p.y - p.vy * 0.04);
+          ctx.stroke();
+        } else {
+          // up in a flash, then shrinking away
+          const u = 1 - a;
+          const sz = p.s * (u < 0.25 ? 0.4 + (u / 0.25) * 0.6 : 1 - ((u - 0.25) / 0.75) * 0.7);
+          ctx.globalAlpha = 1;
+          const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, sz * 0.55);
+          g.addColorStop(0, `rgba(${p.c},${0.85 * a})`);
+          g.addColorStop(1, `rgba(${p.c},0)`);
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, sz * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(255,255,255,${a})`;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.r);
+          for (let i = 0; i < 2; i++) {
+            const w = sz * (i ? 0.06 : 0.08);
+            const h = sz * (i ? 0.7 : 1);
+            ctx.beginPath();
+            ctx.moveTo(-h, 0);
+            ctx.lineTo(0, -w);
+            ctx.lineTo(h, 0);
+            ctx.lineTo(0, w);
+            ctx.closePath();
+            ctx.fill();
+            ctx.rotate(Math.PI / 2);
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
     for (const f of this.texts) {
       if (f.layer !== layer) continue;
-      ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
-      text(ctx, f.txt, f.x, f.y, f.size, { color: f.color });
+      // (it pops in, overshooting a little, and fades out at the end)
+      const age = f.max - f.life;
+      const pop = age < 0.16 ? Math.max(0.3, easeOutBack(age / 0.16)) : 1;
+      ctx.globalAlpha = Math.min(1, (f.life / f.max) * 2.5);
+      text(ctx, f.txt, f.x, f.y, f.size * pop, { color: f.color });
     }
     ctx.globalAlpha = 1;
   }

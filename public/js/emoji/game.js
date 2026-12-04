@@ -22,6 +22,13 @@ const BURST_COLORS = {
   ufo: ['#5ee6ff', '#c0f6ff', '#ffe14d'],
   aub: ['#9d4edd', '#c77dff', '#7dff8a'],
   bomb: ['#ff9f1c', '#ff4d4d', '#ffe14d'],
+  bee: ['#ffd23f', '#fff3a0', '#ffffff'],
+  butterfly: ['#ff9ad9', '#7fe0ff', '#ffffff'],
+  rock: ['#c9c9d6', '#8d8d9c', '#ffffff'],
+  mine: ['#ff4d6d', '#ffe14d', '#ffffff'],
+  puffer: ['#ffd28a', '#ffe9b0', '#ffffff'],
+  squid: ['#ff7ad9', '#c9a0ff', '#ffffff'],
+  snake: ['#7ee06b', '#c8ff9a', '#ffe15a'],
   boss: ['#ff5ab4', '#ffe14d', '#ffffff', '#5ee6ff'],
   you: ['#ffe14d', '#ff9f1c', '#ffffff'],
   loot: ['#b46bff', '#4da6ff', '#ffc83d', '#ffffff'],
@@ -326,6 +333,8 @@ function handle(e) {
     case 'ko':
       send('ko').catch(() => {});
       fx.burst(a.player.x, a.player.y, 30, BURST_COLORS.you, { speed: 420, emoji: '💫' });
+      fx.flare(a.player.x, a.player.y, 240, '255,120,120', { life: 0.35 });
+      fx.smoke(a.player.x, a.player.y, 8, { color: '60,50,70', size: 28, life: 1.4, speed: 120, alpha: 0.4 });
       showBanner({ text: 'KNOCKED OUT', sub: `by ${hitIcon(e.by, a)} · score ${a.score.toLocaleString('en-US')}`, icon: '😵', color: '#ff8a8a', life: 3.5 });
       S.sfx('laugh');
       S.stinger('ko');
@@ -343,8 +352,14 @@ function handle(e) {
         const by = a.lastBossY ?? 200;
         fx.corpse(bx, by, def.icon, def.size, { life: 0.7, grow: 0.9, spin: 0.6, vy: 0, gravity: false });
         for (const [d, c] of [[0, '255,225,77'], [0.12, '255,122,217'], [0.24, '94,230,255']]) rings.push({ x: bx, y: by, r0: 40, r1: 420, life: 0.8 + d, max: 0.8 + d, color: c });
-        fx.burst(bx, by, 40, ['#ffe14d', '#ff7ad9', '#5ee6ff', '#7dffb0'], { speed: 620, life: 1.3, size: 8, emoji: '🎉' });
+        fx.burst(bx, by, 24, ['#ffe14d', '#ff7ad9', '#5ee6ff', '#7dffb0'], { speed: 620, life: 1.3, size: 8, emoji: '🎉' });
         fx.burst(bx, by, 10, ['#fff'], { speed: 420, life: 1.2, emoji: '⭐' });
+        // a white-hot flash, a starburst of sparks, a cloud of smoke and a storm of confetti
+        fx.flare(bx, by, 460, '255,240,200', { life: 0.45 });
+        fx.sparks(bx, by, 40, '#ffe14d', { speed: 980, life: 0.7, width: 4 });
+        fx.sparks(bx, by, 20, '#ffffff', { speed: 760, life: 0.5, width: 3 });
+        fx.smoke(bx, by, 10, { size: 46, life: 1.3, speed: 180, alpha: 0.22 });
+        fx.confetti(bx, by, 80, ['#ffe14d', '#ff7ad9', '#5ee6ff', '#7dffb0', '#ffffff'], { speed: 820, life: 2.6 });
       }
       S.score({ style: a.classic ? 'chipbreak' : 'break', round: a.round, roundIdx: store.state.roundIdx }); // a victory lap
       showBanner({ text: 'BOSS DOWN!', sub: `+${(R.SCORE.boss * (a.round + 1)).toLocaleString('en-US')}`, icon: '🏆', color: '#ffe14d', life: 2.6 });
@@ -368,7 +383,9 @@ function handle(e) {
       fx.float(`${icon} OUCH!`, a.player.x, a.player.y - 70, { color: '#ff6b81', size: 32, life: 1.1 });
       if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: a.nightmare ? 'Beat a boss without a hit for ❤️' : a.classic ? 'High-five 👋 to heal' : 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
       hud.broken.push({ i: a.hearts, t: 0 }); // the heart you lost breaks in the panel
-      fx.burst(a.player.x, a.player.y, 14, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
+      fx.burst(a.player.x, a.player.y, 10, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
+      fx.flare(a.player.x, a.player.y, 140, '255,70,100', { life: 0.22 });
+      fx.sparks(a.player.x, a.player.y, 14, '#ff6b81', { speed: 560, life: 0.3, width: 3 });
       break;
     }
     case 'shake':
@@ -379,6 +396,8 @@ function handle(e) {
       break;
     case 'shieldPop':
       rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 120, life: 0.5, max: 0.5, color: '120,220,255' });
+      fx.sparks(a.player.x, a.player.y, 16, '#9be7ff', { speed: 520, life: 0.35, width: 3 });
+      fx.flare(a.player.x, a.player.y, 130, '120,220,255', { life: 0.2 });
       // say so when the shield has just saved your multiplier
       if (e.mult > 1) fx.float(`🛡️ ×${e.mult} SAVED!`, a.player.x, a.player.y - 90, { color: '#9be7ff', size: 30, life: 1.3 });
       break;
@@ -386,6 +405,7 @@ function handle(e) {
       fx.float(`LEVEL ${e.level}!`, a.player.x, a.player.y - 60, { color: '#7dffb0', size: 32, life: 1.3 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 160, life: 0.6, max: 0.6, color: '125,255,176' });
       beamsUp.push({ x: a.player.x, y: a.player.y, life: 0.55, max: 0.55, color: '125,255,176', w: 44 }); // a pillar of light
+      fx.sparks(a.player.x, a.player.y, 16, '#7dffb0', { speed: 640, life: 0.45, dir: -Math.PI / 2, spread: 1.4 });
       S.stinger('level');
       break;
     case 'picked': {
@@ -407,7 +427,9 @@ function handle(e) {
       const rar = R.RARITY[e.rarity] || R.RARITY.common;
       const rgb = RARITY_RGB[e.rarity] || RARITY_RGB.common;
       for (const [d, c] of [[0, rgb], [0.15, '255,255,255'], [0.3, rgb]]) rings.push({ x: e.x, y: e.y, r0: 20, r1: 360, life: 0.7 + d, max: 0.7 + d, color: c });
-      fx.burst(e.x, e.y, 36, [rar.color, '#ffffff', '#ffe14d'], { speed: 540, life: 1.1, size: 7, emoji: '✨' });
+      fx.burst(e.x, e.y, 20, [rar.color, '#ffffff', '#ffe14d'], { speed: 540, life: 1.1, size: 7, emoji: '✨' });
+      fx.confetti(e.x, e.y, e.rarity === 'legendary' ? 70 : e.rarity === 'rare' ? 45 : 25, [rar.color, '#ffffff', '#ffe14d'], { speed: 700, life: 2 });
+      fx.flare(e.x, e.y, 260, rgb, { life: 0.35 });
       beamsUp.push({ x: e.x, y: e.y, life: 1, max: 1, color: rgb, w: 80 });
       fx.float(`${rar.name} CHEST!`, e.x, e.y - 90, { color: rar.color, size: 40, life: 1.8 });
       if (e.rarity !== 'common') {
@@ -423,7 +445,9 @@ function handle(e) {
       const rar = R.RARITY[d.rarity];
       const rgb = RARITY_RGB[d.rarity];
       showBanner({ text: d.name.toUpperCase(), sub: d.desc, icon: d.icon, color: rar.color, life: 2.6, size: 46, y: a.phase === 'break' ? FIELD.h * 0.8 : undefined });
-      fx.burst(a.player.x, a.player.y, 26, [rar.color, '#ffffff'], { speed: 420, emoji: d.icon });
+      fx.burst(a.player.x, a.player.y, 14, [rar.color, '#ffffff'], { speed: 420, emoji: d.icon });
+      fx.confetti(a.player.x, a.player.y, d.rarity === 'legendary' ? 60 : 30, [rar.color, '#ffffff', '#ffe14d'], { speed: 640, life: 1.8 });
+      fx.flare(a.player.x, a.player.y, 200, rgb, { life: 0.3 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 240, life: 0.7, max: 0.7, color: rgb });
       beamsUp.push({ x: a.player.x, y: a.player.y, life: 0.8, max: 0.8, color: rgb, w: 64 });
       hud.relicPop = { id: e.id, t: 0 };
@@ -573,7 +597,16 @@ function handle(e) {
       // the enemy itself spins away
       if (e.kind && R.ENEMIES[e.kind] && e.kind !== 'bomb' && !e.big) fx.corpse(e.x, e.y, R.ENEMIES[e.kind].icon, R.ENEMIES[e.kind].size);
       if (e.n >= 10 && !e.big) rings.push({ x: e.x, y: e.y, r0: 8, r1: 48, life: 0.22, max: 0.22, color: '255,255,255' }); // a death pop
-      fx.burst(e.x, e.y, Math.min(e.n, 40), BURST_COLORS[e.kind] || BURST_COLORS.boss, { speed: e.big ? 520 : 300, size: e.big ? 9 : 6, emoji: e.big ? '⭐' : null });
+      {
+        const cols = BURST_COLORS[e.kind] || BURST_COLORS.boss;
+        // the moment of the kill: a flash of light, sparks in its colours, a puff of smoke (and gold paper for an elite)
+        const busy = fx.parts.length > 650; // (a screen full of kills: fewer frills each)
+        fx.flare(e.x, e.y, e.big ? 180 : e.elite ? 130 : 74);
+        fx.sparks(e.x, e.y, busy ? 3 : e.big ? 18 : e.elite ? 14 : 7, cols[0], { speed: e.big ? 640 : 460 });
+        if (!busy) fx.smoke(e.x, e.y, e.big ? 6 : 2, { size: e.big ? 26 : 14, life: e.big ? 0.9 : 0.5 });
+        if (e.elite) fx.confetti(e.x, e.y, 22, ['#ffe14d', '#fff3a0', '#ffd23f', '#ffffff'], { speed: 460, life: 1.3 });
+        fx.burst(e.x, e.y, Math.min(e.n, busy ? 8 : 24), cols, { speed: e.big ? 520 : 300, size: e.big ? 9 : 6, emoji: e.big ? '⭐' : null });
+      }
       break;
     case 'text':
       fx.float(e.text, e.x, e.y, { color: e.color || '#ffe14d', size: e.big ? 38 : 26, life: e.big ? 1.3 : 1 });
@@ -594,6 +627,9 @@ function handle(e) {
         fx.float(`💥 SUPER ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 90, { color: '#ff7ad9', size: 40, life: 1.8 });
         for (const [d, c] of [[0, '255,122,217'], [0.12, '255,255,255'], [0.24, '94,230,255']]) rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 380, life: 0.7 + d, max: 0.7 + d, color: c });
         fx.burst(a.player.x, a.player.y, 36, ['#ff7ad9', '#5ee6ff', '#ffffff'], { speed: 560, life: 1.1, size: 7, emoji: '✨' });
+        fx.flare(a.player.x, a.player.y, 320, '255,122,217', { life: 0.35 });
+        fx.sparks(a.player.x, a.player.y, 30, '#ff9ae4', { speed: 900, life: 0.55, width: 3.5 });
+        fx.sparks(a.player.x, a.player.y, 16, '#8ff0ff', { speed: 700, life: 0.45, width: 3 });
       } else fx.float(`${sp.icon} ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 32, life: 1.4 });
       break;
     }
@@ -610,9 +646,11 @@ function handle(e) {
       rings.push({ x: e.x, y: e.y, r0: 30, r1: e.grade === 'perfect' ? 130 : 90, life: 0.4, max: 0.4, color: G.rgb, fill: e.grade === 'perfect' });
       rings.push({ x: e.x, y: e.y, r0: 30, r1: 60, life: 0.25, max: 0.25, color: '255,255,255' });
       fx.burst(e.x, e.y, e.grade === 'perfect' ? 22 : 12, [G.color, '#ffffff'], { speed: e.grade === 'perfect' ? 420 : 260, size: 6, emoji: e.grade === 'perfect' ? '✨' : null });
+      fx.sparks(e.x, e.y, e.grade === 'perfect' ? 14 : 7, G.color, { speed: e.grade === 'perfect' ? 620 : 420, life: 0.35, width: 3 });
       if (e.grade === 'perfect') {
         hitStop = Math.max(hitStop, 0.06); // (a perfect lands with a tiny freeze)
         punch = Math.max(punch, 0.5);
+        fx.flare(e.x, e.y, 170, G.rgb, { life: 0.22 });
       }
       break;
     }
@@ -629,7 +667,9 @@ function handle(e) {
       fx.float('PARRY!', e.x, e.y - 40, { color: '#ff7ad9', size: 42, life: 1 });
       rings.push({ x: e.x, y: e.y, r0: 10, r1: 110, life: 0.35, max: 0.35, color: '255,122,217', fill: true });
       rings.push({ x: e.x, y: e.y, r0: 10, r1: 170, life: 0.5, max: 0.5, color: '255,255,255' });
-      fx.burst(e.x, e.y, 20, ['#ff7ad9', '#ffd1f2', '#ffffff'], { speed: 380, size: 6, emoji: '💗' });
+      fx.burst(e.x, e.y, 12, ['#ff7ad9', '#ffd1f2', '#ffffff'], { speed: 380, size: 6, emoji: '💗' });
+      fx.flare(e.x, e.y, 200, '255,122,217', { life: 0.25 });
+      fx.sparks(e.x, e.y, 18, '#ffb3ec', { speed: 700, life: 0.35, width: 3 });
       break;
     case 'chord':
       // 🎸 the Power Chord: a shockwave of sound rings out from you (three rings, like a chord's three notes)
@@ -691,14 +731,25 @@ function handle(e) {
       // damage numbers (not too many at once); a critical hit is big, yellow and loud
       if (e.crit) {
         fx.float(`${Math.max(1, Math.round(e.n))}!`, e.x + (Math.random() - 0.5) * 20, e.y - 10, { color: '#ffe14d', size: 34, life: 0.8 });
-        fx.burst(e.x, e.y, 8, ['#ffe14d', '#ffffff'], { speed: 260, size: 5 });
+        fx.burst(e.x, e.y, 4, ['#ffe14d', '#ffffff'], { speed: 260, size: 5 });
+        fx.flare(e.x, e.y, 90, '255,225,77', { life: 0.16 });
+        fx.sparks(e.x, e.y, 6, '#ffe14d', { speed: 520, life: 0.25 });
         S.sfx('crit');
         hitStop = Math.max(hitStop, 0.035);
-      } else if (fx.texts.length < 34) fx.float(String(Math.max(1, Math.round(e.n))), e.x + (Math.random() - 0.5) * 24, e.y, { color: e.boss ? '#ffb3d9' : '#ffffff', size: 20, life: 0.55 });
+      } else {
+        if (fx.texts.length < 34) fx.float(String(Math.max(1, Math.round(e.n))), e.x + (Math.random() - 0.5) * 24, e.y, { color: e.boss ? '#ffb3d9' : '#ffffff', size: 20, life: 0.55 });
+        // a chip of light where the shot landed (shots come from below: they splash back down and out)
+        if (fx.parts.length < 600) fx.sparks(e.x + (Math.random() - 0.5) * 16, e.y + 6, 2, e.boss ? '#ffb3d9' : '#fff6d0', { speed: 300, life: 0.16, dir: Math.PI / 2, spread: 2.4, width: 2 });
+      }
       break;
     }
     case 'blast':
-      fx.burst(e.x, e.y, e.big ? 30 : 8, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
+      fx.burst(e.x, e.y, e.big ? 20 : 6, ['#ff9f1c', '#ffe14d', '#ff4d4d'], { speed: e.big ? 480 : 260, emoji: e.big ? '💥' : null });
+      if (e.big) {
+        fx.flare(e.x, e.y, 220, '255,170,60', { life: 0.3 });
+        fx.sparks(e.x, e.y, 18, '#ffb347', { speed: 700, life: 0.45, width: 3 });
+        fx.smoke(e.x, e.y, 7, { color: '90,70,80', size: 30, life: 1.1, speed: 130, alpha: 0.35 });
+      } else if (fx.parts.length < 600) fx.sparks(e.x, e.y, 4, '#ffb347', { speed: 360, life: 0.25 });
       if (!e.big && Math.random() < 0.35) fx.parts.push({ x: e.x, y: e.y, vx: 0, vy: -40, life: 0.4, max: 0.4, c: '#fff', s: 16, e: '💥', r: 0, layer: 'arena' });
       break;
     case 'happening': {
@@ -844,14 +895,24 @@ function handle(e) {
     case 'halfHeal':
       fx.float('½ ❤️', e.x, e.y - 50, { color: '#ffb3c0', size: 24, life: 0.8 });
       break;
+    case 'got':
+      // a coin or a gem collected: a twinkle of its colour
+      if (fx.parts.length < 700) {
+        fx.flare(e.x, e.y, e.kind === 'coin' ? 46 : 36, e.kind === 'coin' ? '255,215,80' : e.kind === 'gem5' ? '185,139,255' : '94,230,255', { life: 0.16 });
+        fx.sparks(e.x, e.y, 2, e.kind === 'coin' ? '#ffe14d' : '#9ff0ff', { speed: 220, life: 0.2, width: 2 });
+      }
+      break;
     case 'healed':
       fx.float('+1 ❤️', e.x, e.y - 50, { color: '#ff6b81', size: 30, life: 1 });
+      fx.flare(a.player.x, a.player.y, 130, '125,255,176', { life: 0.25 });
       fx.burst(e.x, e.y, 10, ['#ff6b81', '#ffd0d8'], { speed: 220, emoji: '❤️' });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 90, life: 0.4, max: 0.4, color: '255,107,129' });
       S.sfx('heal');
       break;
     case 'ascended':
       showBanner({ text: 'YOU HAVE ASCENDED', sub: `You have become stone · +${R.SCORE.ascend.toLocaleString('en-US')}`, icon: '🗿', color: '#ffe14d', life: 4.5, size: 44 });
+      fx.confetti(a.player.x, a.player.y, 120, ['#ffe14d', '#ff7ad9', '#5ee6ff', '#7dffb0', '#ffffff'], { speed: 900, life: 3 });
+      fx.flare(a.player.x, a.player.y, 380, '255,230,150', { life: 0.5 });
       S.sfx('chime');
       S.stinger('ascend');
       break;

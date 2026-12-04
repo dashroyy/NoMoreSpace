@@ -3856,10 +3856,12 @@
       if (k.kind === 'gem' || k.kind === 'gem5') {
         this.gainXp(k.value || 1);
         this.emit({ type: 'sfx', name: 'gem', quiet: true, x: k.x });
+        this.emit({ type: 'got', kind: k.kind, x: k.x, y: k.y });
       } else if (k.kind === 'coin') {
         const v = Math.round((k.value || 1) * (1 + (this.passives.greed || 0) * 0.25) * (this.mutator === 'gold' ? 2 : 1) * (this.pacts.greed ? 2 : 1));
         this.coins += v;
         this.emit({ type: 'sfx', name: 'coin', quiet: true, x: k.x });
+        this.emit({ type: 'got', kind: 'coin', x: k.x, y: k.y });
       } else if (k.kind === 'hand') {
         // the original game: high-five the hand
         this.chain += 1;
@@ -3981,7 +3983,7 @@
     // ---- effects ----
 
     burst(at, n, big = false) {
-      this.emit({ type: 'burst', x: at.x, y: at.y, n, big, kind: at.kind || null });
+      this.emit({ type: 'burst', x: at.x, y: at.y, n, big, kind: at.kind || null, elite: !!at.elite });
     }
 
     // A small picture of the arena for everybody else's screen: the face, the boss, the nearest enemies and bullets.

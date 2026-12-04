@@ -337,6 +337,15 @@ A tenth stage (`ROUNDS[9]`), in Party's shuffled middle only (Classic and Nightm
   bomb's blast zone, a boss's wind-up ring and dash arrow, a bloom bullet about to fire, the ⚡ lane). Nothing
   friendly uses either: heart pickups glow green and Nightmare's hit dot is cyan. A fizzing bomb has no red outline,
   as it can't hurt you until it blows (shoot it).
+- **The effects kit** (render.js `Fx`): besides the classic dots and emoji, **sparks** (thin streaks of light that shoot
+  out and slow hard, drawn additively so they glow where they cross), **smoke** (soft puffs that swell, drift up and
+  fade), **flares** (a four-pointed star of light that flashes for a fifth of a second at the moment of impact) and
+  **confetti** (paper rectangles that tumble and flutter down, turning over as they go). Every kill flashes, sparks in
+  the enemy's colours and puffs smoke (an elite also throws gold confetti); a hit chips sparks off where it landed and
+  a crit flares yellow; getting hurt flares red; collecting a coin or gem twinkles; PERFECTs, parries and SUPERs flare
+  in their colours; a boss going down is a white-hot flash, a starburst, a cloud of smoke and a confetti storm, and so
+  are chests (more paper the rarer), relics and ascending. With a screen full of kills each one gets fewer frills.
+- Floating numbers and words pop in (overshooting a little), jump up and settle, and fade at the end.
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
