@@ -473,6 +473,9 @@ function howTo() {
       <div><span class="big">🖱️😀</span><b>Fly with the mouse</b><span>Your weapons fire by themselves.</span></div>
       <div><span class="big">💩🦠👾</span><b>Dodge and blast</b><span>Touch nothing. 3 hits and you're out.</span></div>
       <div><span class="big">🔴🟡</span><b>Danger colours</b><span>A red glow hurts you. Yellow shows where something is about to strike.</span></div>
+      <div><span class="big">⭕💯</span><b>Perfect timing</b><span>Rings land on bosses: click as the circle closes for PERFECT!</span></div>
+      <div><span class="big">💗🛡️</span><b>Parry pink</b><span>A pink 💗 bullet? Click just as it reaches you to knock it back.</span></div>
+      <div><span class="big">🃏💥</span><b>Super</b><span>PERFECTs and parries fill 5 cards: your next special is a SUPER.</span></div>
       <div><span class="big">💎⬆️</span><b>Level up</b><span>Gems give XP. Pick upgrades between rounds.</span></div>
       <div><span class="big">😼👑</span><b>Beat the boss</b><span>Every round ends with one.</span></div>
       <div><span class="big">🎁🎯</span><b>Sabotage</b><span>Power-ups and kill streaks send 💩💣🍆☁️ to other players. Click or Space to use.</span></div>
@@ -493,7 +496,7 @@ function howTo() {
     <p class="hint">🎲 Every game is different: new stage order, new surprises, new boss twists.</p>
     <p class="hint">🕹️ <b>Classic</b>: the simple game. Everybody is Smiley 😀 with one gun: catch 🆙 to power it up, a hit knocks it down (catch it again!). Every button is a 💣. No cards, no shop.</p>
     <p class="hint">💀 <b>Nightmare</b>: Classic as a bullet hell, for experts. Only the glowing dot on Smiley can be hit. ${'❤️'.repeat(R.NIGHTMARE.hearts)} and no healing: beat a boss without a scratch to get one back. Brush past bullets ✨ to earn 💣.</p>
-    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
+    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Z strike (rings and parries) · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
   $('.x', m).addEventListener('click', close);
@@ -674,7 +677,7 @@ function runPanel(r) {
   const relics = (r.relics || []).filter((id) => R.RELICS[id]).map((id) => `<span class="run-relic ${R.RELICS[id].rarity}" title="${esc(R.RELICS[id].name)}">${R.RELICS[id].icon}</span>`).join('');
   const pacts = (r.pacts || []).filter((id) => R.PACTS[id]).map((id) => `<span class="run-relic pact" title="${esc(R.PACTS[id].name)}">${R.PACTS[id].icon}</span>`).join('');
   const syn = (r.synergies || []).filter((id) => R.SYNERGIES[id]).map((id) => `<span class="run-syn" title="${esc(R.SYNERGIES[id].name)}">${R.SYNERGIES[id].icons.join('')}</span>`).join('');
-  const icon = (s) => R.WEAPONS[s]?.icon || { special: R.HEROES[r.hero]?.special.icon || '🌟', bomb: '💣', power: '🎁', volcano: '🌋', storm: '⛈️' }[s] || '❔';
+  const icon = (s) => R.WEAPONS[s]?.icon || { special: R.HEROES[r.hero]?.special.icon || '🌟', bomb: '💣', power: '🎁', volcano: '🌋', storm: '⛈️', perfect: '💯' }[s] || '❔';
   const dmg = (r.damage || []).map(([s, pct]) => `<div class="dmg-row"><span class="dmg-icon">${icon(s)}</span><span class="dmg-bar"><i style="width:${Math.max(3, Math.min(100, pct))}%"></i></span><b>${pct}%</b></div>`).join('');
   return `<div class="run">
     <div class="run-title">YOUR RUN</div>

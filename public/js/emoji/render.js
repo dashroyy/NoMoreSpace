@@ -39,6 +39,10 @@ export const DANGER = '#ff2e3e';
 const DANGER_RGB = '255,46,62';
 export const WARN = '#ffbe28';
 const WARN_RGB = '255,190,40';
+// 💗 and one more: pink. A pink bullet hurts like any other, unless you strike just as it gets to you: then you
+// PARRY it (the timing game, R.BEAT). Pink always means "parry me".
+export const PARRY = '#ff6bd6';
+const PARRY_RGB = '255,107,214';
 
 // The red outline: the emoji's own shape a little fatter, glowing, with a hole where the emoji goes (it is stamped
 // on top). Made once per emoji, colour and size step: sizes go in ~9% steps, stretched to fit, so an enemy popping
@@ -264,6 +268,97 @@ const hash = (i) => {
   const x = Math.sin(i * 12.9898) * 43758.5453;
   return x - Math.floor(x);
 };
+
+// 💗 a pink bullet: a heart in a pink glow, and, as it nears you, a pink circle closing in on it. Strike when the
+// circle touches the heart (it turns white): that is a PARRY.
+function drawPink(ctx, k, a, f, t) {
+  const p = a.player;
+  const gap = Math.hypot(f.x - p.x, f.y - p.y) - (R.PLAYER.r + f.r + 3);
+  const reach = R.BEAT.parry;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r + 22);
+  g.addColorStop(0, `rgba(${PARRY_RGB},0.6)`);
+  g.addColorStop(1, `rgba(${PARRY_RGB},0)`);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(f.x, f.y, f.r + 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  if (gap < 240 && a.alive) {
+    const now = gap < reach;
+    const rr = f.r + 12 + Math.max(0, gap - reach) * 0.5;
+    ctx.save();
+    ctx.strokeStyle = now ? '#ffffff' : `rgba(${PARRY_RGB},${0.35 + 0.6 * (1 - gap / 240)})`;
+    ctx.lineWidth = now ? 5 : 3;
+    if (now) {
+      ctx.shadowColor = PARRY;
+      ctx.shadowBlur = 16;
+    }
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, rr, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  emo(ctx, k, '💗', f.x, f.y, Math.max(26, f.r * 2.6) * (1 + Math.sin(t * 14 + f.x) * 0.08), { ring: PARRY, ringA: 0.9 });
+}
+
+// ⚡ the beat rings: a numbered circle riding on its target, and a bigger circle closing in on it; strike as they meet.
+// The next ring is cyan and solid, later ones lavender and fainter, joined by a dotted line in the order to hit them.
+function drawBeats(ctx, a, t) {
+  const B = R.BEAT;
+  const RR = 30;
+  ctx.save();
+  // the dotted path from one ring to the next
+  ctx.setLineDash([4, 9]);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath();
+  a.beats.forEach((r, i) => {
+    if ((r.at - a.t) / B.approach > 1.1) return;
+    if (i === 0) ctx.moveTo(r.x, r.y);
+    else ctx.lineTo(r.x, r.y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (let i = a.beats.length - 1; i >= 0; i--) {
+    const r = a.beats[i];
+    const u = (r.at - a.t) / B.approach; // 1 when it shows up, 0 when it closes
+    if (u > 1.1) continue;
+    const next = i === 0;
+    const fade = Math.max(0, Math.min(1, (1.1 - u) / 0.25)) * (next ? 1 : 0.6);
+    const pop = 1 + Math.max(0, 1 - (1.1 - u) / 0.15) * 0.3; // (it pops in)
+    const inWin = Math.abs(a.t - r.at) <= B.great;
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = 'rgba(16,8,44,0.6)';
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, RR * pop, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = next ? (inWin ? '#ff7ad9' : '#5ee6ff') : '#c8afff';
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, RR * pop - 6, 0, Math.PI * 2);
+    ctx.stroke();
+    text(ctx, String(r.n), r.x, r.y + 2, 28, { color: '#ffffff' });
+    // the approach circle
+    if (u > -0.25) {
+      const ar = RR * (1 + 2.4 * Math.max(0, u));
+      ctx.lineWidth = inWin ? 5 : 4;
+      ctx.strokeStyle = inWin ? '#ff7ad9' : 'rgba(255,255,255,0.9)';
+      ctx.shadowColor = '#ff7ad9';
+      ctx.shadowBlur = inWin ? 20 : 0;
+      ctx.globalAlpha = fade * (u < 0 ? Math.max(0, 1 + u * 4) : 1);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, ar, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  }
+  ctx.restore();
+}
 
 // the stage's weather: drawn from the time alone (no state), so it costs nothing to keep
 function drawAmbient(ctx, k, th, t, speed) {
@@ -1002,6 +1097,11 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
     else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
     else if (s.kind === 'moon') emo(ctx, k, s.giant ? '🌝' : s.evo ? '🌞' : '🌕', s.x, s.y, s.r * 2.3, { rot: s.giant ? Math.sin(t * 3) * 0.12 : t * (s.evo ? 3 : 1.5) });
+    else if (s.kind === 'parry') {
+      // 💗 a parried bullet on its way back, trailing pink
+      for (let i = 1; i <= 4; i++) emo(ctx, k, '💗', s.x - s.vx * 0.012 * i, s.y - s.vy * 0.012 * i, 30 - i * 5, { alpha: 0.5 - i * 0.1 });
+      emo(ctx, k, '💗', s.x, s.y, 36, { rot: t * 12 });
+    }
     else if (s.kind === 'corn' || s.kind === 'bit') {
       // a puff of popcorn (a bit of one once it has popped)
       const q = s.kind === 'bit' ? 0.8 : 1.4;
@@ -1050,6 +1150,10 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...). 🔴 Every one wears the red outline;
   // its own colour (frost blue, splitting orange...) is inside
   for (const f of a.foes) {
+    if (f.pink) {
+      drawPink(ctx, k, a, f, t);
+      continue;
+    }
     // (Nightmare) 🟡 a bloom bullet that has stopped flashes yellow: it is about to fire at you
     const bl = f.bloom;
     if (bl && !bl.fired && bl.t >= bl.stop * 0.6) {
@@ -1091,6 +1195,9 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // ---- you ----
   const onCards = a.phase === 'break' && a.cards;
   if (a.alive && !onCards) drawPlayer(ctx, k, a, t);
+
+  // ---- ⚡ the timing game's beat rings ----
+  if (a.beats && a.beats.length && a.alive) drawBeats(ctx, a, t);
 
   // ---- the renderer's particles and texts ----
   fx.draw(ctx, k, 'arena');

@@ -397,6 +397,56 @@ const SFX = {
     noise(1.4, 0.12, 420);
     [262, 330, 392, 523].forEach((f, i) => tone(f, f * 1.003, 1.7 - i * 0.1, 'sine', 0.05, 0.08 + i * 0.07));
   },
+  // ⚡ the timing game. Hits ring out in tune with the music and climb its scale as your combo grows (a rhythm
+  // game's hit sounds): PERFECT a glassy bell with a crisp click and a sparkle on top, GREAT a softer bell, OK a
+  // little blip, MISS a dull thunk.
+  beatPerfect: (combo = 0) => {
+    const f = (band && band.scaleNote(5, combo)) || 880 * 2 ** ((combo % 8) / 12);
+    noise(0.03, 0.22, 7000, 0, 'highpass');
+    tone(f, f, 0.3, 'triangle', 0.2);
+    tone(f * 2, f * 2.002, 0.2, 'sine', 0.07);
+    tone(f * 3, f * 3.01, 0.12, 'sine', 0.035);
+    tone(f * 4, f * 4.3, 0.09, 'sine', 0.025, 0.03);
+  },
+  beatGreat: (combo = 0) => {
+    const f = (band && band.scaleNote(4, combo)) || 660 * 2 ** ((combo % 8) / 12);
+    noise(0.025, 0.16, 6000, 0, 'highpass');
+    tone(f, f, 0.2, 'triangle', 0.16);
+    tone(f * 2, f * 2, 0.12, 'sine', 0.04);
+  },
+  beatOk: (combo = 0) => {
+    const f = (band && band.scaleNote(4, combo)) || 520;
+    noise(0.02, 0.12, 5000, 0, 'highpass');
+    tone(f, f * 0.98, 0.1, 'square', 0.05);
+  },
+  beatMiss: () => {
+    tone(170, 85, 0.2, 'sawtooth', 0.07);
+    noise(0.09, 0.1, 500);
+  },
+  // 💗 a parry: a bright metallic "ding!" that slides up, over a thump and a whoosh
+  parry: () => {
+    tone(140, 60, 0.14, 'sine', 0.35);
+    noise(0.14, 0.16, 4200, 0, 'highpass');
+    tone(1320, 1980, 0.05, 'square', 0.07);
+    [1976, 2960, 3950].forEach((f, i) => tone(f, f * 1.004, 0.7 - i * 0.18, 'sine', 0.11 - i * 0.03, 0.03));
+  },
+  // the super meter full: a quick climbing arpeggio
+  superReady: () => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.1, i * 0.055));
+    tone(2637, 2637, 0.4, 'sine', 0.035, 0.3);
+  },
+  // a SUPER special: a sub drop, a rush of air and a big bright chord
+  super: () => {
+    tone(90, 38, 0.7, 'sine', 0.42);
+    noise(0.6, 0.2, 2600);
+    [392, 494, 587, 784, 988].forEach((f, i) => tone(f, f * 1.003, 0.9, 'sawtooth', 0.035, 0.04 + i * 0.015));
+  },
+  // a FULL COMBO: a little fanfare
+  fullCombo: () => {
+    [659, 784, 988].forEach((f, i) => tone(f, f, 0.12, 'square', 0.06, i * 0.07));
+    [1319, 1568, 1976].forEach((f) => tone(f, f * 1.002, 0.8, 'triangle', 0.07, 0.22));
+    noise(0.4, 0.06, 9000, 0.22, 'highpass');
+  },
   minepop: () => {
     tone(800, 200, 0.15, 'square', 0.1);
     noise(0.15, 0.2, 3000);
@@ -469,9 +519,9 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
 const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {

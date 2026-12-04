@@ -66,6 +66,7 @@ let wantSpecial = false;
 let wantBuy = null; // a shop slot bought with Q W E R T Y
 let wantPick = null; // an upgrade card taken with 1 2 3
 let wantBomb = false; // a smart bomb (X, or the middle mouse button)
+let wantStrike = false; // ⚡ a strike for the timing game (click, Space or Z: see R.BEAT)
 const SHOP_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'];
 let lastSnap = 0;
 let lastT = 0;
@@ -273,15 +274,18 @@ function onDown(e) {
     }
   }
   if (pointer.inArena && !pointer.touch) wantFire = true;
+  if (pointer.inArena) wantStrike = true; // (on a phone: tap as a ring closes)
 }
 
 function onKey(e) {
   if (!running || e.target.closest?.('input,textarea')) return;
   if (e.code === 'Space') {
     wantFire = true;
+    if (!e.repeat) wantStrike = true;
     e.preventDefault();
   }
   if (e.repeat) return; // holding a key down must not buy twice
+  if (e.code === 'KeyZ') wantStrike = true; // (a strike only: it never fires your power-up)
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF') wantSpecial = true;
   if (e.code === 'KeyX') wantBomb = true;
   const card = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
@@ -313,7 +317,7 @@ function handle(e) {
   const a = arena;
   switch (e.type) {
     case 'sfx':
-      S.sfx(e.name, e.x, e.name === 'kill' ? a.chain : 0);
+      S.sfx(e.name, e.x, e.name === 'kill' ? a.chain : e.name.startsWith('beat') ? a.beatCombo || 0 : 0);
       break;
     case 'attack':
       send('attack', { kind: e.kind, n: e.n, dur: e.dur, via: e.via }).catch(() => {});
@@ -582,9 +586,55 @@ function handle(e) {
       const sp = R.HEROES[e.hero].special;
       slowmo = 0.35; // a beat of slow motion and a punch of the camera
       punch = 1;
-      fx.float(`${sp.icon} ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 32, life: 1.4 });
+      if (e.super) {
+        // ⚡ a SUPER: longer slow motion, a harder punch, pink and cyan shock rings
+        slowmo = 0.7;
+        punch = 1.6;
+        screenFx.flash = 0.8;
+        fx.float(`💥 SUPER ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 90, { color: '#ff7ad9', size: 40, life: 1.8 });
+        for (const [d, c] of [[0, '255,122,217'], [0.12, '255,255,255'], [0.24, '94,230,255']]) rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 380, life: 0.7 + d, max: 0.7 + d, color: c });
+        fx.burst(a.player.x, a.player.y, 36, ['#ff7ad9', '#5ee6ff', '#ffffff'], { speed: 560, life: 1.1, size: 7, emoji: '✨' });
+      } else fx.float(`${sp.icon} ${sp.name.toUpperCase()}!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 32, life: 1.4 });
       break;
     }
+    case 'beat': {
+      // ⚡ a beat ring struck (or missed): the grade, big, where it was
+      const G = BEAT_GRADES[e.grade];
+      const tx = Math.max(130, Math.min(FIELD.w - 130, e.x)); // (the words stay inside the arena)
+      fx.float(G.text, tx, e.y - 46 - (e.n % 2) * 26, { color: G.color, size: G.size, life: e.grade === 'miss' ? 0.7 : 0.95 });
+      if (e.grade === 'miss') {
+        fx.burst(e.x, e.y, 6, ['#8f86b5', '#5a5080'], { speed: 120, size: 4, life: 0.4 });
+        break;
+      }
+      if (e.combo >= 3) fx.float(`×${e.combo}`, Math.min(FIELD.w - 30, e.x + 52), e.y - 14, { color: '#ffffff', size: 22, life: 0.8 });
+      rings.push({ x: e.x, y: e.y, r0: 30, r1: e.grade === 'perfect' ? 130 : 90, life: 0.4, max: 0.4, color: G.rgb, fill: e.grade === 'perfect' });
+      rings.push({ x: e.x, y: e.y, r0: 30, r1: 60, life: 0.25, max: 0.25, color: '255,255,255' });
+      fx.burst(e.x, e.y, e.grade === 'perfect' ? 22 : 12, [G.color, '#ffffff'], { speed: e.grade === 'perfect' ? 420 : 260, size: 6, emoji: e.grade === 'perfect' ? '✨' : null });
+      if (e.grade === 'perfect') {
+        hitStop = Math.max(hitStop, 0.06); // (a perfect lands with a tiny freeze)
+        punch = Math.max(punch, 0.5);
+      }
+      break;
+    }
+    case 'fullCombo':
+      showBanner({ text: 'FULL COMBO!', sub: `${e.n} PERFECTS IN A ROW`, icon: '💯', color: '#ff7ad9', life: 1.8, size: 46 });
+      for (const [d, c] of [[0, '255,122,217'], [0.1, '94,230,255'], [0.2, '255,225,77'], [0.3, '125,255,176']]) rings.push({ x: e.x, y: e.y, r0: 30, r1: 300, life: 0.6 + d, max: 0.6 + d, color: c });
+      fx.burst(e.x, e.y, 34, ['#ff7ad9', '#5ee6ff', '#ffe14d', '#7dffb0'], { speed: 520, life: 1.1, size: 7, emoji: '💯' });
+      break;
+    case 'parry':
+      // 💗 a parry: the arena freezes for a beat (the cartoon parry's famous freeze-frame), then the heart flies back
+      hitStop = Math.max(hitStop, 0.12);
+      punch = Math.max(punch, 0.8);
+      screenFx.flash = Math.max(screenFx.flash || 0, 0.35);
+      fx.float('PARRY!', e.x, e.y - 40, { color: '#ff7ad9', size: 42, life: 1 });
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: 110, life: 0.35, max: 0.35, color: '255,122,217', fill: true });
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: 170, life: 0.5, max: 0.5, color: '255,255,255' });
+      fx.burst(e.x, e.y, 20, ['#ff7ad9', '#ffd1f2', '#ffffff'], { speed: 380, size: 6, emoji: '💗' });
+      break;
+    case 'superReady':
+      fx.float('⚡ SUPER READY!', a.player.x, a.player.y - 96, { color: '#ff7ad9', size: 34, life: 1.6 });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 200, life: 0.6, max: 0.6, color: '255,122,217' });
+      break;
     case 'meteors':
       for (let i = 0; i < 16; i++) {
         fx.parts.push({ x: Math.random() * FIELD.w - 100, y: -60 - Math.random() * 300, vx: 260, vy: 1100, life: 0.9, max: 0.9, c: '#ff9f1c', s: 20, e: '☄️', r: 0, layer: 'arena' });
@@ -808,7 +858,7 @@ function frameOnce(now) {
 
   const a = arena;
   if (a) {
-    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial, buy: wantBuy, pick: wantPick, bomb: wantBomb };
+    const input = { x: pointer.ax, y: pointer.ay, fire: wantFire, special: wantSpecial, buy: wantBuy, pick: wantPick, bomb: wantBomb, strike: wantStrike };
     if (a.phase === 'idle' && a.alive) a.movePlayer(dt, input); // the countdown: you can already fly around
     if (a.boss) {
       a.lastBossX = a.boss.x;
@@ -827,6 +877,7 @@ function frameOnce(now) {
     }
   }
   wantFire = false;
+  wantStrike = false;
   wantBuy = null;
   wantBomb = false;
   wantPick = null;
@@ -942,6 +993,14 @@ function drawMultiplier(a, cx, cy, t, k) {
   ctx.restore();
   void k;
 }
+
+// ⚡ the timing game's grades: what they say and in which colour (yours: pink, cyan, white; never red or yellow)
+const BEAT_GRADES = {
+  perfect: { text: 'PERFECT!', color: '#ff7ad9', rgb: '255,122,217', size: 44 },
+  great: { text: 'GREAT', color: '#5ee6ff', rgb: '94,230,255', size: 36 },
+  ok: { text: 'OK', color: '#b9c4ff', rgb: '185,196,255', size: 30 },
+  miss: { text: '✖ MISS', color: '#8f86b5', rgb: '143,134,181', size: 30 },
+};
 
 function hitIcon(by, a) {
   if (R.ENEMIES[by]) return R.ENEMIES[by].icon;
@@ -1717,9 +1776,11 @@ function drawHud(t, k) {
   // special
   const hero = R.HEROES[a.hero];
   const sx = x + bw + 16;
-  const ready = a.specialCd <= 0;
-  panel(ctx, sx, y, bw, BH, { glow: ready ? 'rgba(255,225,77,0.5)' : null, line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
-  emo(ctx, k, hero.special.icon, sx + bw / 2, y + 70, 76, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
+  const sup = !a.classic && (a.meter || 0) >= R.BEAT.max;
+  const ready = a.specialCd <= 0 || sup;
+  panel(ctx, sx, y, bw, BH, { glow: sup ? 'rgba(255,122,217,0.6)' : ready ? 'rgba(255,225,77,0.5)' : null, line: sup ? '#ff7ad9' : ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, hero.special.icon, sx + bw / 2, y + 70, sup ? 84 + Math.sin(t * 8) * 4 : 76, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
+  if (!a.classic) drawMeter(k, a, sx + 26, y + 70, t, 1, true);
   if (!ready) {
     ctx.strokeStyle = '#ffe14d';
     ctx.lineWidth = 6;
@@ -1729,7 +1790,7 @@ function drawHud(t, k) {
     text(ctx, String(Math.ceil(a.specialCd)), sx + bw / 2, y + 72, 40);
   }
   text(ctx, hero.special.name, sx + bw / 2, y + 124, 22);
-  text(ctx, ready ? (touch ? 'TAP' : 'RIGHT-CLICK / SHIFT') : 'CHARGING', sx + bw / 2, y + 150, 17, { color: ready ? '#ffe14d' : '#8f86b5' });
+  text(ctx, sup ? (touch ? 'SUPER! TAP' : 'SUPER! RIGHT-CLICK') : ready ? (touch ? 'TAP' : 'RIGHT-CLICK / SHIFT') : 'CHARGING', sx + bw / 2, y + 150, 17, { color: sup ? '#ff7ad9' : ready ? '#ffe14d' : '#8f86b5' });
   hits.push({ x: sx, y, w: bw, h: BH, fn: () => (wantSpecial = true) });
   y += BH + 16;
 
@@ -1960,11 +2021,52 @@ function drawHudPortrait(t, k) {
   if (pw) hits.push({ x: bx, y: H.y + 10, w: 110, h: 110, fn: () => (wantFire = true) });
   const hero = R.HEROES[a.hero];
   const sx = H.x + H.w - 128;
-  const ready = a.specialCd <= 0;
-  panel(ctx, sx, H.y + 10, 110, 110, { line: ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  const sup = !a.classic && (a.meter || 0) >= R.BEAT.max;
+  const ready = a.specialCd <= 0 || sup;
+  panel(ctx, sx, H.y + 10, 110, 110, { line: sup ? '#ff7ad9' : ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
   emo(ctx, k, hero.special.icon, sx + 55, H.y + 65, 64, { alpha: ready ? 1 : 0.35 });
   if (!ready) text(ctx, String(Math.ceil(a.specialCd)), sx + 55, H.y + 66, 36);
+  if (!a.classic) drawMeter(k, a, sx + 55, H.y + 106, t, 0.6);
   hits.push({ x: sx, y: H.y + 10, w: 110, h: 110, fn: () => (wantSpecial = true) });
+}
+
+function meterRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+// ⚡ the super meter: five little cards that fill up pink as you hit PERFECTs and parry (half a card for a GREAT),
+// in a row (or a column, filling from the bottom, centred on cx, cy)
+function drawMeter(k, a, cx, cy, t, q = 1, column = false) {
+  const n = R.BEAT.max;
+  const m = a.meter || 0;
+  const w = (column ? 24 : 17) * q;
+  const h = (column ? 15 : 22) * q;
+  const gap = (column ? 5 : 5) * q;
+  const full = m >= n;
+  for (let i = 0; i < n; i++) {
+    const x = column ? cx - w / 2 : cx - (n * w + (n - 1) * gap) / 2 + i * (w + gap);
+    const y = column ? cy + (n * h + (n - 1) * gap) / 2 - h - i * (h + gap) : cy - h / 2;
+    const fill = Math.max(0, Math.min(1, m - i));
+    const bob = full ? Math.sin(t * 9 + i * 0.8) * 3 * q : 0;
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2 + bob);
+    ctx.rotate(full ? Math.sin(t * 6 + i) * 0.08 : 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    meterRect(-w / 2, -h / 2, w, h, 4 * q);
+    ctx.fill();
+    if (fill > 0) {
+      ctx.fillStyle = full ? `hsl(${(t * 240 + i * 50) % 360},90%,72%)` : '#ff7ad9';
+      meterRect(-w / 2, h / 2 - h * fill, w, h * fill, 4 * q);
+      ctx.fill();
+    }
+    ctx.strokeStyle = fill >= 1 ? '#ffffff' : 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 2 * q;
+    meterRect(-w / 2, -h / 2, w, h, 4 * q);
+    ctx.stroke();
+    ctx.restore();
+  }
+  void k;
 }
 
 // ---------------------------------------------------------------------------
@@ -2143,5 +2245,6 @@ if (new URLSearchParams(location.search).has('test')) {
     fire: () => (wantFire = true),
     special: () => (wantSpecial = true),
     bomb: () => (wantBomb = true),
+    strike: () => (wantStrike = true),
   };
 }

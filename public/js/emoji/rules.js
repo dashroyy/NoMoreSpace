@@ -582,7 +582,36 @@
 
   // which weapon a bullet belongs to, and every place damage can come from (for the run summary)
   const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special', pellet: 'blaster', moon: 'moon', corn: 'popcorn', bit: 'popcorn' };
-  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm'];
+  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm', 'perfect'];
+
+  // ⚡ PERFECT! The timing game (Party), after the closing circles of rhythm games and the pink parries of
+  // run-and-gun cartoons. Beat rings turn up on the boss and on tough enemies, numbered, each with a circle closing in
+  // on it: strike (click, Space or Z) just as the circle closes. A PERFECT hits hard and fills a card of your super
+  // meter; a whole chain of PERFECTs is a FULL COMBO. Now and then a bullet is pink: strike as it reaches you to
+  // PARRY it (it flies back at whoever sent it). Five cards make your next special a SUPER: twice as strong, and it
+  // goes off even while the special is still charging.
+  const BEAT = {
+    approach: 1.05, // seconds a ring's circle takes to close
+    perfect: 0.075, // ± seconds round the moment it closes for a PERFECT
+    great: 0.15, // ... a GREAT
+    ok: 0.23, // ... an OK (any later and the ring is missed)
+    early: 0.45, // a strike up to this early breaks the ring (MISS); earlier still does nothing
+    gap: 0.42, // seconds between the rings of a chain
+    every: { wave: [8, 13], boss: [5.5, 8.5] }, // seconds between chains
+    first: { wave: 5, boss: 2.5 }, // before the first chain of a wave / a boss fight
+    chain: { wave: [1, 3], boss: [3, 5] }, // rings in a chain
+    bossDmg: { perfect: 0.015, great: 0.006, ok: 0.002 }, // a share of the boss's full health
+    foeDmg: { perfect: 0.35, great: 0.2, ok: 0.1 }, // a share of an enemy's full health; the last ring of a chain,
+    // struck PERFECT, finishes it (and the rings before the last never do, so the chain plays out)
+    pts: { perfect: 100, great: 40, ok: 15, full: 200, parry: 80 }, // × (tier + 1), not multiplied by the no-hit bonus
+    meter: { perfect: 0.5, great: 0.25, ok: 0, full: 1, parry: 1 }, // cards for the super meter (a parry is a whole one)
+    max: 5, // cards in a full super meter
+    superT: 2.5, // seconds of double damage a SUPER special gives
+    pink: 0.45, // how many pink bullets a boss volley has, on average
+    pinkWave: 0.07, // the chance an enemy's shot is pink
+    parry: 34, // how far past touching it a pink bullet can still be parried
+    buffer: 0.14, // a strike this soon before a pink bullet gets to you still parries it
+  };
 
   // Hats: just for fun (they do nothing in the game). Every game wins tickets 🎟️ (like an arcade's prize counter): trade them for hats.
   const HATS = {
@@ -772,6 +801,18 @@
         this.hearts = this.maxHearts = NIGHTMARE.hearts;
         this.bombs = NIGHTMARE.bombs;
       }
+      // ⚡ the timing game (see BEAT)
+      this.beats = []; // beat rings on screen: { id, n, of, on, ox, oy, x, y, at, chain }
+      this.beatT = BEAT.first.wave;
+      this.beatChain = null; // the chain being played: { id, of, perfect, broken }
+      this.beatCombo = 0; // rings hit in a row
+      this.bestBeat = 0;
+      this.beatStats = { perfect: 0, great: 0, ok: 0, miss: 0 };
+      this.parries = 0;
+      this.parryBuf = 0; // a strike held a moment, in case a pink bullet is about to arrive
+      this.meter = 0; // super meter cards (0..BEAT.max, in halves)
+      this.superT = 0; // a SUPER special's double damage
+      this.brng = rng32(0xbea75eed); // (its own dice: the rest of the game rolls just as it did before)
       this.grazeBank = 0; // (Nightmare) grazes towards the next bomb
       this.flawless = 0; // (Nightmare) bosses beaten without being hit
       this.bossHit = false; // (Nightmare) hit during this boss fight?
@@ -812,6 +853,9 @@
       this.handT = 2;
       this.snipe = null; // (a sight still locked onto last round's enemies lets go)
       this.noon = null;
+      this.beats = [];
+      this.beatChain = null;
+      this.beatT = BEAT.first.wave;
       // will a loot box come by this round, and when? (see LOOT)
       this.lootT = this.lootChance && this.random() < this.lootChance ? this.rand(LOOT.after[0], LOOT.after[1]) : null;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
@@ -866,6 +910,9 @@
         tells: [], // (Nightmare) attacks it is winding up: { kind, o, t, max }
       };
       this.bossHit = false;
+      this.beats = [];
+      this.beatChain = null;
+      this.beatT = BEAT.first.boss;
       this.emit({ type: 'boss', boss: this.boss.id, mods: pb.mods });
       this.emit({ type: 'sfx', name: 'warning' });
     }
@@ -1227,12 +1274,18 @@
 
     // The hero's own ability (right-click / E), when it has recharged.
     useSpecial(input = {}) {
-      if (this.classic || !this.alive || this.specialCd > 0 || this.phase === 'break' || this.phase === 'idle') return false;
+      // (a full super meter: a SUPER, twice as strong, and it goes off even while the special is still charging)
+      const sup = !this.classic && this.meter >= BEAT.max;
+      if (this.classic || !this.alive || (this.specialCd > 0 && !sup) || this.phase === 'break' || this.phase === 'idle') return false;
       const hero = HEROES[this.hero];
-      this.specialCd = hero.special.cd;
+      if (sup) {
+        this.meter = 0;
+        this.superT = BEAT.superT;
+      } else this.specialCd = hero.special.cd;
       this.src = 'special';
       const p = this.player;
-      this.emit({ type: 'special', hero: this.hero });
+      this.emit({ type: 'special', hero: this.hero, super: sup });
+      if (sup) this.emit({ type: 'sfx', name: 'super' });
       this.emit({ type: 'sfx', name: 'special' });
       if (this.hero === 'classic') {
         for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, FIELD.w - 60), y: this.rand(260, FIELD.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
@@ -1622,7 +1675,9 @@
         // Classic has one button: every button is the bomb
         if (input.fire || input.special || input.bomb) this.classicBomb();
       } else {
-        if (input.fire) this.usePower();
+        // (a strike that hits a beat ring or parries a bullet does not also fire off your power-up)
+        const struck = input.strike ? this.strike() : false;
+        if (input.fire && !struck) this.usePower();
         if (input.bomb) this.useBomb();
         if (input.buy != null) this.buySlot(input.buy);
         if (input.pick != null) this.pickCard(input.pick);
@@ -1678,6 +1733,7 @@
       if (this.boss) this.updateBoss(dt * slow);
       this.updateBeams(dt * slow);
       this.updateFoes(dt * slow);
+      this.beatTick(dt);
       if (this.unstoppable()) this.crushTick(dt);
       this.updatePickups(dt);
       this.updateShop(dt);
@@ -1945,7 +2001,7 @@
     }
 
     might() {
-      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1);
+      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1) * (this.superT > 0 ? 2 : 1);
     }
 
     // remember where you have been (the Wingmen fly along it, like options in the old shooters)
@@ -2736,10 +2792,10 @@
                   // (Nightmare: more often, and aimed at you)
                   e.shootT = this.rand(1.4, 2.5);
                   const a = Math.atan2(p.y - e.y - 20, p.x - e.x);
-                  this.foes.push({ x: e.x, y: e.y + 20, vx: Math.cos(a) * 250, vy: Math.sin(a) * 250, r: 7, life: 5 });
+                  this.foes.push({ x: e.x, y: e.y + 20, vx: Math.cos(a) * 250, vy: Math.sin(a) * 250, r: 7, life: 5, pink: this.pinkRoll() });
                 } else {
                   e.shootT = this.rand(2, 3.4);
-                  this.foes.push({ x: e.x, y: e.y + 20, vx: 0, vy: 260, r: 7, life: 5 });
+                  this.foes.push({ x: e.x, y: e.y + 20, vx: 0, vy: 260, r: 7, life: 5, pink: this.pinkRoll() });
                 }
               }
             }
@@ -2753,7 +2809,7 @@
               e.shootT = 1.6;
               const a = Math.atan2(p.y - e.y, p.x - e.x);
               // (Nightmare: a fan of three)
-              for (const da of this.nightmare ? [-0.2, 0, 0.2] : [0]) this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a + da) * 270, vy: Math.sin(a + da) * 270, r: 8, life: 5 });
+              for (const da of this.nightmare ? [-0.2, 0, 0.2] : [0]) this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a + da) * 270, vy: Math.sin(a + da) * 270, r: 8, life: 5, pink: this.pinkRoll() });
             }
             if ((e.dir > 0 && e.x > FIELD.w + 60) || (e.dir < 0 && e.x < -60)) e.gone = true;
             break;
@@ -2805,7 +2861,7 @@
         if (e.shootT <= 0) {
           e.shootT = this.nightmare ? this.rand(2, 3.6) : this.rand(2.5, 4.5);
           const a = Math.atan2(p.y - e.y, p.x - e.x);
-          this.foes.push({ x: e.x, y: e.y + 14, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, r: 7, life: 5 });
+          this.foes.push({ x: e.x, y: e.y + 14, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220, r: 7, life: 5, pink: this.pinkRoll() });
         }
         e.diveT -= dt;
         if (e.diveT <= 0) {
@@ -2948,6 +3004,188 @@
       if (Math.hypot(b.x - p.x, b.y - p.y) < this.reachOf(b.r, 6)) this.hurtPlayer('boss');
     }
 
+    // ---- ⚡ the timing game (see BEAT) ----
+
+    pinkRoll() {
+      return !this.classic && this.brng() < BEAT.pinkWave;
+    }
+
+    // what a ring sits on: the boss, or an enemy (null once it has gone)
+    beatHost(r) {
+      if (r.on === 'boss') return this.boss && !this.boss.entering ? this.boss : null;
+      return this.enemies.find((e) => e.id === r.on && e.hp > 0 && !e.gone) || null;
+    }
+
+    // the next ring to hit (rings are hit in order, like the numbers say)
+    beatNext() {
+      return this.beats.length ? this.beats[0] : null;
+    }
+
+    beatTick(dt) {
+      this.parryBuf = Math.max(0, this.parryBuf - dt);
+      this.superT = Math.max(0, this.superT - dt);
+      if (this.classic) return;
+      // the rings ride along on what they are on; one left open past its moment is a miss
+      for (const r of this.beats) {
+        const q = this.beatHost(r);
+        if (!q) {
+          r.gone = true;
+          continue;
+        }
+        const sc = r.on === 'boss' ? q.r : 1;
+        r.x = clamp(q.x + r.ox * sc, 30, FIELD.w - 30);
+        r.y = clamp(q.y + r.oy * sc, 30, FIELD.h - 30);
+      }
+      if (this.beats.some((r) => r.gone)) {
+        this.beats = this.beats.filter((r) => !r.gone);
+        if (!this.beats.length) this.beatChain = null;
+      }
+      const next = this.beatNext();
+      if (next && this.t > next.at + BEAT.ok) this.beatJudge(next, 'miss', this.t - next.at);
+      const fight = (this.phase === 'wave' || this.phase === 'boss') && this.alive && !this.docked;
+      if (!fight || this.beats.length) return;
+      this.beatT -= dt;
+      if (this.beatT > 0) return;
+      // a new chain: on the boss, else on the toughest enemy well inside the field
+      const boss = this.phase === 'boss' ? this.beatHost({ on: 'boss' }) : null;
+      if (this.phase === 'boss' && !boss) {
+        this.beatT = 0.5; // (not while it swoops in)
+        return;
+      }
+      let host = null;
+      if (!boss) {
+        for (const e of this.enemies) {
+          if (e.kind === 'bomb' || e.kind === 'germ' || e.y < 80 || e.y > FIELD.h * 0.68 || e.x < 40 || e.x > FIELD.w - 40) continue;
+          if (!host || e.maxHp * (e.elite ? 2 : 1) > host.maxHp * (host.elite ? 2 : 1)) host = e;
+        }
+        if (!host) {
+          this.beatT = 0.6;
+          return;
+        }
+      }
+      const which = boss ? 'boss' : 'wave';
+      const [lo, hi] = BEAT.chain[which];
+      const n = lo + Math.floor(this.brng() * (hi - lo + 1));
+      const shape = Math.floor(this.brng() * 3);
+      const chain = { id: this.nextId++, of: n, perfect: 0, broken: false };
+      for (let i = 0; i < n; i++) {
+        let ox = 0;
+        let oy = 0;
+        if (boss) {
+          // across the boss: a line, an arc or a zigzag (in boss radii)
+          const u = n > 1 ? i / (n - 1) - 0.5 : 0;
+          if (shape === 0) [ox, oy] = [u * 1.5, 0.2];
+          else if (shape === 1) [ox, oy] = [Math.sin(u * 2.6) * 0.85, 0.45 - Math.cos(u * 2.6) * 0.6];
+          else [ox, oy] = [u * 1.4, i % 2 ? 0.45 : -0.15];
+        } else ox = (i - (n - 1) / 2) * 34;
+        this.beats.push({ id: this.nextId++, n: i + 1, of: n, on: boss ? 'boss' : host.id, ox, oy, x: 0, y: 0, at: this.t + BEAT.approach + i * BEAT.gap, chain: chain.id });
+      }
+      this.beatChain = chain;
+      const [a, b] = BEAT.every[which];
+      this.beatT = a + this.brng() * (b - a);
+      this.beatTick(0); // (put them in place now)
+      this.emit({ type: 'beatChain', n, x: this.beats[0].x, y: this.beats[0].y });
+    }
+
+    // A strike (click, Space or Z): parry a pink bullet if one is close, else hit the next beat ring.
+    // True when it was used here (so the same click does not fire your power-up too).
+    strike() {
+      if (this.classic || !this.alive || (this.phase !== 'wave' && this.phase !== 'boss')) return false;
+      const p = this.player;
+      let pink = null;
+      let best = Infinity;
+      for (const f of this.foes) {
+        if (!f.pink || f.life <= 0) continue;
+        const gap = Math.hypot(f.x - p.x, f.y - p.y) - this.reachOf(f.r, 3);
+        if (gap < BEAT.parry && gap < best) [pink, best] = [f, gap];
+      }
+      if (pink) {
+        this.parry(pink);
+        return true;
+      }
+      const r = this.beatNext();
+      if (r) {
+        const off = this.t - r.at;
+        if (off < -BEAT.early) return true; // (far too early: nothing happens, but the click is the ring's)
+        const g = Math.abs(off) <= BEAT.perfect ? 'perfect' : Math.abs(off) <= BEAT.great ? 'great' : Math.abs(off) <= BEAT.ok ? 'ok' : 'miss';
+        this.beatJudge(r, g, off);
+        return true;
+      }
+      this.parryBuf = BEAT.buffer;
+      return false;
+    }
+
+    beatJudge(r, grade, off = 0) {
+      this.beats = this.beats.filter((x) => x !== r);
+      const chain = this.beatChain && this.beatChain.id === r.chain ? this.beatChain : null;
+      if (!this.beats.length) this.beatChain = null;
+      this.beatStats[grade] += 1;
+      if (grade === 'miss') {
+        this.beatCombo = 0;
+        if (chain) chain.broken = true;
+        this.emit({ type: 'beat', grade, x: r.x, y: r.y, n: r.n, of: r.of, combo: 0, late: off > 0 });
+        this.emit({ type: 'sfx', name: 'beatMiss', quiet: true });
+        return;
+      }
+      this.beatCombo += 1;
+      this.bestBeat = Math.max(this.bestBeat, this.beatCombo);
+      const q = this.beatHost(r);
+      const was = this.src;
+      this.src = 'perfect';
+      if (q && q === this.boss) {
+        const d = q.maxHp * BEAT.bossDmg[grade];
+        this.hurtBoss(d);
+        this.emit({ type: 'dmg', x: r.x, y: r.y, n: d, crit: grade === 'perfect', boss: true });
+      } else if (q) {
+        const last = r.n === r.of;
+        const d = last && grade === 'perfect' ? q.hp + 1 : q.maxHp * BEAT.foeDmg[grade];
+        this.damage(q, last ? d : Math.min(d, q.hp - 1), true);
+      }
+      this.src = was;
+      this.addScore(BEAT.pts[grade] * (this.tier + 1) * this.scoreMult(), true);
+      this.meterAdd(BEAT.meter[grade]);
+      if (chain && grade === 'perfect') chain.perfect += 1;
+      const full = !!chain && !chain.broken && r.n === r.of && chain.perfect === chain.of && chain.of > 1;
+      this.emit({ type: 'beat', grade, x: r.x, y: r.y, n: r.n, of: r.of, combo: this.beatCombo, full });
+      this.emit({ type: 'sfx', name: grade === 'perfect' ? 'beatPerfect' : grade === 'great' ? 'beatGreat' : 'beatOk', x: r.x });
+      if (full) {
+        // every ring of the chain PERFECT
+        this.addScore(BEAT.pts.full * (this.tier + 1) * this.scoreMult(), true);
+        this.meterAdd(BEAT.meter.full);
+        this.emit({ type: 'fullCombo', n: r.of, x: r.x, y: r.y });
+        this.emit({ type: 'sfx', name: 'fullCombo' });
+      }
+    }
+
+    // a PARRY: the pink bullet is knocked back at whoever sent it, and a card goes in the super meter
+    parry(f) {
+      const p = this.player;
+      f.life = 0;
+      this.parries += 1;
+      this.parryBuf = 0;
+      p.inv = Math.max(p.inv, 0.35);
+      this.addScore(BEAT.pts.parry * (this.tier + 1) * this.scoreMult(), true);
+      this.meterAdd(BEAT.meter.parry);
+      const b = this.boss && !this.boss.entering ? this.boss : null;
+      let tgt = b;
+      if (!tgt) for (const e of this.enemies) if (e.kind !== 'bomb' && (!tgt || Math.hypot(e.x - f.x, e.y - f.y) < Math.hypot(tgt.x - f.x, tgt.y - f.y))) tgt = e;
+      const ang = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : -Math.PI / 2;
+      const dmg = b ? b.maxHp * 0.01 : 14 * this.might();
+      this.shots.push({ x: f.x, y: f.y, vx: Math.cos(ang) * 950, vy: Math.sin(ang) * 950, dmg, r: 14, pierce: 0, kind: 'parry', hit: new Set(), life: 1.4, src: 'perfect' });
+      this.emit({ type: 'parry', x: f.x, y: f.y });
+      this.emit({ type: 'sfx', name: 'parry', x: f.x });
+    }
+
+    meterAdd(n) {
+      if (!n || this.classic) return;
+      const was = this.meter;
+      this.meter = Math.min(BEAT.max, this.meter + n);
+      if (this.meter >= BEAT.max && was < BEAT.max) {
+        this.emit({ type: 'superReady' });
+        this.emit({ type: 'sfx', name: 'superReady' });
+      }
+    }
+
     // A boss attacks. (In Nightmare it glows first, showing what is coming, and the attack goes off a moment later.)
     bossFire(b, kind, o) {
       if (!this.nightmare || !TOLD.includes(kind)) return this.bossAttack(b, kind, o);
@@ -2958,7 +3196,10 @@
     bossAttack(b, kind, o) {
       const p = this.player;
       const icon = o.icon || null;
+      // (now and then one bullet of a volley is pink: parry it; a steady spiral gets fewer)
+      const pinkP = this.classic ? 0 : BEAT.pink / (kind === 'spiral' ? 50 : Math.max(4, o.n || 8));
       const tag = (f) => {
+        if (pinkP && this.brng() < pinkP) f.pink = true;
         if (b.mods && b.mods.explosive && !f.icon) f.split = 0.85;
         if (b.mods && b.mods.explosive && f.icon) f.split = 1.1;
         if (b.mods && b.mods.frost) f.frost = true;
@@ -3129,7 +3370,8 @@
         // the shop strip is out of reach of enemy fire
         if (f.y > FIELD.h - 4) f.life = 0;
         const d = Math.hypot(f.x - p.x, f.y - p.y);
-        if (f.life > 0 && d < hitAt(f)) {
+        if (f.life > 0 && d < hitAt(f) && f.pink && this.parryBuf > 0) this.parry(f);
+        else if (f.life > 0 && d < hitAt(f)) {
           f.life = 0;
           this.hurtPlayer('bullet');
           if (f.frost) this.effects.slow = Math.max(this.effects.slow || 0, 2.5); // a Frosty boss's shot slows you
@@ -3554,7 +3796,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

@@ -136,6 +136,43 @@ Two more heroes (12 in all), each starting with one of the new guns, and four sy
 - Phones: the hero picker is four rows of three (big enough to read), and the home screen can no longer be pushed
   wider than the phone.
 
+## ⚡ Perfect timing: beat rings, pink parries and the super meter (Party)
+A skill layer on top of the shooting (`R.BEAT`), after the closing circles of rhythm games and the pink parries of
+cartoon run-and-gun games. All the names and pictures are our own.
+- **Beat rings** (`arena.beats`, `beatTick`): in a boss fight, every 5.5-8.5 s a chain of 3-5 numbered rings lands
+  on the boss in a line, an arc or a zigzag; in a wave, every 8-13 s a chain of 1-3 lands on the toughest enemy well
+  inside the field. Each ring has a circle closing in on it over 1.05 s, and the rings close 0.42 s apart (a rhythm).
+  **Strike** (click, Space or Z; tap on a phone) as the circle meets the ring: within 0.075 s **PERFECT** (1.5% of the
+  boss's health, +100 × (tier + 1), half a card), 0.15 s **GREAT** (0.6%, +40, a quarter), 0.23 s **OK** (0.2%,
+  +15); later,
+  or a strike up to 0.45 s early, is a **MISS** (any earlier does nothing). Rings go in order, ride along on what they
+  are on and vanish quietly if it dies. On an enemy, the rings before the last never kill it; a PERFECT on the last
+  one finishes it. Every ring of a chain PERFECT is a **FULL COMBO** 💯 (+200 × (tier + 1) and a whole card).
+  Points from the timing game are raw (no no-hit bonus on top), but the crown and Chaos multipliers apply.
+- **Pink parries** 💗: a boss volley has a pink bullet in it about half the time (fewer in a steady spiral), and 7% of
+  enemy shots are pink. A pink bullet hurts like any other, unless you strike as it reaches you (within 34 px of
+  touching, or up to 0.14 s before it arrives): a **PARRY** freezes the arena for a beat, gives you a card, 0.35 s of
+  safety and +80 × (tier + 1), and the heart flies back at the boss (1% of its health) or the nearest enemy. As one comes
+  close, a pink circle closes in on it and turns white when it can be parried. Pink is the fourth colour of the
+  danger system: red hurts, yellow warns, **pink means "parry me"**.
+- **The super meter** 🃏: five cards in the special box, filled by PERFECTs (½), GREATs (¼), FULL COMBOs (1) and
+  parries (1). With all five, the special box turns pink and your next special is a **SUPER**: it goes off even
+  while the special is still charging (and leaves the charge as it was), and everything you do hits twice as hard
+  for 2.5 s (`superT`).
+- **The click is the ring's**: while a ring is showing (or a pink bullet is in reach) a click or Space strikes
+  instead of firing your power-up; Z only ever strikes.
+- **Feel**: the grades pop up big where the ring was (PERFECT pink, GREAT cyan, OK lavender, MISS grey) with rings
+  and sparkles, a combo count from ×3, a tiny freeze on a PERFECT and a longer one on a PARRY. Hits ring out in tune
+  with the music and climb its scale as the combo grows (`beatPerfect`, `beatGreat`, `beatOk`); a miss thunks; a
+  parry is a bright metallic ding; a full meter plays a climbing arpeggio and a SUPER a sub drop and a big chord.
+- **Robots** play it too, about as well as an average player: each ring they strike off the beat by a random amount
+  (spread 0.07-0.23 s, tighter the better they are), they skip 15-30% of the rings, and they parry 15-45% of the pink
+  bullets that reach them. Classic and Nightmare have none of it (their one button is the bomb).
+- The run summary counts timing damage as 💯.
+- **Balance** (`sim_classic3`, 4 × 8 Party games of 8 robots, full length): on average 5.1 of the 8 robots reach
+  the end against 4.1 without it, boss fights take as long as before, and scores are about a fifth higher. A
+  first version paid three times as much and made the game far too easy (6.2 ascents, scores × 2.4).
+
 ## Lucky boxes 🎁🍀 (Party)
 Inspired by kart racers' item boxes (the odds depend on your place, so the races stay close), Super Mario Bros. 35's
 item roulette and the power-ups there that swap the music while they last. All the names and pictures are our own.

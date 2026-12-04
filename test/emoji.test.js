@@ -2503,3 +2503,226 @@ test('the gun heroes: the Cowboy (High Noon: six sights, six shots) and the Astr
   for (const k of ['a.noon', "'🌝'", 'R.ECLIPSE_REACH', 'a.syn.caramel', 'z.noon']) assert.ok(render.includes(k), k);
   for (const k of ['noonDraw', 'noonShot', 'moonrise']) assert.ok(sound.includes(`  ${k}: () =>`), k);
 });
+
+test('⚡ the timing game: beat rings (strike as the circle closes), pink parries, and the super meter', () => {
+  const B = R.BEAT;
+  const sounds = (ev) => ev.filter((e) => e.type === 'sfx').map((e) => e.name);
+  const grades = (ev) => ev.filter((e) => e.type === 'beat').map((e) => e.grade);
+
+  // a chain of numbered rings rides on the boss, each closing a beat after the one before
+  let a = quiet(71, 'classic', 2);
+  a.weapons = {};
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.y = 170;
+  a.boss.shieldT = 0;
+  a.beatT = 0;
+  a.beatTick(0);
+  const n = a.beats.length;
+  assert.ok(n >= B.chain.boss[0] && n <= B.chain.boss[1], `${n} rings`);
+  assert.deepStrictEqual(a.beats.map((r) => r.n), Array.from({ length: n }, (_, i) => i + 1));
+  for (let i = 1; i < n; i++) assert.ok(Math.abs(a.beats[i].at - a.beats[i - 1].at - B.gap) < 1e-9);
+  for (const r of a.beats) assert.ok(r.on === 'boss' && Math.hypot(r.x - a.boss.x, r.y - a.boss.y) < a.boss.r * 1.8);
+  a.drain();
+
+  // far too early: nothing happens, but the click is the ring's (no power-up goes off)
+  const r1 = a.beats[0];
+  a.t = r1.at - B.early - 0.1;
+  assert.strictEqual(a.strike(), true);
+  assert.strictEqual(a.beats[0], r1);
+  // a PERFECT: a share of the boss's health, a card in the meter, points, a bright sound
+  a.t = r1.at + 0.01;
+  const hp0 = a.boss.hp;
+  const score0 = a.score;
+  assert.strictEqual(a.strike(), true);
+  let ev = a.drain();
+  assert.deepStrictEqual(grades(ev), ['perfect']);
+  assert.ok(Math.abs(hp0 - a.boss.hp - a.boss.maxHp * B.bossDmg.perfect) < 1e-6);
+  assert.strictEqual(a.meter, B.meter.perfect);
+  assert.ok(a.score > score0);
+  assert.ok(sounds(ev).includes('beatPerfect'));
+  assert.strictEqual(a.dmg.perfect > 0, true, 'counted as timing damage in the run summary');
+  // a GREAT a little off the beat: half a card
+  const r2 = a.beats[0];
+  a.t = r2.at + (B.perfect + B.great) / 2;
+  a.strike();
+  assert.deepStrictEqual(grades(a.drain()), ['great']);
+  assert.strictEqual(a.meter, B.meter.perfect + B.meter.great);
+  assert.strictEqual(a.beatCombo, 2);
+  // a ring left open past its window is a MISS, and the combo is gone (no full combo for this chain)
+  const r3 = a.beats[0];
+  a.t = r3.at + B.ok + 0.01;
+  a.beatTick(0);
+  ev = a.drain();
+  assert.deepStrictEqual(grades(ev), ['miss']);
+  assert.strictEqual(a.beatCombo, 0);
+  assert.ok(!ev.some((e) => e.type === 'fullCombo'));
+  // a strike too early (but not far too early) breaks the ring
+  if (a.beats.length) {
+    a.t = a.beats[0].at - B.ok - 0.05;
+    a.strike();
+    assert.deepStrictEqual(grades(a.drain()), ['miss']);
+  }
+
+  // every ring of a chain PERFECT: a FULL COMBO, with a bonus card
+  a = quiet(72, 'classic', 2);
+  a.weapons = {};
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.y = 170;
+  a.beatT = 0;
+  a.beatTick(0);
+  a.drain();
+  while (a.beats.length) {
+    a.t = a.beats[0].at;
+    a.strike();
+  }
+  ev = a.drain();
+  assert.ok(grades(ev).every((g) => g === 'perfect'));
+  assert.ok(ev.some((e) => e.type === 'fullCombo'));
+  assert.ok(sounds(ev).includes('fullCombo'));
+  assert.strictEqual(a.meter, Math.min(B.max, grades(ev).length * B.meter.perfect + B.meter.full));
+
+  // in a wave, a chain sits on the toughest enemy: the rings before the last never kill it, the last PERFECT does
+  for (let seed = 1; seed < 40; seed++) {
+    a = quiet(seed, 'classic', 2);
+    a.weapons = {};
+    a.spawnT = { never: 0 };
+    a.plan.spawns = {};
+    const weak = a.spawn('poo', { x: 200, y: 300 });
+    const tough = a.spawn('aub', { x: 400, y: 300 });
+    a.beatT = 0;
+    a.beatTick(0);
+    if (a.beats.length < 2) continue;
+    assert.ok(a.beats.every((r) => r.on === tough.id));
+    while (a.beats.length > 1) {
+      a.t = a.beats[0].at;
+      a.strike();
+      assert.ok(tough.hp > 0, 'still standing');
+    }
+    a.t = a.beats[0].at;
+    a.strike();
+    assert.ok(tough.hp <= 0, 'the last PERFECT finishes it');
+    assert.ok(weak.hp > 0);
+    break;
+  }
+  // a ring whose enemy is gone quietly goes too (it is not a miss)
+  a = quiet(73, 'classic', 2);
+  a.weapons = {};
+  const host = a.spawn('aub', { x: 300, y: 300 });
+  a.beatT = 0;
+  a.beatTick(0);
+  assert.ok(a.beats.length);
+  host.hp = 0;
+  a.beatTick(0);
+  assert.strictEqual(a.beats.length, 0);
+  assert.strictEqual(a.beatStats.miss, 0);
+
+  // nothing to strike: the click fires your power-up as always; with a ring showing it does not
+  a = quiet(74, 'classic', 2);
+  a.power = 'shield';
+  a.beatT = 99;
+  a.update(1 / 60, { fire: true, strike: true, x: 320, y: 700 });
+  assert.strictEqual(a.power, null, 'used');
+  a.power = 'shield';
+  a.spawn('aub', { x: 300, y: 300 });
+  a.beatT = 0;
+  a.beatTick(0);
+  a.update(1 / 60, { fire: true, strike: true, x: 320, y: 700 });
+  assert.strictEqual(a.power, 'shield', 'the click was the ring\'s');
+
+  // 💗 a pink bullet: strike as it reaches you and it is PARRIED (knocked back, a card, a moment of safety)
+  a = quiet(75, 'classic', 2);
+  a.weapons = {};
+  a.beatT = 99;
+  const p = a.player;
+  a.foes.push({ x: p.x, y: p.y - 40, vx: 0, vy: 200, r: 8, life: 5, pink: true });
+  a.foes.push({ x: p.x + 200, y: p.y - 200, vx: 0, vy: 200, r: 8, life: 5, pink: true });
+  assert.strictEqual(a.strike(), true);
+  ev = a.drain();
+  assert.strictEqual(a.parries, 1);
+  assert.strictEqual(a.foes.filter((f) => f.life > 0).length, 1, 'only the close one');
+  assert.ok(a.shots.some((s) => s.kind === 'parry'));
+  assert.ok(ev.some((e) => e.type === 'parry') && sounds(ev).includes('parry'));
+  assert.strictEqual(a.meter, B.meter.parry);
+  assert.ok(p.inv > 0);
+  // a strike a moment before one arrives still parries it; without one, a pink bullet hurts like any other
+  a = quiet(76, 'classic', 2);
+  a.beatT = 99;
+  const hearts = a.hearts;
+  a.strike();
+  assert.ok(a.parryBuf > 0);
+  a.foes.push({ x: a.player.x, y: a.player.y - 12, vx: 0, vy: 300, r: 8, life: 5, pink: true });
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.parries, 1);
+  assert.strictEqual(a.hearts, hearts);
+  a.parryBuf = 0;
+  a.player.inv = 0;
+  a.foes.push({ x: a.player.x, y: a.player.y - 12, vx: 0, vy: 300, r: 8, life: 5, pink: true });
+  a.updateFoes(1 / 60);
+  assert.strictEqual(a.hearts, hearts - 1);
+
+  // bosses mix a few pink bullets into their volleys (enemies now and then); Classic never
+  a = quiet(77, 'classic', 2);
+  a.startBoss();
+  for (let i = 0; i < 200; i++) a.bossAttack(a.boss, 'ring', { n: 10, spd: 100 });
+  const pinks = a.foes.filter((f) => f.pink).length;
+  assert.ok(pinks > 40 && pinks < 160, `${pinks} pink of ${a.foes.length}`);
+
+  // a full meter: the next special is a SUPER, even while it is still charging (the charge is kept), twice as strong
+  a = quiet(78, 'wizard', 2);
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.y = 170;
+  a.meter = B.max;
+  a.specialCd = 9;
+  const m0 = a.might();
+  assert.ok(a.useSpecial({}));
+  ev = a.drain();
+  assert.strictEqual(a.meter, 0);
+  assert.strictEqual(a.specialCd, 9);
+  assert.strictEqual(a.superT, B.superT);
+  assert.strictEqual(a.might(), m0 * 2);
+  assert.ok(ev.some((e) => e.type === 'special' && e.super));
+  assert.ok(sounds(ev).includes('super'));
+  assert.strictEqual(a.useSpecial({}), false, 'and then it is charging again');
+
+  // Classic and Nightmare have none of it
+  a = new R.Arena({ random: seeded(79), classic: true });
+  a.startRound(2, 2);
+  a.spawn('aub', { x: 300, y: 300 });
+  a.beatT = 0;
+  a.beatTick(0);
+  assert.strictEqual(a.beats.length, 0);
+  a.startBoss();
+  for (let i = 0; i < 50; i++) a.bossAttack(a.boss, 'ring', { n: 10, spd: 100 });
+  assert.ok(!a.foes.some((f) => f.pink));
+  assert.strictEqual(a.strike(), false);
+
+  // robots play it too: a good one strikes close to the beat
+  a = quiet(80, 'classic', 2);
+  a.weapons = {};
+  a.startBoss();
+  a.boss.entering = false;
+  a.boss.y = 170;
+  a.beatT = 0;
+  a.beatTick(0);
+  const brain = newBrain(1, seeded(3));
+  brain.beatSkip = false;
+  const r = a.beats[0];
+  let struck = null;
+  for (let i = 0; i < 200 && struck == null; i++) {
+    a.t += 1 / 60;
+    const inp = botInput(a, brain, 1 / 60);
+    if (brain.beatSkip) break;
+    if (inp.strike) struck = a.t;
+  }
+  if (!brain.beatSkip) assert.ok(struck != null && Math.abs(struck - r.at) < 0.2, `struck ${struck} for ${r.at}`);
+
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  for (const k of ['function drawBeats', 'function drawPink', "kind === 'parry'", 'PARRY_RGB']) assert.ok(render.includes(k), k);
+  for (const k of ['BEAT_GRADES', 'wantStrike', "'KeyZ'", 'function drawMeter', "case 'parry'", "case 'fullCombo'", 'e.super']) assert.ok(game.includes(k), k);
+  for (const k of ['beatPerfect', 'beatGreat', 'beatOk', 'parry', 'superReady', 'super', 'fullCombo']) assert.ok(sound.includes(`  ${k}: (`), k);
+});

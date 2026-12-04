@@ -65,7 +65,28 @@ function botInput(a, brain, dt) {
   const input = { x: brain.goal.x, y: brain.goal.y };
   if (a.power) input.fire = brain.random() < dt * 0.8; // uses a power-up soon after picking it up
   // (Classic has no specials: every button is the bomb there)
-  if (!a.classic && a.specialCd <= 0 && (a.boss || a.enemies.length > 7 || a.hearts <= 1)) input.special = brain.random() < dt * 2;
+  if (!a.classic && (a.specialCd <= 0 || a.meter >= R.BEAT.max) && (a.boss || a.enemies.length > 7 || a.hearts <= 1)) input.special = brain.random() < dt * 2;
+  // ⚡ the timing game: strike as a beat ring closes (a good robot close to the beat, a poor one all over the place,
+  // and now and then it is not paying attention), and parry a pink bullet now and then
+  if (!a.classic && a.beats) {
+    const r = a.beats[0];
+    if (r) {
+      if (brain.beatId !== r.id) {
+        brain.beatId = r.id;
+        const sd = 0.07 + (1 - brain.skill) * 0.16; // (about an average player's timing: a PERFECT a third of the time)
+        brain.beatOff = (brain.random() + brain.random() + brain.random() - 1.5) * sd * 2;
+        brain.beatSkip = brain.random() < 0.3 - brain.skill * 0.15;
+      }
+      if (!brain.beatSkip && a.t >= r.at + brain.beatOff) input.strike = true;
+    }
+    for (const f of a.foes) {
+      if (!f.pink || f.life <= 0) continue;
+      if (Math.hypot(f.x - p.x, f.y - p.y) - (R.PLAYER.r + f.r) > R.BEAT.parry * 0.7) continue;
+      if (!brain.pinks) brain.pinks = new WeakMap();
+      if (!brain.pinks.has(f)) brain.pinks.set(f, brain.random() < 0.15 + brain.skill * 0.3);
+      if (brain.pinks.get(f)) input.strike = true;
+    }
+  }
   // a smart bomb when it gets thick around it (sooner on its last heart)
   if (a.bombs > 0 && (a.phase === 'wave' || a.phase === 'boss')) {
     let near = 0;
