@@ -29,7 +29,7 @@ const STYLES = {
   space: { bpm: 92, scale: 'minor', prog: [0, 5, 3, 6], drums: 'sparse', bass: 'sub', bassEvery: 8, lead: 'sine' },
   rock: { bpm: 150, scale: 'minor', prog: [0, 6, 5, 6], drums: 'rock', bass: 'octave', bassEvery: 1, lead: 'dist' },
   // the deep: slow, swaying dub, the drop on the third beat, a round sub bass and soft bell-like notes
-  sea: { bpm: 94, scale: 'dorian', prog: [0, 3, 5, 3], drums: 'dub', bass: 'sub', bassEvery: 2, lead: 'sine', swing: 0.1 },
+  sea: { bpm: 94, scale: 'dorian', prog: [0, 3, 5, 3], drums: 'dub', bass: 'sub', bassEvery: 2, lead: 'sine', swing: 0.1, echo: true },
   boss: { bpm: 132, scale: 'minor', prog: [0, 0, 5, 6], drums: 'four', bass: 'saw', bassEvery: 1, lead: 'saw' },
   final: { bpm: 140, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'four', bass: 'wobble', bassEvery: 1, lead: 'saw' },
   break: { bpm: 86, scale: 'major', prog: [0, 3, 5, 4], drums: 'soft', bass: 'sub', bassEvery: 4, lead: 'triangle', chill: true },
@@ -89,12 +89,17 @@ export function createScore(ac, out) {
   comp.attack.value = 0.004;
   bus.connect(duckGain).connect(tone).connect(comp).connect(out);
   // an echo for the lead and the arpeggios
+  // (a dotted-eighth echo that follows the tempo, each repeat a little darker, like tape)
   const delay = ac.createDelay(1);
+  delay.delayTime.value = 0.43;
   const fb = ac.createGain();
   fb.gain.value = 0.32;
+  const fbTone = ac.createBiquadFilter();
+  fbTone.type = 'lowpass';
+  fbTone.frequency.value = 3000;
   const wet = ac.createGain();
   wet.gain.value = 0.28;
-  delay.connect(fb).connect(delay);
+  delay.connect(fbTone).connect(fb).connect(delay);
   delay.connect(wet).connect(bus);
   // a hall (reverb) made from a burst of decaying noise
   const verb = ac.createConvolver();
@@ -168,6 +173,7 @@ export function createScore(ac, out) {
   const snare = (t, v = 1) => {
     if (chipKit()) return noise(t, 0.08, 0.3 * v, 'highpass', 2500);
     noise(t, 0.16, 0.38 * v, 'bandpass', 1900);
+    if (st.style.echo) noise(t, 0.12, 0.32 * v, 'bandpass', 2200, delay); // (dub: the snare echoes away)
     osc('triangle', 190, t, 0.09, 0.25 * v, bus, { to: 140 });
   };
   const hat = (t, v = 1) => noise(t, chipKit() ? 0.02 : 0.035, 0.13 * v, 'highpass', 8000);
@@ -329,6 +335,8 @@ export function createScore(ac, out) {
     st.key = KEYS[(p.round || 0) % KEYS.length] + (p.style === 'boss' ? -3 : 0) + (v.key || 0);
     // (the tempo climbs through the game: the pop and dark waves, and every Classic stage)
     st.bpm = st.style.bpm + (p.style === 'wave' || p.style === 'dark' ? (p.roundIdx || 0) * 6 : p.climb ? (p.roundIdx || 0) * 4 : 0) + (v.bpm || 0);
+    delay.delayTime.setTargetAtTime(Math.min(0.95, (60 / st.bpm) * 0.75), ac.currentTime, 0.05);
+    fb.gain.setTargetAtTime(st.style.echo ? 0.5 : 0.32, ac.currentTime, 0.1);
     st.seed = 7 + (p.round || 0) * 31 + p.style.length * 13 + (p.boss ? p.boss.length * 7 : 0) + (v.seed || 0);
     st.bar = 0;
     st.lastRound = p.round;

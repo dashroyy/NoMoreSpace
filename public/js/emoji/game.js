@@ -378,6 +378,7 @@ function handle(e) {
     }
     case 'hurt': {
       redFlash = 1;
+      S.muffle(0.45);
       // say what hit you, so a hit never feels random
       const icon = hitIcon(e.by, a);
       fx.float(`${icon} OUCH!`, a.player.x, a.player.y - 70, { color: '#ff6b81', size: 32, life: 1.1 });

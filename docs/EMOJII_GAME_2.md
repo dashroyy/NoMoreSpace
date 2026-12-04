@@ -364,6 +364,14 @@ A tenth stage (`ROUNDS[9]`), in Party's shuffled middle only (Classic and Nightm
   melody come in as the intensity rises (later rounds, bosses, a full screen, a long streak); bosses get a minor theme,
   the Sweaty Aubergine a wobble-bass one, the break a chill one. On your last heart the band goes muffled over a
   heartbeat. Stingers for a new round, a boss, a boss down, a level-up, a knockout and ascending; kill pops play in key.
+- The mix (`public/js/emoji/sound.js`): everything ends in a fast limiter, so forty kills and a boss exploding at once
+  never clip or crackle. Every synth note fades in over a few milliseconds and the noise bursts share one buffer with
+  a smooth tail, so there are no clicks, even with hundreds of sounds a second. The music dips under the sounds that
+  matter (a hit, a boom, a parry, a SUPER, a FREEZE!, the shark) and goes muffled for a moment when you are hit, as if
+  your ears are ringing, while the hit itself stays sharp. Booms have a crack, a body and a sub thump; a hit has a
+  crunch and a low thud; kills have a crisp tick on top; coins vary their pitch a little so a shower sounds like one.
+- The band's echo is a dotted-eighth echo that follows the tempo, each repeat a little darker, like tape; Deep Dive's
+  dub turns it up and sends the snare into it.
 
 ## Code
 - `public/js/emoji/rules.js` — the shared rules and the `Arena` (browser `<script>` and Node `require`).

@@ -10,6 +10,8 @@ let sfxBus = null;
 let musicBus = null;
 let verbSend = null; // a hall for the big sounds
 let dest = null; // where the sound being made right now goes (panned left/right)
+let musicTone = null; // a low-pass on the music: it goes muffled for a moment when you are hit
+let noiseBuf = null; // one second of white noise, shared by every noisy sound
 const buffers = {};
 let current = null; // { key, src, gain }
 let want = null; // the tune we would like to be playing (it may still be downloading)
@@ -42,13 +44,26 @@ export function unlock() {
     ac = new AC();
     master = ac.createGain();
     master.gain.value = vol.muted ? 0 : 0.8;
-    master.connect(ac.destination);
+    // the end of the chain: a fast limiter, so forty kills and a boss exploding at once never clip or crackle
+    const lim = ac.createDynamicsCompressor();
+    lim.threshold.value = -6;
+    lim.knee.value = 4;
+    lim.ratio.value = 12;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.18;
+    master.connect(lim).connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     sfxBus = ac.createGain();
     sfxBus.gain.value = vol.sfx;
     sfxBus.connect(master);
     musicBus = ac.createGain();
     musicBus.gain.value = vol.music;
-    musicBus.connect(master);
+    musicTone = ac.createBiquadFilter();
+    musicTone.type = 'lowpass';
+    musicTone.frequency.value = 20000;
+    musicBus.connect(musicTone).connect(master);
     const verb = ac.createConvolver();
     verb.buffer = impulse(ac, 2);
     verbSend = ac.createGain();
@@ -91,6 +106,16 @@ export const danger = (on) => band && band.danger(on);
 export const stinger = (kind) => band && !vol.muted && band.stinger(kind);
 export const duck = (amount) => band && band.duck(amount);
 export const warp = (seconds) => band && band.warp(seconds);
+// a hit: the music goes muffled for a moment (as if your ears are ringing) while the hit itself stays sharp
+export function muffle(seconds = 0.4, to = 700) {
+  if (!ac || !musicTone) return;
+  const f = musicTone.frequency;
+  const now = ac.currentTime;
+  f.cancelScheduledValues(now);
+  f.setValueAtTime(Math.max(100, f.value), now);
+  f.exponentialRampToValueAtTime(to, now + 0.03);
+  f.setTargetAtTime(20000, now + seconds, 0.18);
+}
 
 // play a looping tune from a file (the original game's music, on the menus), or keep the one already playing
 export function music(key, rate = 1) {
@@ -130,26 +155,28 @@ function tone(f0, f1, dur, type = 'sine', v = 0.25, delay = 0) {
   o.type = type;
   o.frequency.setValueAtTime(f0, t);
   o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), t + dur);
-  g.gain.setValueAtTime(v, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(v, t + Math.min(0.004, dur * 0.2));
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(dest || sfxBus);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
 
+const NOISE_CURVE = Float32Array.from({ length: 24 }, (_, i) => Math.pow(1 - i / 23, 2)); // (fast at first, then a tail)
 function noise(dur, v = 0.4, lp = 1200, delay = 0, type = 'lowpass') {
-  const b = ac.createBuffer(1, Math.max(1, Math.floor(ac.sampleRate * dur)), ac.sampleRate);
-  const d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+  const t = ac.currentTime + delay;
   const s = ac.createBufferSource();
   const f = ac.createBiquadFilter();
   const g = ac.createGain();
   f.type = type; // (lowpass, or highpass for a sharp crack)
   f.frequency.value = lp;
-  g.gain.value = v;
-  s.buffer = b;
+  g.gain.setValueCurveAtTime(NOISE_CURVE.map((x) => x * v), t, Math.max(0.01, dur));
+  s.buffer = noiseBuf;
+  s.loop = true;
   s.connect(f).connect(g).connect(dest || sfxBus);
-  s.start(ac.currentTime + delay);
+  s.start(t, Math.random() * 0.9);
+  s.stop(t + dur + 0.02);
 }
 
 function playBuf(k, v = 0.9) {
@@ -175,21 +202,30 @@ const SFX = {
     const f = band && (chain > 1 ? band.scaleNote(4 + Math.min(2, Math.floor(chain / 15)), chain) : band.note(5));
     if (f) tone(f, f * 1.5, 0.1, 'sine', 0.14);
     else tone(r(500, 700) * (1 + Math.min(chain, 30) * 0.03), 1400, 0.1, 'sine', 0.16);
+    noise(0.025, 0.05, 7000, 0, 'highpass'); // (a crisp tick on top, so it pops)
   },
   pop: () => tone(r(500, 700), 1400, 0.12, 'sine', 0.3),
   hit: () => tone(r(200, 260), 120, 0.05, 'square', 0.05),
   gem: () => tone(r(1500, 1700), 2400, 0.06, 'sine', 0.07),
   coin: () => {
-    tone(1318, 1318, 0.06, 'square', 0.06);
-    tone(1975, 1975, 0.14, 'square', 0.06, 0.06);
+    // (a touch of pitch variation, so a shower of coins sounds like a shower and not a machine)
+    const k = r(0.97, 1.03);
+    tone(1318 * k, 1318 * k, 0.06, 'square', 0.06);
+    tone(1975 * k, 1975 * k, 0.14, 'square', 0.06, 0.06);
   },
   boom: () => {
+    // a crack, a body and a sub thump you feel
+    noise(0.05, 0.4, 5000, 0, 'highpass');
     noise(0.7, 0.6, 900);
     tone(120, 30, 0.5, 'triangle', 0.4);
+    tone(70, 34, 0.45, 'sine', 0.5);
   },
   hurt: () => {
+    // a crunch, a dropping buzz and a low thud
+    noise(0.06, 0.35, 3500, 0, 'highpass');
     tone(420, 90, 0.3, 'sawtooth', 0.22);
     noise(0.25, 0.3, 1500);
+    tone(110, 50, 0.22, 'sine', 0.35);
   },
   shield: () => tone(1200, 300, 0.3, 'triangle', 0.25),
   ko: () => {
@@ -576,7 +612,8 @@ const SFX = {
 };
 // the big ones ring out in the hall, and the music ducks under them
 const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon', 'voice_shark', 'powerChord', 'freeze']);
-const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
+// (the music dips under the sounds that matter, so they cut through)
+const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6, super: 0.5, parry: 0.25, fullCombo: 0.3, powerChord: 0.2, freeze: 0.25, lunge: 0.2, voice_shark: 0.3 };
 const GAP = { puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
