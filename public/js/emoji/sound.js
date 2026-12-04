@@ -517,11 +517,67 @@ const SFX = {
     noise(1.2, 0.5, 700);
     tone(110, 55, 1.2, 'sawtooth', 0.3);
   },
+  // 🦈 a deep growl under a rush of water
+  voice_shark: () => {
+    noise(1.1, 0.32, 520);
+    tone(92, 46, 1.1, 'sawtooth', 0.2);
+    tone(97, 48, 1.1, 'square', 0.07);
+    noise(0.5, 0.12, 3000, 0.5, 'highpass');
+  },
+  // ---- the deep ----
+  // 🐡 a puffer swelling: a rising whoop through water
+  puff: () => {
+    tone(170, 560, 0.7, 'sine', 0.13);
+    noise(0.6, 0.07, 900);
+  },
+  // 🐡 ...and bursting: a pop and a spray of spines
+  pufferPop: () => {
+    tone(1300, 180, 0.09, 'sine', 0.24);
+    noise(0.28, 0.2, 2600);
+    for (let i = 0; i < 4; i++) tone(r(2200, 3200), r(700, 900), 0.05, 'triangle', 0.04, 0.03 + i * 0.02);
+  },
+  // 🦑 a squid charging: a detuned buzz climbing
+  squidCharge: () => {
+    tone(200, 820, 0.8, 'sawtooth', 0.045);
+    tone(203, 828, 0.8, 'sawtooth', 0.04);
+  },
+  // 🦑 its shock: a sharp electric crack
+  squidZap: () => {
+    noise(0.2, 0.34, 4500, 0, 'highpass');
+    tone(1900, 80, 0.22, 'square', 0.08);
+  },
+  // ❄️ freezing: a crystal shimmer
+  freeze: () => {
+    [2093, 2637, 3136, 3951, 4699].forEach((f, i) => tone(f, f * 0.985, 0.55, 'sine', 0.05, i * 0.035));
+    noise(0.5, 0.07, 7000, 0, 'highpass');
+    tone(520, 260, 0.4, 'triangle', 0.08);
+  },
+  // 🎸 the Power Chord: a pick scrape, then root, fifth and octave, crunchy
+  powerChord: () => {
+    noise(0.06, 0.22, 2400);
+    [82.4, 123.5, 164.8, 329.6].forEach((f, i) => tone(f, f * 0.996, 0.7, 'sawtooth', i === 3 ? 0.05 : 0.09, 0.02));
+    tone(164.8, 164.8, 0.7, 'square', 0.04, 0.02);
+  },
+  // 🦔 a Hedgehog's spines: a flurry of tiny swishes
+  spines: () => {
+    for (let i = 0; i < 6; i++) tone(r(2000, 3200), r(500, 900), 0.06, 'triangle', 0.05, i * 0.015);
+  },
+  // 🦈 a lunge: a rush of water, then a snap of teeth
+  lunge: () => {
+    noise(0.38, 0.34, 1400);
+    tone(170, 60, 0.32, 'sawtooth', 0.11);
+    tone(480, 130, 0.06, 'square', 0.14, 0.3);
+    tone(420, 110, 0.06, 'square', 0.12, 0.37);
+  },
+  // bubbles rising: a run of bloops
+  bubbles: () => {
+    for (let i = 0; i < 6; i++) tone(r(280, 480), r(900, 1500), 0.08, 'sine', 0.09, i * 0.06);
+  },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon', 'voice_shark', 'powerChord', 'freeze']);
 const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {

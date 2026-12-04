@@ -40,7 +40,13 @@
     butterfly: { icon: '🦋', desc: 'Swoops in with its squadron, waits in formation, then dives at you', hp: 2, r: 17, size: 42, pts: 20, xp: 2 },
     mine: { icon: '🧿', desc: 'Drifts down and bursts into a ring of bullets when it dies: shoot it from afar', hp: 3, r: 18, size: 42, pts: 25, xp: 2 },
     rock: { icon: '🌑', desc: 'A big space rock that splits in two when you break it', hp: 6, r: 30, size: 72, pts: 30, xp: 3 },
+    // the deep (Deep Dive): a puffer that bursts if you let it, a squid that shocks, a sea serpent in pieces
+    puffer: { icon: '🐡', desc: 'Puffs up when you come close (a yellow ring), then bursts into spines: pop it first', hp: 4, r: 22, size: 54, pts: 25, xp: 2 },
+    squid: { icon: '🦑', desc: 'Swims in spurts; now and then a yellow ring grows round it, then it gives off a shock', hp: 5, r: 21, size: 54, pts: 30, xp: 3 },
+    snake: { icon: '🐍', desc: 'A sea serpent in seven pieces: break one in the middle and it swims on as two', hp: 3, r: 17, size: 46, pts: 15, xp: 1 },
   };
+  // 🦑 a squid's shock: how long its yellow ring grows first, and how far the shock reaches
+  const SQUID = { warn: 0.8, reach: 92 };
   const ENEMY_KINDS = Object.keys(ENEMIES);
 
   const BOSSES = {
@@ -55,6 +61,8 @@
     // the Extended bosses, straight out of the arcades
     bugzilla: { color: '#ff4d6d', icon: '🐞', desc: 'Calls butterfly squadrons, throws petals, and grabs you with a tractor beam', name: 'LADY BUGZILLA', hp: 230, r: 58, size: 150, move: 'sway', attacks: [['spread', 1.7, { n: 6, spd: 240, icon: '🌸' }], ['summon', 6.5, { kind: 'butterfly', n: 5 }], ['tractor', 8, { dur: 2.4 }]], rage: [['ring', 3, { n: 12, spd: 180, icon: '🌸' }]] },
     watcher: { color: '#ffe14d', icon: '👁️', desc: 'Stares lasers at you (a yellow line shows where first), cries rings of tears and drops mines', name: 'THE WATCHER', hp: 400, r: 60, size: 150, move: 'hop', attacks: [['laser', 3.4, { n: 1 }], ['ring', 2.4, { n: 10, spd: 200, icon: '💧' }], ['summon', 7, { kind: 'mine', n: 2 }]], rage: [['laser', 3.2, { n: 3, spread: 0.34 }]] },
+    // the deep: a shark that lunges (a yellow line first), spits teeth and sends bubbles up from below
+    shark: { color: '#5ec8ff', icon: '🦈', desc: 'Lunges at you (a yellow line shows where), spits teeth, and sends bubbles up from below (yellow arrows first)', name: 'THE FIN-ISHER', hp: 330, r: 62, size: 165, move: 'sway', attacks: [['aimed', 1.8, { n: 3, spd: 320, icon: '🦷' }], ['rise', 3.4, { n: 7, spd: 230 }], ['summon', 7.5, { kind: 'puffer', n: 2 }]], rage: [['lunge', 4.4, { warn: 0.8 }]] },
     dragoon: { color: '#ff7a1c', icon: '🐉', desc: 'Sweeps fire across the sky and calls down meteors', name: 'DRAGOON', hp: 560, r: 64, size: 170, move: 'sway', attacks: [['sweep', 4, { n: 16, spd: 290, icon: '🔥', arc: 1.6 }], ['rain', 2.8, { n: 7, spd: 300, icon: '☄️', r: 13 }], ['aimed', 2.2, { n: 4, spd: 340, icon: '🔥' }]], rage: [['spiral', 0.2, { arms: 2, spd: 240, icon: '🔥', r: 11 }]] },
   };
 
@@ -70,6 +78,8 @@
     { name: 'Butterfly Swarm', music: 'chip', tier: 2, boss: 'bugzilla', wave: 36, spawns: { germ: [1.2, 99, 3], butterfly: [5.5, 12, 5], poo: [2.4, 5, 1], bee: [9, 2, 1] } },
     { name: 'Asteroid Belt', music: 'space', tier: 4, boss: 'watcher', wave: 38, spawns: { rock: [3.4, 6, 1], mine: [4.6, 4, 1], germ: [1, 99, 3], ufo: [9, 1, 1], butterfly: [8, 10, 5] } },
     { name: 'Solar Storm', music: 'rock', tier: 6, boss: 'dragoon', wave: 38, spawns: { poo: [1.7, 7, 1], germ: [0.8, 99, 4], butterfly: [6, 12, 6], mine: [4.2, 5, 1], rock: [4.4, 5, 1], bee: [6, 4, 2], ghost: [3.2, 5, 1] } },
+    // the deep (Party only: it turns up in the shuffled middle of a game)
+    { name: 'Deep Dive', music: 'sea', tier: 3, boss: 'shark', wave: 36, spawns: { puffer: [3, 5, 1], squid: [4.4, 3, 1], snake: [9, 7, 1], germ: [1.1, 99, 3] } },
   ];
 
   // How hard a round is: Quick and Full go by which round it is (as they always have); Extended keeps climbing, one
@@ -107,7 +117,7 @@
   }
 
   // Warm-up always opens and the Sweaty Aubergine always closes; the stages in between are drawn and shuffled
-  const MIDDLE = [1, 2, 3, 4, 6, 7, 8];
+  const MIDDLE = [1, 2, 3, 4, 6, 7, 8, 9];
   function stageOrder(seed, count) {
     const r = rng32(mix(seed, 7));
     const mid = [...MIDDLE];
@@ -120,9 +130,9 @@
 
   // what each stage always brings, the usual rates (seconds between, most at once, group), and how far into a
   // game an enemy can turn up uninvited
-  const ROSTERS = { 0: ['poo', 'germ'], 1: ['poo', 'bomb', 'ghost'], 2: ['invader', 'germ'], 3: ['aub', 'ghost', 'poo'], 4: ['germ', 'invader', 'bomb'], 5: ['poo', 'ghost', 'bee'], 6: ['butterfly', 'germ'], 7: ['rock', 'mine'], 8: ['rock', 'butterfly', 'bomb'] };
-  const SPAWN_BASE = { poo: [2, 6, 1], germ: [1.3, 99, 2], ghost: [4, 4, 1], bomb: [6, 2, 1], butterfly: [6, 10, 5], invader: [5.5, 10, 5], bee: [8, 3, 1], rock: [3.8, 5, 1], mine: [5, 4, 1], ufo: [9, 1, 1], aub: [14, 1, 1] };
-  const ENEMY_MIN_TIER = { poo: 0, germ: 0, ghost: 1, bomb: 1, butterfly: 1, invader: 2, bee: 2, rock: 2, mine: 3, ufo: 3, aub: 4 };
+  const ROSTERS = { 0: ['poo', 'germ'], 1: ['poo', 'bomb', 'ghost'], 2: ['invader', 'germ'], 3: ['aub', 'ghost', 'poo'], 4: ['germ', 'invader', 'bomb'], 5: ['poo', 'ghost', 'bee'], 6: ['butterfly', 'germ'], 7: ['rock', 'mine'], 8: ['rock', 'butterfly', 'bomb'], 9: ['puffer', 'squid', 'snake'] };
+  const SPAWN_BASE = { poo: [2, 6, 1], germ: [1.3, 99, 2], ghost: [4, 4, 1], bomb: [6, 2, 1], butterfly: [6, 10, 5], invader: [5.5, 10, 5], bee: [8, 3, 1], rock: [3.8, 5, 1], mine: [5, 4, 1], ufo: [9, 1, 1], aub: [14, 1, 1], puffer: [3.6, 5, 1], squid: [4.8, 3, 1], snake: [10, 7, 1] };
+  const ENEMY_MIN_TIER = { poo: 0, germ: 0, ghost: 1, bomb: 1, butterfly: 1, invader: 2, bee: 2, rock: 2, mine: 3, ufo: 3, aub: 4, puffer: 1, squid: 2, snake: 3 };
 
   // surprise events in the middle of a wave
   const EVENTS = {
@@ -550,7 +560,17 @@
     storm: { icon: '⛈️', name: 'Storm Cloud', rarity: 'legendary', desc: 'Lightning strikes an enemy every second' },
     wish: { icon: '🌠', name: 'Wishing Star', rarity: 'legendary', desc: 'Every weapon goes up a level' },
     chick: { icon: '🐣', name: 'Phoenix Egg', rarity: 'legendary', desc: 'Once a game: knocked out? Hatch back with 2 hearts' },
+    // the deep's treasure
+    donut: { icon: '🍩', name: 'Sprinkle Donut', rarity: 'common', desc: '+1 heart (and room for it)' },
+    juice: { icon: '🧃', name: 'Juice Box', rarity: 'common', desc: 'Every boss you beat heals 2 hearts' },
+    hedgehog: { icon: '🦔', name: 'Hedgehog', rarity: 'common', desc: 'Losing a heart shoots 16 spines out of you' },
+    bullseye: { icon: '🎯', name: 'Bullseye', rarity: 'rare', desc: 'Critical hits do triple damage, not double' },
+    tooth: { icon: '🦷', name: 'Shark Tooth', rarity: 'rare', desc: '+15% damage for every heart you are missing' },
+    ice: { icon: '🧊', name: 'Ice Cube', rarity: 'rare', desc: 'Every 15th kill freezes everything near it for 2 s' },
+    guitar: { icon: '🎸', name: 'Power Chord', rarity: 'legendary', desc: 'Every 6 s a power chord rings out: bullets near you vanish, enemies near you get hit' },
   };
+  // 🎸 the Power Chord: how often, how far, how hard
+  const CHORD = { every: 6, r: 150, dmg: 8 };
   const RELIC_IDS = Object.keys(RELICS);
 
   // Deals 😈: now and then the break offers a deal in place of a card. Something big, at a price.
@@ -582,7 +602,7 @@
 
   // which weapon a bullet belongs to, and every place damage can come from (for the run summary)
   const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special', pellet: 'blaster', moon: 'moon', corn: 'popcorn', bit: 'popcorn' };
-  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm', 'perfect'];
+  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm', 'perfect', 'chord', 'hedgehog'];
 
   // ⚡ PERFECT! The timing game (Party), after the closing circles of rhythm games and the pink parries of
   // run-and-gun cartoons. Beat rings turn up on the boss and on tough enemies, numbered, each with a circle closing in
@@ -982,6 +1002,10 @@
 
     // ---- relics, deals and synergies ----
 
+    critMult() {
+      return this.relics.bullseye ? 3 : 2;
+    }
+
     critChance() {
       return this.relics.clover ? 0.16 : 0.08;
     }
@@ -1088,6 +1112,10 @@
         this.hearts = this.maxHearts;
       }
       if (id === 'wish') for (const w of Object.keys(this.weapons)) this.weapons[w] = Math.min(WEAPONS[w].max, this.weapons[w] + 1);
+      if (id === 'donut') {
+        this.maxHearts = Math.min(PLAYER.maxHearts, this.maxHearts + 1);
+        this.hearts = Math.min(this.maxHearts, this.hearts + 1);
+      }
       this.emit({ type: 'relic', id, rarity: RELICS[id].rarity });
     }
 
@@ -1739,6 +1767,7 @@
       this.updateShop(dt);
       this.updateCards(dt);
       if (this.relics.storm) this.stormTick(dt);
+      if (this.relics.guitar) this.chordTick(dt);
       // the no-hit clock runs while you fight
       if (this.phase === 'wave' || this.phase === 'boss') {
         const before = this.noHitMult();
@@ -1917,7 +1946,7 @@
       };
       // now and then a golden elite: tougher, bigger, and it drops a lot more
       const golden = this.goldenUntil > this.t;
-      if (!o.sent && !o.minion && kind !== 'bomb' && kind !== 'germ' && (this.tier >= 1 || golden) && this.random() < (golden ? 0.35 : 0.025 + spT * 0.012)) {
+      if (!o.sent && !o.minion && !o.body && kind !== 'bomb' && kind !== 'germ' && kind !== 'snake' && (this.tier >= 1 || golden) && this.random() < (golden ? 0.35 : 0.025 + spT * 0.012)) {
         e.elite = true;
         e.hp *= 3;
         e.r = Math.round(e.r * 1.25);
@@ -1989,8 +2018,38 @@
         e.slotX = e.x;
         e.slotY = this.rand(110, 220);
       }
+      if (kind === 'puffer') {
+        e.vy = 55 + spT * 5;
+        e.wob = this.rand(0, 6);
+        e.stage = 'drift';
+        e.r0 = e.r;
+        e.puff = 0;
+      }
+      if (kind === 'squid') {
+        e.stage = 'swim';
+        e.zapT = this.rand(2.2, 3.6);
+        e.dirA = Math.PI / 2 + this.rand(-0.6, 0.6);
+        e.pulse = this.rand(0, 1);
+      }
+      if (kind === 'snake') {
+        e.lead = null; // (the piece in front; none: it is a head)
+        e.seg = 0;
+        e.wob = this.rand(0, 6);
+        e.dir = this.random() < 0.5 ? -1 : 1;
+        e.ang = Math.PI / 2;
+      }
       if (o.minion) e.minion = true;
       this.enemies.push(e);
+      if (kind === 'snake' && !o.body) {
+        // a sea serpent: the head, then six more pieces following on behind it
+        let lead = e;
+        for (let i = 1; i <= 6; i++) {
+          const q = this.spawn('snake', { x: e.x, y: e.y - i * 22, body: true, sent: o.sent, minion: o.minion, life: o.life });
+          q.lead = lead.id;
+          q.seg = i;
+          lead = q;
+        }
+      }
       return e;
     }
 
@@ -2001,7 +2060,7 @@
     }
 
     might() {
-      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1) * (this.superT > 0 ? 2 : 1);
+      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1) * (this.superT > 0 ? 2 : 1) * (this.relics.tooth ? 1 + 0.15 * Math.max(0, this.maxHearts - this.hearts) : 1);
     }
 
     // remember where you have been (the Wingmen fly along it, like options in the old shooters)
@@ -2331,8 +2390,8 @@
       const b = this.boss;
       if (b && !b.entering && b.hp > 0 && on(b, b.r)) {
         const crit = sure || this.random() < this.critChance();
-        this.hurtBoss(d * (crit ? 2 : 1));
-        this.emit({ type: 'dmg', x: b.x, y: b.y, n: d * (crit ? 2 : 1), crit, boss: true });
+        this.hurtBoss(d * (crit ? this.critMult() : 1));
+        this.emit({ type: 'dmg', x: b.x, y: b.y, n: d * (crit ? this.critMult() : 1), crit, boss: true });
         hits++;
       }
       const x2 = x0 + dx * out;
@@ -2487,8 +2546,8 @@
         const b = this.boss;
         if (s.life > 0 && b && !b.entering && Math.hypot(b.x - s.x, b.y - s.y) < b.r + s.r) {
           const crit = this.random() < this.critChance();
-          this.hurtBoss(s.dmg * (crit ? 2 : 1));
-          this.emit({ type: 'dmg', x: s.x, y: s.y, n: s.dmg * (crit ? 2 : 1), crit, boss: true });
+          this.hurtBoss(s.dmg * (crit ? this.critMult() : 1));
+          this.emit({ type: 'dmg', x: s.x, y: s.y, n: s.dmg * (crit ? this.critMult() : 1), crit, boss: true });
           if (s.blast) this.explodeRocket(s);
           s.life = 0;
         }
@@ -2531,7 +2590,7 @@
     damage(e, d, quiet = false, sure = false) {
       if (e.hp <= 0) return;
       const crit = sure || (!quiet && this.random() < this.critChance()); // now and then a critical hit: double damage, a big number
-      if (crit) d *= 2;
+      if (crit) d *= this.critMult();
       this.tally(Math.min(d, e.hp));
       e.hp -= d;
       e.flash = 0.12;
@@ -2594,6 +2653,8 @@
         this.erupting -= 1;
         this.emit({ type: 'erupt', x: e.x, y: e.y });
       }
+      if (this.relics.ice && this.kills % 15 === 0) this.freezeAt(e.x, e.y, 170, 2);
+      if (e.elite && !this.classic && this.brng() < 0.25) this.pickups.push({ id: this.nextId++, kind: 'clock', x: e.x, y: e.y, vx: 0, vy: -80, t: 0, life: 10 });
       if (this.relics.bone && this.random() < 0.01) this.pickups.push({ id: this.nextId++, kind: 'heart', x: e.x, y: e.y, vx: 0, vy: -60, t: 0, life: 10 });
       this.burst(e, 14);
       this.emit({ type: 'sfx', name: e.kind === 'bomb' ? 'pop' : 'kill', quiet: true, x: e.x });
@@ -2667,6 +2728,11 @@
     bossDown() {
       const b = this.boss;
       this.bosses += 1;
+      if (this.relics.juice && this.hearts < this.maxHearts && !this.pacts.zombie) {
+        this.hearts = Math.min(this.maxHearts, this.hearts + 2);
+        this.emit({ type: 'sfx', name: 'heal' });
+        this.emit({ type: 'text', text: '🧃 +2 ❤️', x: this.player.x, y: this.player.y - 60, color: '#7dffb0' });
+      }
       this.addScore(SCORE.boss * (this.tier + 1) * (this.mutator === 'giants' ? 2 : 1));
       this.burst(b, 60, true);
       this.emit({ type: 'bossDown', boss: b.id });
@@ -2712,7 +2778,10 @@
       for (const e of this.enemies) {
         e.t += dt;
         e.flash = Math.max(0, e.flash - dt);
-        switch (e.kind) {
+        // (❄️ frozen: it stays put, its clocks stopped; touching it still hurts)
+        const ice = e.frozen > 0;
+        if (ice) e.frozen -= dt;
+        switch (ice ? '' : e.kind) {
           case 'poo': {
             e.k += dt / e.dur;
             const k = easeInOut(Math.min(1, e.k));
@@ -2767,6 +2836,15 @@
             break;
           case 'butterfly':
             this.moveButterfly(e, dt);
+            break;
+          case 'puffer':
+            this.movePuffer(e, dt);
+            break;
+          case 'squid':
+            this.moveSquid(e, dt);
+            break;
+          case 'snake':
+            this.moveSnake(e, dt);
             break;
           case 'mine':
             e.y += e.vy * dt;
@@ -2838,6 +2916,140 @@
       this.enemies = this.enemies.filter((e) => e.hp > 0 && !e.gone && e.y < FIELD.h + 60);
     }
 
+    // 🐡 drifts down; come close (or leave it long enough) and it puffs up, a yellow ring round it, then bursts into
+    // a ring of spines. Pop it before it bursts and it just pops.
+    movePuffer(e, dt) {
+      const p = this.player;
+      if (e.stage === 'drift') {
+        e.y += e.vy * dt;
+        e.x += Math.sin(e.t * 1.3 + e.wob) * 26 * dt;
+        if (e.y > 70 && (Math.hypot(e.x - p.x, e.y - p.y) < 175 + e.r0 || e.t > 7)) {
+          e.stage = 'puff';
+          e.puff = 0;
+          this.emit({ type: 'sfx', name: 'puff', x: e.x });
+        }
+        return;
+      }
+      e.puff = Math.min(1, e.puff + dt / 0.85);
+      e.r = e.r0 * (1 + 0.6 * e.puff);
+      if (e.puff < 1) return;
+      const off = this.rand(0, Math.PI);
+      const spd = 190 + Math.min(this.tier, 6) * 8;
+      for (let i = 0; i < 10; i++) {
+        const a = off + (i / 10) * Math.PI * 2;
+        this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, r: 6, life: 4, spine: true, pink: this.pinkRoll() });
+      }
+      e.gone = true;
+      this.emit({ type: 'pufferPop', x: e.x, y: e.y });
+      this.emit({ type: 'sfx', name: 'pufferPop', x: e.x });
+    }
+
+    // 🦑 swims in spurts (a push, then a glide); every few seconds it stops, a yellow ring grows round it, and it
+    // gives off a shock: stay out of the ring
+    moveSquid(e, dt) {
+      const p = this.player;
+      if (e.stage === 'swim') {
+        e.pulse += dt * 1.2;
+        if (e.pulse >= 1) {
+          e.pulse -= 1;
+          // a new push: across, and on down the screen (but not too far down; after a while it swims off the bottom)
+          const tx = this.rand(60, FIELD.w - 60);
+          const ty = e.t > 16 ? FIELD.h + 120 : Math.min(FIELD.h * 0.7, e.y + this.rand(40, 140));
+          e.dirA = Math.atan2(ty - e.y, tx - e.x);
+        }
+        const sp = 170 * (1 - e.pulse) ** 2 + 12;
+        e.x = clamp(e.x + Math.cos(e.dirA) * sp * dt, 30, FIELD.w - 30);
+        e.y += Math.sin(e.dirA) * sp * dt + 8 * dt;
+        e.zapT -= dt;
+        if (e.zapT <= SQUID.warn && e.y > 40) {
+          e.stage = 'charge';
+          this.emit({ type: 'sfx', name: 'squidCharge', x: e.x });
+        }
+        return;
+      }
+      e.zapT -= dt;
+      if (e.zapT > 0) return;
+      if (Math.hypot(e.x - p.x, e.y - p.y) < this.reachOf(SQUID.reach)) this.hurtPlayer('squid');
+      this.emit({ type: 'squidZap', x: e.x, y: e.y, r: SQUID.reach });
+      this.emit({ type: 'sfx', name: 'squidZap', x: e.x });
+      e.stage = 'swim';
+      e.zapT = this.rand(3, 4.4);
+    }
+
+    // 🐍 a sea serpent: the head weaves down the screen, and every piece follows the one in front of it. Break a
+    // piece and the one behind it becomes a new head: a serpent cut in the middle swims on as two.
+    moveSnake(e, dt) {
+      const lead = e.lead != null ? this.enemies.find((q) => q.id === e.lead && q.hp > 0 && !q.gone) : null;
+      if (lead) {
+        const dx = lead.x - e.x;
+        const dy = lead.y - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > 22) {
+          e.x += (dx / d) * (d - 22);
+          e.y += (dy / d) * (d - 22);
+        }
+        e.ang = Math.atan2(dy, dx);
+        return;
+      }
+      if (e.lead != null) {
+        e.lead = null; // a new head
+        e.dir = this.random() < 0.5 ? -1 : 1;
+      }
+      const vx = Math.cos(e.t * 2.2 + e.wob) * 150 + e.dir * 40;
+      const vy = 55 + Math.min(this.tier, 6) * 6;
+      e.x += vx * dt;
+      e.y += vy * dt;
+      if (e.x < e.r + 10) e.dir = 1;
+      if (e.x > FIELD.w - e.r - 10) e.dir = -1;
+      e.x = clamp(e.x, e.r, FIELD.w - e.r);
+      e.ang = Math.atan2(vy, vx);
+    }
+
+    // ❄️ freezing: enemies (and their bullets) stop dead for a while
+    freezeAt(x, y, rad, secs) {
+      for (const e of this.enemies) if (Math.hypot(e.x - x, e.y - y) < rad + e.r) e.frozen = Math.max(e.frozen || 0, secs);
+      for (const f of this.foes) if (Math.hypot(f.x - x, f.y - y) < rad) f.frozen = Math.max(f.frozen || 0, secs);
+      this.emit({ type: 'freeze', x, y, r: rad });
+      this.emit({ type: 'sfx', name: 'freeze', x });
+    }
+
+    freezeAll(secs) {
+      for (const e of this.enemies) e.frozen = Math.max(e.frozen || 0, secs);
+      for (const f of this.foes) f.frozen = Math.max(f.frozen || 0, secs);
+      if (this.boss && !this.boss.entering) this.boss.frozen = Math.max(this.boss.frozen || 0, secs / 2);
+      this.emit({ type: 'freeze', x: this.player.x, y: this.player.y, r: 999, all: true });
+      this.emit({ type: 'sfx', name: 'freeze' });
+    }
+
+    // 🎸 the Power Chord: every few seconds a shockwave rings out from you, wiping the bullets near you and hitting
+    // whatever is near
+    chordTick(dt) {
+      if (this.phase !== 'wave' && this.phase !== 'boss') return;
+      this.chordT = (this.chordT ?? CHORD.every) - dt;
+      if (this.chordT > 0) return;
+      this.chordT = CHORD.every;
+      const p = this.player;
+      this.foes = this.foes.filter((f) => Math.hypot(f.x - p.x, f.y - p.y) > CHORD.r);
+      const was = this.src;
+      this.src = 'chord';
+      for (const e of this.enemies) if (Math.hypot(e.x - p.x, e.y - p.y) < CHORD.r + e.r) this.damage(e, CHORD.dmg * this.might(), true);
+      const b = this.boss;
+      if (b && !b.entering && Math.hypot(b.x - p.x, b.y - p.y) < CHORD.r + b.r) this.hurtBoss(CHORD.dmg * this.might());
+      this.src = was;
+      this.emit({ type: 'chord', x: p.x, y: p.y, r: CHORD.r });
+      this.emit({ type: 'sfx', name: 'powerChord', x: p.x });
+    }
+
+    // 🦔 the Hedgehog: a ring of spines shoots out of you
+    spines() {
+      const p = this.player;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        this.shots.push({ x: p.x, y: p.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg: 6 * this.might(), r: 6, pierce: 2, kind: 'spike', hit: new Set(), life: 0.8, src: 'hedgehog' });
+      }
+      this.emit({ type: 'sfx', name: 'spines', x: p.x });
+    }
+
     moveButterfly(e, dt) {
       const p = this.player;
       if (e.stage === 'enter') {
@@ -2902,6 +3114,12 @@
         if (b.t > 2.2) b.entering = false;
         return;
       }
+      if (b.frozen > 0) {
+        // (❄️ frozen: it hangs there, attacks and all; touching it still hurts)
+        b.frozen -= dt;
+        if (Math.hypot(b.x - p.x, b.y - p.y) < this.reachOf(b.r, 6)) this.hurtPlayer('boss');
+        return;
+      }
       const speed = (b.enraged ? b.rageSpeed : 1) * b.speedMul;
       // its twists for this game
       if (b.mods.shielded) {
@@ -2927,12 +3145,41 @@
       if (b.mods.regen && b.t - b.lastHit > 2 && b.hp < b.maxHp) b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.015 * dt);
       // How it moves. Everything here is smooth: its clocks only run while it moves (so holding still for a tractor
       // beam, or speeding up when it gets angry, never makes it jump), and it eases into and out of every move.
-      if (b.hold) {
+      if (b.lunge) {
+        // a lunge: it shivers while the yellow line shows where, shoots along it, then swims back
+        const L = b.lunge;
+        L.t += dt;
+        if (L.t < L.warn) {
+          b.x = L.x0 + Math.sin(L.t * 60) * 3;
+        } else if (L.t < L.warn + L.go) {
+          if (!L.fired) {
+            L.fired = true;
+            this.emit({ type: 'sfx', name: 'lunge', x: b.x });
+            this.emit({ type: 'shake', n: 8 });
+          }
+          const u = (L.t - L.warn) / L.go;
+          const e = u * u * (3 - 2 * u);
+          b.x = L.x0 + (L.x1 - L.x0) * e;
+          b.y = L.y0 + (L.y1 - L.y0) * e;
+        } else if (L.t < L.warn + L.go + L.back) {
+          const u = (L.t - L.warn - L.go) / L.back;
+          const e = u * u * (3 - 2 * u);
+          b.x = L.x1 + (L.x0 - L.x1) * e;
+          b.y = L.y1 + (L.y0 - L.y1) * e;
+        } else b.lunge = null;
+        // (it turns to face its target as it winds up, and back the way it came on the way home)
+        const back = L.t >= L.warn + L.go;
+        const want = (L.x1 < L.x0) !== back ? -1 : 1;
+        if (Math.abs(L.x1 - L.x0) > 8) b.face += clamp(want - b.face, -dt * 6, dt * 6);
+      } else if (b.hold) {
         // holding still (a tractor beam)
       } else if (b.def.move === 'sway') {
         // side to side across the sky, bobbing as it goes
         b.swayT += dt * 0.7 * speed;
         b.bobT += dt * 1.3;
+        // (the shark faces the way it swims; the others always face front)
+        const want = b.id === 'shark' ? (Math.cos(b.swayT + b.swayPhase) < 0 ? -1 : 1) : 1;
+        b.face += (want - b.face) * Math.min(1, dt * 4);
         const sx = FIELD.w / 2 + Math.sin(b.swayT + b.swayPhase) * (FIELD.w / 2 - b.r - 20);
         const sy = b.ty + Math.sin(b.bobT) * 26;
         // (it glides onto its path rather than snapping to it: from where it swooped in, say)
@@ -3265,6 +3512,26 @@
             bullet(Math.PI / 2 + dir * (i / (o.n - 1) - 0.5) * arc, o.spd);
           });
         }
+      } else if (kind === 'lunge') {
+        // the shark lunges at where you are now (the line is fixed once it starts: move out of it)
+        if (!b.lunge) {
+          const x1 = clamp(p.x, b.r, FIELD.w - b.r);
+          const y1 = clamp(p.y, b.r, FIELD.h - b.r - 10);
+          // (fast, but never a jump: at most about 1100 px a second there, 700 back)
+          const dist = Math.hypot(x1 - b.x, y1 - b.y);
+          b.lunge = { t: 0, warn: o.warn || 0.8, go: Math.max(0.3, (1.5 * dist) / 1100), back: Math.max(0.6, (1.5 * dist) / 700), x0: b.x, y0: b.y, x1, y1, fired: false };
+          this.emit({ type: 'sfx', name: 'laserwarn', x: b.x });
+        }
+      } else if (kind === 'rise') {
+        // bubbles from below: yellow arrows at the bottom show where, then up they come (with a gap to slip through)
+        const gap = this.rand(80, FIELD.w - 80);
+        const xs = [];
+        for (let i = 0; i < o.n; i++) {
+          let x = this.rand(24, FIELD.w - 24);
+          if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
+          xs.push(clamp(x, 16, FIELD.w - 16));
+        }
+        this.beams.push({ kind: 'rise', xs, spd: o.spd, warn: o.warn || 0.75, dur: 0.05, t: 0, x0: b.x, y0: b.y, pinkP });
       } else if (kind === 'summon' && o.kind === 'butterfly') {
         this.spawnFormation(o.n);
       } else if (kind === 'summon') {
@@ -3296,6 +3563,12 @@
             const along = dx * Math.cos(bm.ang) + dy * Math.sin(bm.ang);
             const across = Math.abs(-dx * Math.sin(bm.ang) + dy * Math.cos(bm.ang));
             if (along > 0 && across < this.reachOf(bm.w / 2, 6)) this.hurtPlayer('laser');
+          }
+        } else if (bm.kind === 'rise') {
+          if (!bm.fired && bm.t >= bm.warn) {
+            bm.fired = true;
+            for (const x of bm.xs) this.foes.push({ x, y: FIELD.h - 10, vx: 0, vy: -bm.spd * this.rand(0.85, 1.12), r: 12, life: 6, bubble: true, wob: this.rand(0, 6), pink: !!bm.pinkP && this.brng() < bm.pinkP });
+            this.emit({ type: 'sfx', name: 'bubbles' });
           }
         } else if (bm.kind === 'bolt') {
           // a Thunderbolt: its mark follows you, then stays put, and the lightning strikes all the way down there
@@ -3356,9 +3629,13 @@
             f.vy = Math.sin(a) * bl.spd;
           }
         }
-        f.x += f.vx * dt * fs;
-        f.y += f.vy * dt * fs;
-        f.life -= dt;
+        if (f.frozen > 0) f.frozen -= dt; // (❄️ frozen in the air)
+        else {
+          if (f.bubble) f.vx = Math.sin(this.t * 3 + f.wob) * 45; // (a bubble wobbles as it rises)
+          f.x += f.vx * dt * fs;
+          f.y += f.vy * dt * fs;
+          f.life -= dt;
+        }
         if (f.split && f.life > 0 && (f.age = (f.age || 0) + dt) >= f.split) {
           // an Explosive boss's shot bursts into three
           f.life = 0;
@@ -3462,6 +3739,7 @@
       this.chain = 0;
       this.streakSent = 0;
       this.emit({ type: 'hurt', by, hearts: this.hearts });
+      if (this.relics.hedgehog) this.spines();
       this.emit({ type: 'shake', n: 16 });
       this.emit({ type: 'sfx', name: 'hurt', x: p.x });
       if (this.classic && this.hearts > 0 && this.gun() > 1) {
@@ -3601,6 +3879,9 @@
         }
         this.emit({ type: 'highfive', x: k.x, y: k.y });
         this.emit({ type: 'sfx', name: 'pop', x: k.x });
+      } else if (k.kind === 'clock') {
+        // ⏰ an alarm clock (golden elites drop them): everything stops for 3 s (the boss for half that)
+        this.freezeAll(3);
       } else if (k.kind === 'heart') {
         // a heart from the Lucky Bone or a Classic boss (coins, or points, instead when you are full)
         if (this.hearts < this.maxHearts) {
@@ -3796,7 +4077,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, SQUID, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

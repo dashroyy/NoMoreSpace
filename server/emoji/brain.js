@@ -31,12 +31,25 @@ function danger(a, x, y, ahead) {
   for (const e of a.enemies) {
     let reach = e.r + 46;
     if (e.kind === 'bomb') reach = e.stage === 'fuse' ? (e.timer < 1 ? 120 : 30) : e.stage === 'boom' ? 120 : 75;
+    // (a squid's yellow ring: get out of it before the shock; a puffing puffer: back off before the spines)
+    const ring = (e.kind === 'squid' && e.stage === 'charge' && !(e.frozen > 0)) || (e.kind === 'puffer' && e.stage === 'puff');
+    if (ring) reach = e.kind === 'squid' ? R.SQUID.reach + 40 : e.r + 110;
     const dist = Math.hypot(e.x - x, e.y - y);
-    if (dist < reach) d += (reach - dist) * (e.kind === 'bomb' ? 4 : 2.5);
+    if (dist < reach) d += (reach - dist) * (e.kind === 'bomb' || ring ? 4 : 2.5);
   }
   if (a.boss) {
     const dist = Math.hypot(a.boss.x - x, a.boss.y - y);
     if (dist < a.boss.r + 90) d += (a.boss.r + 90 - dist) * 4;
+    // a shark's lunge: the yellow line from where it is to where it will be
+    const L = a.boss.lunge;
+    if (L && L.t < L.warn + L.go) {
+      const vx = L.x1 - L.x0;
+      const vy = L.y1 - L.y0;
+      const u = Math.max(0, Math.min(1, ((x - L.x0) * vx + (y - L.y0) * vy) / (vx * vx + vy * vy || 1)));
+      const off = Math.hypot(x - (L.x0 + vx * u), y - (L.y0 + vy * u));
+      const w = a.boss.r + 50;
+      if (off < w) d += (w - off) * 14;
+    }
   }
   // a laser's yellow line (stay out of it), and the cone under a tractor beam
   for (const bm of a.beams || []) {
@@ -50,6 +63,12 @@ function danger(a, x, y, ahead) {
     } else if (bm.kind === 'tractor') {
       const depth = y - bm.y0;
       if (depth > 0 && Math.abs(x - bm.x0) < 70 + depth * 0.32) d += 260;
+    } else if (bm.kind === 'rise' && !bm.fired) {
+      // bubbles about to rise from the yellow arrows: keep out of their columns near the bottom
+      for (const bx of bm.xs) {
+        const off = Math.abs(x - bx);
+        if (off < 40 && y > R.FIELD.h * 0.55) d += (40 - off) * 6;
+      }
     } else if (bm.kind === 'bolt' && !bm.fired) {
       // a Thunderbolt's mark: once it stops following, get out from under it
       const off = Math.abs(x - bm.x0);

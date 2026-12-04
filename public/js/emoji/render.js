@@ -263,6 +263,7 @@ export const THEMES = [
   { top: '#1a1446', bottom: '#4a1f5e', glow: '255,160,220', accent: '#ff9ad9', decor: ['🦋', '🌸', '🌷', '🦋'], ambient: 'petals' }, // Butterfly Swarm
   { top: '#03050c', bottom: '#151a2e', glow: '160,180,255', accent: '#b9c4ff', decor: ['🌑', '🪐', '☄️', '🌕'], ambient: 'dust' }, // Asteroid Belt
   { top: '#3d1200', bottom: '#7a3a00', glow: '255,200,80', accent: '#ffc23c', decor: ['☀️', '🔥', '🌋', '☄️'], ambient: 'embers', flash: 'flare' }, // Solar Storm
+  { top: '#0b6a86', bottom: '#041a33', glow: '90,230,255', accent: '#4fe3d0', decor: ['🐠', '🐚', '🐟', '🪸'], ambient: 'sea' }, // Deep Dive
 ];
 const hash = (i) => {
   const x = Math.sin(i * 12.9898) * 43758.5453;
@@ -377,6 +378,49 @@ function drawAmbient(ctx, k, th, t, speed) {
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+  } else if (kind === 'sea') {
+    // under the sea: shafts of sunlight swaying down from the surface, bubbles wobbling up, specks drifting down
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const x = (hash(i + 21) * 1.1 - 0.15) * FIELD.w + Math.sin(t * 0.35 + i * 1.7) * 50;
+      const w = 50 + hash(i + 22) * 80;
+      const lean = 90 + hash(i + 23) * 90;
+      const al = 0.06 + 0.05 * Math.sin(t * 0.7 + i * 2.1);
+      const g = ctx.createLinearGradient(0, 0, 0, FIELD.h * 0.9);
+      g.addColorStop(0, `rgba(190,250,255,${al})`);
+      g.addColorStop(1, 'rgba(190,250,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2, 0);
+      ctx.lineTo(x + w / 2, 0);
+      ctx.lineTo(x + w * 1.4 + lean, FIELD.h * 0.9);
+      ctx.lineTo(x - w * 0.4 + lean, FIELD.h * 0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 14; i++) {
+      const y = FIELD.h - ((hash(i + 40) * FIELD.h + t * (50 + hash(i + 41) * 50)) % (FIELD.h + 40));
+      const x = hash(i + 42) * FIELD.w + Math.sin(t * 2.2 + i) * 10;
+      const r = 3 + hash(i + 43) * 8;
+      ctx.strokeStyle = 'rgba(200,245,255,0.35)';
+      ctx.fillStyle = 'rgba(200,245,255,0.07)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(220,255,250,0.28)';
+    for (let i = 0; i < 26; i++) {
+      const y = (hash(i + 60) * FIELD.h + t * (8 + hash(i + 61) * 10)) % FIELD.h;
+      const x = (hash(i + 62) * FIELD.w + Math.sin(t * 0.6 + i) * 18 + FIELD.w) % FIELD.w;
+      ctx.fillRect(x, y, 2, 2);
     }
   } else if (kind === 'scan') {
     // a slow CRT scanline sweeping down, and fine scan lines
@@ -511,7 +555,7 @@ function hueShift(c, deg) {
   hueCache.set(key, out);
   return out;
 }
-const WEATHERS = [[null, 'sparkles', 'petals'], ['bubbles', 'bubbles', 'drops'], ['scan', 'dust', 'sparkles'], ['sparkles', 'petals', 'bubbles'], ['embers', 'dust', 'drops'], ['drops', 'sparkles', 'bubbles'], ['petals', 'sparkles', 'bubbles'], ['dust', 'sparkles', 'embers'], ['embers', 'dust', 'sparkles']];
+const WEATHERS = [[null, 'sparkles', 'petals'], ['bubbles', 'bubbles', 'drops'], ['scan', 'dust', 'sparkles'], ['sparkles', 'petals', 'bubbles'], ['embers', 'dust', 'drops'], ['drops', 'sparkles', 'bubbles'], ['petals', 'sparkles', 'bubbles'], ['dust', 'sparkles', 'embers'], ['embers', 'dust', 'sparkles'], ['sea']];
 const lookCache = new Map();
 export function themeFor(round, look) {
   const th = THEMES[round] || THEMES[0];
@@ -632,6 +676,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.shadowBlur = 18;
       emo(ctx, k, '❤️', q.x, q.y + bob, 32 * (1 + Math.sin(t * 9) * 0.1), { alpha: fade });
       ctx.restore();
+    } else if (q.kind === 'clock') {
+      // ⏰ an alarm clock (from a golden elite), ringing away: grab it and everything stops
+      ctx.save();
+      ctx.shadowColor = '#9fe8ff';
+      ctx.shadowBlur = 24;
+      const ring = Math.floor(t * 3) % 2 ? Math.sin(t * 70) * 0.16 : 0;
+      emo(ctx, k, '⏰', q.x, q.y + bob, 42, { rot: ring, alpha: fade });
+      ctx.restore();
     } else if (q.kind === 'up') {
       // (Classic) a 🆙: a glowing badge in a pulsing ring (it blinks when it is about to go)
       ctx.save();
@@ -651,12 +703,14 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   }
 
   // ---- enemies ----
+  for (let i = a.enemies.length - 1; i >= 0; i--) if (a.enemies[i].kind === 'snake') drawSnake(ctx, k, a.enemies[i], a, t);
   for (const e of a.enemies) {
     const def = R.ENEMIES[e.kind];
     if (e.kind === 'bomb') {
       drawBomb(ctx, k, e, t);
       continue;
     }
+    if (e.kind === 'snake') continue;
     const kb = (e.flash || 0) * 70;
     ctx.save();
     ctx.translate((e.kx || 0) * kb, (e.ky || 0) * kb);
@@ -690,6 +744,53 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.restore();
     }
     if (e.kind === 'aub') sx = Math.cos(e.ang || 0) < 0 ? -1 : 1;
+    if (e.kind === 'puffer') {
+      // 🐡 swells as it puffs up, shivering; 🟡 a yellow ring closes in on it: when it touches, it bursts
+      const g = e.r / (e.r0 || e.r);
+      sx = g;
+      sy = g;
+      if (e.stage === 'puff') {
+        sx *= 1 + Math.sin(t * 50) * 0.05 * e.puff;
+        sy *= 1 - Math.sin(t * 50) * 0.05 * e.puff;
+        ctx.save();
+        ctx.strokeStyle = `rgba(${WARN_RGB},${0.55 + 0.4 * Math.abs(Math.sin(t * 24))})`;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 7]);
+        ctx.lineDashOffset = -t * 60;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r + 10 + (1 - e.puff) * 64, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else rot = Math.sin(t * 2 + (e.wob || 0)) * 0.14;
+    }
+    if (e.kind === 'squid') {
+      if (e.stage === 'charge' && !(e.frozen > 0)) {
+        // 🟡 charging a shock: its reach, a yellow ring, filling up from the middle
+        const f = 1 - Math.max(0, e.zapT) / R.SQUID.warn;
+        ctx.save();
+        ctx.fillStyle = `rgba(${WARN_RGB},${0.07 + 0.16 * f})`;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R.SQUID.reach * f, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${WARN_RGB},${0.6 + 0.35 * Math.abs(Math.sin(t * 30))})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.lineDashOffset = t * 80;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R.SQUID.reach, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        rot = Math.sin(t * 45) * 0.09;
+        sx = 1 + f * 0.12;
+        sy = 1 - f * 0.08;
+      } else {
+        // swimming in spurts: squeezed thin as it pushes off, then easing back
+        const q = (1 - (e.pulse || 0)) ** 3;
+        sy = 0.94 + q * 0.22;
+        sx = 1.04 - q * 0.2;
+        rot = Math.cos(e.dirA || 0) * 0.3;
+      }
+    }
     if (e.kind === 'bee') {
       sx = Math.cos(e.ang ?? Math.PI / 2) < 0 ? -1 : 1;
       if (e.stage === 'aim') {
@@ -737,6 +838,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy, alpha: Math.min(1, e.flash * 8) });
       ctx.restore();
     }
+    if (e.frozen > 0) drawIce(ctx, k, e.x, e.y, size * 0.5 * Math.max(sx, sy), t, e.frozen);
     if (e.maxHp >= 8 && e.hp < e.maxHp) bar(ctx, e.x - 26, e.y - size / 2 - 10, 52, 6, e.hp / e.maxHp, e.elite ? '#ffd23f' : '#ff5a7a');
     ctx.restore();
   }
@@ -1097,6 +1199,22 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
     else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
     else if (s.kind === 'moon') emo(ctx, k, s.giant ? '🌝' : s.evo ? '🌞' : '🌕', s.x, s.y, s.r * 2.3, { rot: s.giant ? Math.sin(t * 3) * 0.12 : t * (s.evo ? 3 : 1.5) });
+    else if (s.kind === 'spike') {
+      // 🦔 a Hedgehog spine
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(Math.atan2(s.vy, s.vx));
+      ctx.fillStyle = '#f6e7c8';
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-8, -4);
+      ctx.lineTo(-8, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8a5a3a';
+      ctx.fillRect(-11, -3, 5, 6);
+      ctx.restore();
+    }
     else if (s.kind === 'parry') {
       // 💗 a parried bullet on its way back, trailing pink
       for (let i = 1; i <= 4; i++) emo(ctx, k, '💗', s.x - s.vx * 0.012 * i, s.y - s.vy * 0.012 * i, 30 - i * 5, { alpha: 0.5 - i * 0.1 });
@@ -1164,6 +1282,57 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.arc(f.x, f.y, f.r + 9, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
+    }
+    if (f.frozen > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(190,240,255,0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (f.bubble) {
+      // a rising bubble (it hurts: 🔴 the red outline)
+      const r = f.r + 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(160,230,255,0.22)';
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${0.75 + 0.25 * Math.sin(t * 8 + f.wob)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(230,250,255,0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, r * 0.65, Math.PI * 1.1, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(f.x - r * 0.4, f.y - r * 0.45, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    if (f.spine) {
+      // a puffer's spine, point first (🔴 outlined)
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(Math.atan2(f.vy, f.vx));
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-9, -5.5);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-9, 5.5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffe7a8';
+      ctx.strokeStyle = DANGER;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+      continue;
     }
     if (f.icon) {
       if (f.frost || f.split) {
@@ -1481,14 +1650,16 @@ function drawBoss(ctx, k, b, t) {
   ctx.shadowBlur = 40;
   shadow(ctx, b.x, b.y, b.r * 1.1);
   // (the Aubergine faces the way it is going, and turns round smoothly: a sliver at the middle of the turn, never a jump)
-  const face = def.move === 'dash' ? (b.face ?? 1) : 1;
-  const flip = (face < 0 ? -1 : 1) * Math.max(0.12, Math.abs(face));
+  const face = def.move === 'dash' || b.id === 'shark' ? (b.face ?? 1) : 1;
+  // (🦈 is drawn facing left, so it is flipped to face right)
+  const flip = (face < 0 ? -1 : 1) * Math.max(0.12, Math.abs(face)) * (b.id === 'shark' ? -1 : 1);
   // (Nightmare) winding up a dash: it shakes, and an arrow shows which way it is about to go
   const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / R.NIGHTMARE.dashTell : 0;
   const shake = b.enraged || windUp ? (Math.random() - 0.5) * (4 + windUp * 8) : 0;
   // (🔴 bumping into it hurts: the red outline, over its own colour's glow)
   emo(ctx, k, def.icon, b.x + shake, b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob, ring: DANGER, ringA: 0.8 + 0.2 * Math.sin(t * 5) });
   ctx.restore();
+  if (b.frozen > 0) drawIce(ctx, k, b.x, b.y, size * 0.5, t, b.frozen);
   if (windUp) drawDashArrow(ctx, b, size, windUp, t);
   if (def.hat) emo(ctx, k, def.hat, b.x, b.y - size * 0.52, size * 0.42, { rot: wob * 2 });
   if (def.sweat) {
@@ -1667,6 +1838,31 @@ function drawBeams(ctx, k, a, t) {
         }
       }
       ctx.restore();
+    } else if (bm.kind === 'rise') {
+      if (live) continue;
+      // 🟡 bubbles are about to come up here: a bouncing yellow arrow at the bottom, a glow up the column
+      const f = bm.t / bm.warn;
+      ctx.save();
+      for (const x of bm.xs) {
+        const g = ctx.createLinearGradient(0, FIELD.h, 0, FIELD.h - 280);
+        g.addColorStop(0, `rgba(${WARN_RGB},${0.25 * f})`);
+        g.addColorStop(1, `rgba(${WARN_RGB},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 18, FIELD.h - 280, 36, 280);
+        const y = FIELD.h - 26 - Math.abs(Math.sin(t * 12)) * 10;
+        ctx.fillStyle = `rgba(${WARN_RGB},${0.65 + 0.35 * Math.abs(Math.sin(t * 20))})`;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 30);
+        ctx.lineTo(x + 17, y - 10);
+        ctx.lineTo(x + 7, y - 10);
+        ctx.lineTo(x + 7, y + 6);
+        ctx.lineTo(x - 7, y + 6);
+        ctx.lineTo(x - 7, y - 10);
+        ctx.lineTo(x - 17, y - 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     } else if (bm.kind === 'bolt') {
       // a Thunderbolt: a storm cloud and a flickering lane that follows you, stops (it turns hot: get out!), and
       // then the strike lights the whole lane up
@@ -1707,6 +1903,143 @@ function drawBeams(ctx, k, a, t) {
       }
     }
   }
+  const b = a.boss;
+  if (b && b.lunge) drawLunge(ctx, b, t);
+}
+
+// 🦈 a lunge: first a wide yellow lane from the shark to where it will land (and a target closing in there); then
+// it shoots along it, trailing streaks
+function drawLunge(ctx, b, t) {
+  const L = b.lunge;
+  const lane = (w) => {
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(L.x0, L.y0);
+    ctx.lineTo(L.x1, L.y1);
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (L.t < L.warn) {
+    const f = L.t / L.warn;
+    ctx.strokeStyle = `rgba(${WARN_RGB},${0.1 + 0.16 * f})`;
+    lane(b.r * 1.6);
+    ctx.strokeStyle = `rgba(${WARN_RGB},${0.55 + 0.45 * Math.abs(Math.sin(t * 30))})`;
+    ctx.setLineDash([18, 12]);
+    ctx.lineDashOffset = -t * 320;
+    lane(4);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(L.x1, L.y1, b.r * (1.5 - 0.6 * f), 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (L.t < L.warn + L.go) {
+    const f = (L.t - L.warn) / L.go;
+    ctx.globalCompositeOperation = 'lighter';
+    const ang = Math.atan2(L.y1 - L.y0, L.x1 - L.x0);
+    for (let i = -2; i <= 2; i++) {
+      const ox = -Math.sin(ang) * i * b.r * 0.35;
+      const oy = Math.cos(ang) * i * b.r * 0.35;
+      ctx.strokeStyle = `rgba(200,245,255,${0.35 * (1 - Math.abs(i) / 3)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(b.x + ox - Math.cos(ang) * b.r * (1 + f * 2.5), b.y + oy - Math.sin(ang) * b.r * (1 + f * 2.5));
+      ctx.lineTo(b.x + ox - Math.cos(ang) * b.r * 0.6, b.y + oy - Math.sin(ang) * b.r * 0.6);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// ❄️ frozen: a pale icy shell over it, a glint sliding across, a snowflake; it fades in its last moment
+function drawIce(ctx, k, x, y, r, t, left) {
+  const al = Math.min(1, left / 0.35);
+  ctx.save();
+  ctx.globalAlpha = al;
+  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r * 1.1);
+  g.addColorStop(0, 'rgba(235,250,255,0.55)');
+  g.addColorStop(1, 'rgba(150,215,255,0.32)');
+  ctx.fillStyle = g;
+  ctx.strokeStyle = 'rgba(220,248,255,0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 1.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const gl = ((t * 0.8) % 1.6) - 0.3;
+  ctx.moveTo(x - r * 0.8 + gl * r, y - r * 0.6);
+  ctx.lineTo(x - r * 0.4 + gl * r, y + r * 0.5);
+  ctx.stroke();
+  ctx.restore();
+  emo(ctx, k, '❄️', x + r * 0.75, y - r * 0.75, Math.max(16, r * 0.5), { rot: t * 1.5, alpha: al });
+}
+
+// 🐍 a piece of a sea serpent: a green ball with a stripe, the head (whatever piece leads) with eyes and a flicking
+// tongue. 🔴 Every piece hurts to touch: the red outline
+function drawSnake(ctx, k, e, a, t) {
+  const head = e.lead == null;
+  const r = head ? e.r + 5 : e.r + 3 - Math.min(6, e.seg) * 0.7;
+  const kb = (e.flash || 0) * 70;
+  ctx.save();
+  ctx.translate((e.kx || 0) * kb, (e.ky || 0) * kb);
+  const x = e.x;
+  const y = e.y + Math.sin(t * 8 - e.seg * 0.9) * 1.5;
+  const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
+  g.addColorStop(0, e.flash > 0 ? '#ffffff' : '#a6f27e');
+  g.addColorStop(0.6, '#45b84c');
+  g.addColorStop(1, '#1d6a31');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${DANGER_RGB},${0.75 + 0.25 * Math.sin(t * 6 + e.id)})`;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const ang = e.ang ?? Math.PI / 2;
+  if (!head && e.seg % 2) {
+    // a yellow band across every other piece
+    ctx.strokeStyle = 'rgba(255,225,90,0.85)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x - Math.sin(ang) * r * 0.7, y + Math.cos(ang) * r * 0.7);
+    ctx.lineTo(x + Math.sin(ang) * r * 0.7, y - Math.cos(ang) * r * 0.7);
+    ctx.stroke();
+  }
+  if (head) {
+    const p = a.player;
+    // the tongue, flicking out now and then
+    if ((t * 1.3 + e.id * 0.37) % 1 < 0.3) {
+      const tx = x + Math.cos(ang) * (r + 12);
+      const ty = y + Math.sin(ang) * (r + 12);
+      ctx.strokeStyle = '#ff5c8a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(ang) * r * 0.8, y + Math.sin(ang) * r * 0.8);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(tx + Math.cos(ang + 0.6) * 6, ty + Math.sin(ang + 0.6) * 6);
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx + Math.cos(ang - 0.6) * 6, ty + Math.sin(ang - 0.6) * 6);
+      ctx.stroke();
+    }
+    const look = Math.atan2(p.y - y, p.x - x);
+    for (const side of [-1, 1]) {
+      const ex = x + Math.cos(ang + side * 0.75) * r * 0.5;
+      const ey = y + Math.sin(ang + side * 0.75) * r * 0.5;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex, ey, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#10141f';
+      ctx.beginPath();
+      ctx.arc(ex + Math.cos(look) * r * 0.12, ey + Math.sin(look) * r * 0.12, r * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (e.frozen > 0) drawIce(ctx, k, x, y, r, t, e.frozen);
+  ctx.restore();
 }
 
 // How big you are drawn: a Mega Burger swells you up (wobbling like jelly on the way) and you shrink back when it

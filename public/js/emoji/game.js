@@ -631,6 +631,37 @@ function handle(e) {
       rings.push({ x: e.x, y: e.y, r0: 10, r1: 170, life: 0.5, max: 0.5, color: '255,255,255' });
       fx.burst(e.x, e.y, 20, ['#ff7ad9', '#ffd1f2', '#ffffff'], { speed: 380, size: 6, emoji: '💗' });
       break;
+    case 'chord':
+      // 🎸 the Power Chord: a shockwave of sound rings out from you (three rings, like a chord's three notes)
+      for (const [d, c] of [[0, '255,225,77'], [0.06, '255,122,217'], [0.12, '94,230,255']]) rings.push({ x: e.x, y: e.y, r0: 20, r1: e.r + 30 * (d * 10), life: 0.45 + d, max: 0.45 + d, color: c });
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r, life: 0.3, max: 0.3, color: '255,255,255', fill: true });
+      fx.burst(e.x, e.y, 10, ['#ffe14d', '#ff7ad9', '#5ee6ff'], { speed: 420, size: 5, life: 0.5, emoji: '🎵' });
+      punch = Math.max(punch, 0.35);
+      break;
+    case 'squidZap':
+      // 🦑 a squid's shock: crackling bolts out to the edge of its ring
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+        const tx = e.x + Math.cos(ang) * e.r;
+        const ty = e.y + Math.sin(ang) * e.r;
+        bolts.push({ x: tx, y: ty, life: 0.22, max: 0.22, pts: [{ x: e.x, y: e.y }, { x: (e.x + tx) / 2 + (Math.random() - 0.5) * 24, y: (e.y + ty) / 2 + (Math.random() - 0.5) * 24 }, { x: tx, y: ty }] });
+      }
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r, life: 0.3, max: 0.3, color: '160,220,255', fill: true });
+      break;
+    case 'pufferPop':
+      // 🐡 a puffer bursts: a pop of water and spines
+      rings.push({ x: e.x, y: e.y, r0: 16, r1: 120, life: 0.35, max: 0.35, color: '255,190,40' });
+      fx.burst(e.x, e.y, 14, ['#bdf3ff', '#ffffff', '#ffe7a8'], { speed: 320, size: 6, life: 0.5 });
+      break;
+    case 'freeze':
+      // ❄️ a freeze: a frosty ring (all of it, from an alarm clock: the whole arena goes blue for a moment)
+      if (e.all) {
+        screenFx.flash = Math.max(screenFx.flash || 0, 0.25);
+        showBanner({ text: 'FREEZE!', icon: '⏰', color: '#9fe8ff', life: 1.2, size: 50 });
+      }
+      rings.push({ x: e.x, y: e.y, r0: 20, r1: e.all ? 520 : e.r, life: 0.5, max: 0.5, color: '170,235,255', fill: true });
+      fx.burst(e.x, e.y, e.all ? 26 : 12, ['#e6faff', '#9fe8ff', '#ffffff'], { speed: e.all ? 520 : 300, size: 6, life: 0.7, emoji: '❄️' });
+      break;
     case 'superReady':
       fx.float('⚡ SUPER READY!', a.player.x, a.player.y - 96, { color: '#ff7ad9', size: 34, life: 1.6 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 200, life: 0.6, max: 0.6, color: '255,122,217' });

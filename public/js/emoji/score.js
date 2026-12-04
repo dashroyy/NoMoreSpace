@@ -14,6 +14,7 @@ const SCALES = {
   mixolydian: [0, 2, 4, 5, 7, 9, 10],
   phrygian: [0, 1, 3, 5, 7, 8, 10],
   harmonic: [0, 2, 3, 5, 7, 8, 11],
+  surf: [0, 1, 4, 5, 7, 8, 10], // (phrygian dominant: the twangy, exotic scale of surf guitar)
 };
 
 // Each style: tempo, scale, chord progression (scale degrees, one chord per bar), drum kit, bass and lead
@@ -27,6 +28,8 @@ const STYLES = {
   chaos: { bpm: 160, scale: 'harmonic', prog: [0, 5, 4, 0], drums: 'break', bass: 'saw', bassEvery: 1, lead: 'saw' },
   space: { bpm: 92, scale: 'minor', prog: [0, 5, 3, 6], drums: 'sparse', bass: 'sub', bassEvery: 8, lead: 'sine' },
   rock: { bpm: 150, scale: 'minor', prog: [0, 6, 5, 6], drums: 'rock', bass: 'octave', bassEvery: 1, lead: 'dist' },
+  // the deep: slow, swaying dub, the drop on the third beat, a round sub bass and soft bell-like notes
+  sea: { bpm: 94, scale: 'dorian', prog: [0, 3, 5, 3], drums: 'dub', bass: 'sub', bassEvery: 2, lead: 'sine', swing: 0.1 },
   boss: { bpm: 132, scale: 'minor', prog: [0, 0, 5, 6], drums: 'four', bass: 'saw', bassEvery: 1, lead: 'saw' },
   final: { bpm: 140, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'four', bass: 'wobble', bassEvery: 1, lead: 'saw' },
   break: { bpm: 86, scale: 'major', prog: [0, 3, 5, 4], drums: 'soft', bass: 'sub', bassEvery: 4, lead: 'triangle', chill: true },
@@ -51,6 +54,7 @@ const BOSS_STYLES = {
   bugzilla: { bpm: 148, scale: 'mixolydian', prog: [0, 3, 4, 3], drums: 'chip', bass: 'pulse', lead: 'chip' },
   watcher: { bpm: 120, scale: 'phrygian', prog: [0, 1, 0, 5], drums: 'sparse', bass: 'sub', lead: 'saw' },
   dragoon: { bpm: 158, scale: 'harmonic', prog: [0, 5, 6, 4], drums: 'rock', bass: 'octave', lead: 'dist' },
+  shark: { bpm: 172, scale: 'surf', prog: [0, 1, 0, 6], drums: 'rock', bass: 'octave', lead: 'dist' }, // (fast twangy surf rock)
 };
 const DRUMS = {
   none: { kick: '', snare: '', hat: '' },
@@ -63,9 +67,10 @@ const DRUMS = {
   sparse: { kick: 'x...............', snare: '........o.......', hat: '....o.......o...' },
   rock: { kick: 'x.x.....x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', crash: true },
   oompah: { kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' },
+  dub: { kick: '........x.......', snare: '........x.......', hat: '..o...o...o...o.' }, // (a one-drop: everything lands on three)
 };
 // a key for every stage (MIDI note of the root, low): it climbs as the game goes on
-const KEYS = [48, 50, 52, 53, 55, 51, 49, 46, 54];
+const KEYS = [48, 50, 52, 53, 55, 51, 49, 46, 54, 47];
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

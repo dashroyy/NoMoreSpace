@@ -677,7 +677,7 @@ function runPanel(r) {
   const relics = (r.relics || []).filter((id) => R.RELICS[id]).map((id) => `<span class="run-relic ${R.RELICS[id].rarity}" title="${esc(R.RELICS[id].name)}">${R.RELICS[id].icon}</span>`).join('');
   const pacts = (r.pacts || []).filter((id) => R.PACTS[id]).map((id) => `<span class="run-relic pact" title="${esc(R.PACTS[id].name)}">${R.PACTS[id].icon}</span>`).join('');
   const syn = (r.synergies || []).filter((id) => R.SYNERGIES[id]).map((id) => `<span class="run-syn" title="${esc(R.SYNERGIES[id].name)}">${R.SYNERGIES[id].icons.join('')}</span>`).join('');
-  const icon = (s) => R.WEAPONS[s]?.icon || { special: R.HEROES[r.hero]?.special.icon || '🌟', bomb: '💣', power: '🎁', volcano: '🌋', storm: '⛈️', perfect: '💯' }[s] || '❔';
+  const icon = (s) => R.WEAPONS[s]?.icon || { special: R.HEROES[r.hero]?.special.icon || '🌟', bomb: '💣', power: '🎁', volcano: '🌋', storm: '⛈️', perfect: '💯', chord: '🎸', hedgehog: '🦔' }[s] || '❔';
   const dmg = (r.damage || []).map(([s, pct]) => `<div class="dmg-row"><span class="dmg-icon">${icon(s)}</span><span class="dmg-bar"><i style="width:${Math.max(3, Math.min(100, pct))}%"></i></span><b>${pct}%</b></div>`).join('');
   return `<div class="run">
     <div class="run-title">YOUR RUN</div>

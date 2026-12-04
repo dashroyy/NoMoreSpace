@@ -62,7 +62,7 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - The server picks a **seed** for every match (`engine.start`); from it, the same everywhere (clients, server,
   robots), `rules.js` generates:
   - the **stage order** (`stageOrder`): Warm-up first, the Sweaty Aubergine last, the stages in between drawn and
-    shuffled (Quick 1, Full 4, Extended all 7);
+    shuffled (Quick 1 of 8, Full 4 of 8, Extended 7 of 8; Deep Dive is one of the eight, Party only);
   - every round's **plan** (`planRound`): its enemy mix and spawn rates (the stage's own enemies plus more as the
     game goes on), its length, 1-3 **surprise events** (`EVENTS`: Germ Storm, Meteor Shower, Golden Hour, Coin Rain,
     Lights Out...), the **boss's version** for this game (attacks re-tuned and re-skinned, often one swapped, and
@@ -201,8 +201,38 @@ item roulette and the power-ups there that swap the music while they last. All t
   in Extended (3.6 before, a small sample), so the game is as hard as it was; the luck moves *who* gets through. The
   first try (7 s modes, more big ones, a harder stomp, fewer attacks in the boxes) had 4.7 ascending in Full.
 
+## 🌊 Deep Dive: a stage under the sea (Party)
+A tenth stage (`ROUNDS[9]`), in Party's shuffled middle only (Classic and Nightmare keep their hand-made stages).
+- **The look**: deep blue water, lighter at the top, with shafts of sunlight swaying down, bubbles wobbling up and
+  specks drifting down (the `sea` ambient); fish, shells and coral as scenery.
+- **🐡 Puffer** (`movePuffer`): drifts down; come within about 200 px (or leave it 7 s) and it puffs up for 0.85 s,
+  shivering, with a yellow ring closing in on it, then bursts into 10 spines. Pop it first and it just pops.
+- **🦑 Squid** (`moveSquid`, `SQUID`): swims in spurts (squeezed thin as it pushes off); every 3-4.4 s it stops, a
+  yellow ring of its reach (92 px) fills up for 0.8 s, and it gives off a shock that hurts inside the ring.
+- **🐍 Sea serpent** (`moveSnake`): seven pieces, the head weaving down the screen and every piece 22 px behind the
+  one in front. Break a piece in the middle and the piece behind it becomes a head: it swims on as two. Every piece
+  hurts to touch (red outline); never a golden elite.
+- **🦈 THE FIN-ISHER** (`shark`): sways across the top, spits 🦷 teeth at you, sends **bubbles up from the bottom**
+  (`rise`: yellow arrows show the columns first, with a gap to slip through), summons puffers, and once angry
+  **lunges** (`lunge`): it turns to face you, a wide yellow lane and a target circle show where it will go (fixed once
+  shown: move out of it), then it shoots along it and swims back (at most about 1100 px a second: fast, never a jump).
+- **The deep's treasure** (7 relics): 🍩 Sprinkle Donut (+1 heart and room for it), 🧃 Juice Box (a boss you beat heals
+  2), 🦔 Hedgehog (losing a heart shoots 16 spines), 🎯 Bullseye (crits triple, `critMult`), 🦷 Shark Tooth (+15%
+  damage per missing heart), 🧊 Ice Cube (every 15th kill freezes everything within 170 px for 2 s), 🎸 Power Chord
+  (legendary: every 6 s a chord rings out from you, wiping bullets within 150 px and hitting what is there, `CHORD`).
+- **⏰ Alarm clock**: golden elites drop one a quarter of the time (Party). Grab it and **everything freezes** for 3 s
+  (the boss for 1.5 s): enemies, their bullets, the boss's attacks. Frozen things get an icy shell and a snowflake;
+  touching them still hurts.
+- **Sound and music**: its own style (`sea`: slow swaying dub in dorian, everything landing on the third beat, a
+  round sub bass, soft bell notes) and the shark's theme is fast twangy surf rock (a phrygian dominant `surf` scale);
+  a puffer whoops as it swells and pops, a squid buzzes up then cracks, bubbles bloop, a lunge rushes then snaps,
+  freezing shimmers, the Power Chord crunches, and the shark growls under a rush of water.
+- **Robots** steer clear of a squid's ring, a puffing puffer, the lunge lane and the bubble columns.
+- **Balance**: for a player with no upgrades at the same point in a game, about as dangerous as Stinky Skies or
+  Butterfly Swarm; in 4 × 8 full Party games of 8 robots, 5.1 robots reach the end, as before it.
+
 ## Treasure, deals and combos (the roguelite layer)
-- **Relics** (`RELICS`, 17): treasures that last the whole game, in three rarities (common blue, rare purple,
+- **Relics** (`RELICS`, 24): treasures that last the whole game, in three rarities (common blue, rare purple,
   legendary gold). Every boss but the last drops a **chest** 🧰 (rarer ones later in the game) that floats down and
   waits: fly into it (or the break opens it) and pick 1 of 3 relics, one as rare as the chest, none rarer. For
   example 🍀 double crits, 🧸 shrug off 1 hit in 7, 🌋 kills erupt, 🏓 a third of incoming sabotage bounces on to
@@ -310,13 +340,14 @@ item roulette and the power-ups there that swap the music while they last. All t
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
-  lightning, sweat rain, petals, space dust, solar flares), a stage card in its colour and a sweep of light when it
+  lightning, sweat rain, petals, space dust, solar flares, sunlight under the sea), a stage card in its colour and a sweep of light when it
   starts. Every boss has its own colour (aura of rays, health bar), an arcade "IS APPROACHING FAST!" entrance and
   a voice. Lasers and tractor beams are drawn; your face has a jet flame; enemy bullets leave trails.
 
 ## Music
-- Every stage has its own style (pop, funk, chiptune, dark, breakbeat, space, rock) and every boss its own theme
-  (circus for Bonkers, a chiptune march for Bugzilla, eerie for the Watcher, distorted rock for Dragoon...), with
+- Every stage has its own style (pop, funk, chiptune, dark, breakbeat, space, rock, dub) and every boss its own theme
+  (circus for Bonkers, a chiptune march for Bugzilla, eerie for the Watcher, distorted rock for Dragoon, surf rock
+  for the shark...), with
   swing, drum fills, a harmony line at high intensity, reverb, ducking under explosions, a slow-down in Time Warp.
   Sounds are panned to where they happen and kills climb the scale as your streak grows.
 - Menus play the original game's tune. In a match a live band (`public/js/emoji/score.js`, Web Audio synths on a

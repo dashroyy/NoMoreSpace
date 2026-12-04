@@ -21,14 +21,14 @@ function seeded(a) {
   };
 }
 
-test('the cast: twelve heroes with specials, nine bosses (Meownicide first, the sweaty aubergine last), nine rounds', () => {
+test('the cast: twelve heroes with specials, ten bosses (Meownicide first, the sweaty aubergine last), ten rounds', () => {
   assert.strictEqual(R.HERO_IDS.length, 12);
   for (const id of R.HERO_IDS) {
     const h = R.HEROES[id];
     assert.ok(R.WEAPONS[h.weapon], id);
     assert.ok(h.special && h.special.cd > 0, id);
   }
-  assert.strictEqual(R.ROUNDS.length, 9);
+  assert.strictEqual(R.ROUNDS.length, 10);
   assert.strictEqual(R.ROUNDS[0].boss, 'meownicide');
   assert.strictEqual(R.BOSSES.meownicide.name, 'MEOWNICIDE');
   for (const r of R.ROUNDS) assert.ok(R.BOSSES[r.boss], r.name);
@@ -36,7 +36,7 @@ test('the cast: twelve heroes with specials, nine bosses (Meownicide first, the 
   assert.ok(last.final && last.sweat && last.icon === '🍆');
   assert.ok(last.attacks.some(([, , o]) => o.icon === '💦'), 'the final boss throws sweat drops');
   for (const id of Object.keys(R.EVOLUTIONS)) assert.ok(R.WEAPONS[id] && R.PASSIVES[R.EVOLUTIONS[id].with], id);
-  for (let i = 0; i < 9; i++) assert.strictEqual(R.shopFor(i).length, 6);
+  for (let i = 0; i < R.ROUNDS.length; i++) assert.strictEqual(R.shopFor(i).length, 6);
   for (const id of Object.keys(R.BOSSES)) assert.match(R.BOSSES[id].color, /^#[0-9a-f]{6}$/, `${id} has its own colour`);
 });
 
@@ -617,7 +617,7 @@ test('procedural games: a seed decides the stage order and every round; the same
       assert.strictEqual(plan.boss.id, R.ROUNDS[stage].boss);
       for (const m of plan.boss.mods) assert.ok(R.BOSS_MODS[m], m);
       assert.ok(!(plan.boss.mods.includes('giant') && plan.boss.mods.includes('tiny')));
-      for (const [kind, every] of plan.boss.attacks) assert.ok(['spread', 'ring', 'aimed', 'spiral', 'rain', 'summon', 'bombs', 'laser', 'tractor', 'sweep'].includes(kind) && every > 0, kind);
+      for (const [kind, every] of plan.boss.attacks) assert.ok(['spread', 'ring', 'aimed', 'spiral', 'rain', 'summon', 'bombs', 'laser', 'tractor', 'sweep', 'rise', 'lunge'].includes(kind) && every > 0, kind);
       if (i === 0) assert.ok(plan.boss.mods.every((m) => R.BOSS_MODS[m].gentle), 'the warm-up boss gets a gentle twist at most');
       if (R.BOSSES[plan.boss.id].final) assert.ok(plan.boss.mods.length >= 2, 'the final boss always has twists');
     });
@@ -2725,4 +2725,143 @@ test('⚡ the timing game: beat rings (strike as the circle closes), pink parrie
   for (const k of ['function drawBeats', 'function drawPink', "kind === 'parry'", 'PARRY_RGB']) assert.ok(render.includes(k), k);
   for (const k of ['BEAT_GRADES', 'wantStrike', "'KeyZ'", 'function drawMeter', "case 'parry'", "case 'fullCombo'", 'e.super']) assert.ok(game.includes(k), k);
   for (const k of ['beatPerfect', 'beatGreat', 'beatOk', 'parry', 'superReady', 'super', 'fullCombo']) assert.ok(sound.includes(`  ${k}: (`), k);
+});
+
+test('🌊 Deep Dive: puffers burst unless popped first, squids shock inside their ring, a serpent cut in two swims on as two, the shark lunges', () => {
+  // it is in Party's shuffled middle (and Classic and Nightmare keep their fixed stages)
+  assert.strictEqual(R.ROUNDS[9].boss, 'shark');
+  let met = 0;
+  for (let seed = 1; seed <= 60; seed++) if (R.stageOrder(seed, 9).includes(9)) met++;
+  assert.ok(met > 30, `Deep Dive turns up (${met} of 60 long games)`);
+  const fresh = () => {
+    const a = new R.Arena({ random: seeded(21), hero: 'knight' });
+    a.startRound(9, 3);
+    a.spawner = () => {};
+    a.spawnExtras = () => {};
+    a.enemies = [];
+    return a;
+  };
+  // 🐡 come close and it puffs up (a yellow ring), then bursts into ten spines...
+  let a = fresh();
+  const p = a.player;
+  let fish = a.spawn('puffer', { x: p.x, y: p.y - 150 });
+  fish.y = p.y - 150;
+  a.update(1 / 60, {});
+  assert.strictEqual(fish.stage, 'puff');
+  for (let i = 0; i < 60 && !fish.gone; i++) a.update(1 / 60, {});
+  assert.ok(fish.gone, 'it burst');
+  assert.strictEqual(a.foes.filter((f) => f.spine).length, 10);
+  // ...unless you pop it first
+  a = fresh();
+  fish = a.spawn('puffer', { x: a.player.x, y: a.player.y - 150 });
+  a.update(1 / 60, {});
+  a.kill(fish);
+  for (let i = 0; i < 60; i++) a.update(1 / 60, {});
+  assert.strictEqual(a.foes.filter((f) => f.spine).length, 0, 'popped first: no spines');
+  // 🦑 a squid's shock hurts inside its ring and not outside it
+  for (const [off, hurts] of [[60, true], [R.SQUID.reach + 60, false]]) {
+    a = fresh();
+    const sq = a.spawn('squid', { x: a.player.x, y: a.player.y - off });
+    sq.zapT = R.SQUID.warn - 0.01;
+    sq.y = a.player.y - off;
+    let hurt = false;
+    a.hurtPlayer = () => (hurt = true);
+    for (let i = 0; i < 70; i++) {
+      sq.x = a.player.x;
+      sq.y = a.player.y - off;
+      a.update(1 / 60, {});
+    }
+    assert.strictEqual(hurt, hurts, `a shock ${off} px away`);
+    assert.ok(a.drain().some((e) => e.type === 'squidZap'));
+  }
+  // 🐍 a serpent comes in seven pieces; break one in the middle and the piece behind it leads a serpent of its own
+  a = fresh();
+  a.hurtPlayer = () => {};
+  a.spawn('snake', { x: 300, y: 200 });
+  const pieces = a.enemies.filter((e) => e.kind === 'snake');
+  assert.strictEqual(pieces.length, 7);
+  assert.ok(!pieces.some((e) => e.elite), 'no golden serpents');
+  for (let i = 0; i < 60; i++) a.update(1 / 60, {});
+  for (let i = 1; i < 7; i++) assert.ok(Math.hypot(pieces[i].x - pieces[i - 1].x, pieces[i].y - pieces[i - 1].y) < 24, 'each piece follows the one in front');
+  a.kill(pieces[3]);
+  a.update(1 / 60, {});
+  const heads = a.enemies.filter((e) => e.kind === 'snake' && e.lead == null);
+  assert.strictEqual(heads.length, 2, 'two serpents now');
+  // 🦈 the shark: an angry one lunges along a fixed line (shown first), then swims back
+  a = fresh();
+  a.hurtPlayer = () => {};
+  a.startBoss();
+  const b = a.boss;
+  assert.strictEqual(b.id, 'shark');
+  b.entering = false;
+  b.enraged = true;
+  a.bossAttack(b, 'lunge', { warn: 0.8 });
+  const L = b.lunge;
+  assert.ok(L && Math.abs(L.x1 - Math.min(Math.max(a.player.x, b.r), R.FIELD.w - b.r)) < 1, 'aimed at you');
+  let near = Infinity;
+  for (let i = 0; i < 240 && b.lunge; i++) {
+    a.updateBoss(1 / 60);
+    near = Math.min(near, Math.hypot(b.x - L.x1, b.y - L.y1));
+  }
+  assert.ok(near < 2, 'it got there');
+  assert.ok(!b.lunge, 'and came back');
+  // its bubbles come up from the bottom after yellow arrows
+  a.bossAttack(b, 'rise', { n: 7, spd: 230 });
+  assert.ok(a.beams.some((bm) => bm.kind === 'rise'));
+  for (let i = 0; i < 60; i++) a.updateBeams(1 / 60);
+  assert.ok(a.foes.filter((f) => f.bubble).length >= 7 && a.foes.every((f) => !f.bubble || f.vy < 0), 'bubbles rising');
+});
+
+test('🌊 the deep\'s treasure: seven new relics, and the alarm clock that freezes everything', () => {
+  const a = new R.Arena({ random: seeded(31), hero: 'knight' });
+  a.startRound(9, 3);
+  a.spawner = () => {};
+  a.spawnExtras = () => {};
+  a.enemies = [];
+  // 🍩 a heart, and room for it
+  const mh = a.maxHearts;
+  a.gainRelic('donut');
+  assert.strictEqual(a.maxHearts, mh + 1);
+  // 🎯 crits triple; 🦷 hits harder the more hearts you are missing
+  assert.strictEqual(a.critMult(), 2);
+  a.gainRelic('bullseye');
+  assert.strictEqual(a.critMult(), 3);
+  const m = a.might();
+  a.gainRelic('tooth');
+  a.hearts = a.maxHearts - 2;
+  assert.ok(Math.abs(a.might() - m * 1.3) < 1e-9);
+  // 🦔 losing a heart shoots spines
+  a.gainRelic('hedgehog');
+  a.player.inv = 0;
+  const shots = a.shots.length;
+  a.hurtPlayer('poo');
+  assert.strictEqual(a.shots.length - shots, 16);
+  // 🎸 every 6 s a chord: the bullets near you vanish, what is near gets hit
+  a.gainRelic('guitar');
+  a.player.inv = 99;
+  a.foes = [{ x: a.player.x + 50, y: a.player.y, vx: 0, vy: 0, r: 8, life: 9 }];
+  const poo = a.spawn('poo', { x: a.player.x, y: a.player.y - 90 });
+  const hp = poo.hp;
+  for (let i = 0; i < 6.1 * 60; i++) a.update(1 / 60, {});
+  assert.ok(a.drain().some((e) => e.type === 'chord'));
+  assert.ok(poo.hp < hp, 'the chord hit it');
+  // 🧊 every 15th kill freezes what is around it; ⏰ an alarm clock freezes everything
+  a.gainRelic('ice');
+  const near = a.spawn('germ', { x: 200, y: 200 });
+  a.kills = 14;
+  a.kill(a.spawn('germ', { x: 210, y: 200 }));
+  assert.ok(near.frozen > 0, 'frozen by the Ice Cube');
+  const far = a.spawn('germ', { x: 600, y: 200 });
+  const y0 = far.y;
+  a.collect({ kind: 'clock', x: 0, y: 0 });
+  assert.ok(far.frozen >= 3 - 1e-9);
+  for (let i = 0; i < 60; i++) a.update(1 / 60, {});
+  assert.strictEqual(far.y, y0, 'it stays put while frozen');
+  // 🧃 a boss you beat heals 2
+  a.gainRelic('juice');
+  a.startBoss();
+  a.hearts = 2;
+  a.boss.entering = false;
+  a.bossDown();
+  assert.strictEqual(a.hearts, 4);
 });
