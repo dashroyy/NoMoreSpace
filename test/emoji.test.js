@@ -21,8 +21,8 @@ function seeded(a) {
   };
 }
 
-test('the cast: ten heroes with specials, nine bosses (Meownicide first, the sweaty aubergine last), nine rounds', () => {
-  assert.strictEqual(R.HERO_IDS.length, 10);
+test('the cast: twelve heroes with specials, nine bosses (Meownicide first, the sweaty aubergine last), nine rounds', () => {
+  assert.strictEqual(R.HERO_IDS.length, 12);
   for (const id of R.HERO_IDS) {
     const h = R.HEROES[id];
     assert.ok(R.WEAPONS[h.weapon], id);
@@ -2380,4 +2380,126 @@ test('the gun range: a shotgun that shoves, a sniper laser that locks on and pie
   for (const k of ["s.kind === 'pellet'", "s.kind === 'corn'", "s.kind === 'moon'", 'a.snipe', 'a.snipes', 'a.moonF']) assert.ok(render.includes(k), k);
   for (const e of ['blasterFire', 'snipe', 'moonFire', 'moonBoom']) assert.ok(game.split(`case '${e}':`).length === 2, e); // (once each: a second case for an event never runs)
   for (const s of ['blaster', 'scopeAim', 'scopeFire', 'moonCharge', 'moonFire', 'moonBoom', 'corn', 'cornSpin', 'cornStop']) assert.ok(sound.includes(`  ${s}: () =>`), s);
+});
+
+// ---------------------------------------------------------------------------
+// The gun heroes (🤠 Cowboy, 🧑‍🚀 Astronaut) and the gun synergies
+// ---------------------------------------------------------------------------
+test('the gun heroes: the Cowboy (High Noon: six sights, six shots) and the Astronaut (Moonrise: a giant moon); four gun synergies', () => {
+  assert.strictEqual(R.HEROES.cowboy.weapon, 'blaster');
+  assert.strictEqual(R.HEROES.astro.weapon, 'moon');
+  const sounds = (ev) => ev.filter((e) => e.type === 'sfx').map((e) => e.name);
+  const tough = (a, x, y, hp, kind = 'poo') => {
+    const e = a.spawn(kind, { x, y });
+    e.hp = e.maxHp = hp;
+    return e;
+  };
+
+  // 🕛 High Noon: six sights go on the toughest things on screen (the two toughest get two when there are only four),
+  // follow them while they close in, then six shots ring out one after another, counted as the special
+  let a = quiet(61, 'cowboy');
+  assert.deepStrictEqual(Object.keys(a.weapons), ['blaster']);
+  a.weapons = {};
+  a.specialCd = 0;
+  const big = tough(a, 160, 300, 90);
+  const mid = tough(a, 320, 260, 60);
+  const lesser = [tough(a, 480, 320, 30), tough(a, 560, 200, 20)];
+  assert.ok(a.useSpecial({}));
+  assert.ok(a.noon && a.noon.marks.length === 6);
+  assert.deepStrictEqual([big, mid, ...lesser].map((e) => a.noon.marks.filter((m) => m.q === e).length), [2, 2, 1, 1]);
+  assert.ok(sounds(a.drain()).includes('noonDraw'));
+  for (let i = 0; i < 20; i++) {
+    big.x += 2;
+    a.tickSpecial(1 / 60);
+  }
+  assert.strictEqual(big.hp, 90, 'still aiming');
+  assert.strictEqual(a.noon.marks.find((m) => m.q === big && m.ox === 0).x, big.x, 'the sight follows');
+  for (let i = 0; i < 60 && a.noon; i++) a.tickSpecial(1 / 60);
+  assert.ok(!a.noon);
+  let ev = a.drain();
+  assert.strictEqual(ev.filter((e) => e.type === 'snipe' && e.noon).length, 6);
+  assert.strictEqual(sounds(ev).filter((n) => n === 'noonShot').length, 6);
+  assert.ok(big.hp <= 90 - 2 * R.NOON.dmg + 1e-6 && mid.hp <= 60 - 2 * R.NOON.dmg + 1e-6 && lesser.every((e) => e.hp < e.maxHp));
+  assert.ok(a.dmg.special > 0 && !a.dmg.scope, 'it counts as the special');
+  // with nothing on screen it still fires: a fan of six shots up the screen
+  a = quiet(62, 'cowboy');
+  a.weapons = {};
+  a.specialCd = 0;
+  a.useSpecial({});
+  assert.ok(a.noon.marks.length === 6 && a.noon.marks.every((m) => !m.q));
+  for (let i = 0; i < 80 && a.noon; i++) a.tickSpecial(1 / 60);
+  assert.strictEqual(a.drain().filter((e) => e.type === 'snipe').length, 6);
+
+  // 🌝 Moonrise: a giant moon rolls up the screen through everything in its way, wiping out the bullets in its path
+  a = quiet(63, 'astro');
+  assert.deepStrictEqual(Object.keys(a.weapons), ['moon']);
+  a.weapons = {};
+  a.specialCd = 0;
+  const px = a.player.x;
+  const inWay = [600, 450, 300].map((y) => tough(a, px + 50, y, 99));
+  const beside = tough(a, px + 250, 450, 99);
+  a.foes.push({ x: px - 40, y: 420, vx: 0, vy: 0, r: 8, life: 9 }, { x: px + 260, y: 300, vx: 0, vy: 0, r: 8, life: 9 });
+  assert.ok(a.useSpecial({}));
+  const giant = a.shots.find((s) => s.giant);
+  assert.ok(giant && giant.r > 60 && giant.src === 'special');
+  assert.ok(sounds(a.drain()).includes('moonrise'));
+  for (let i = 0; i < 400 && a.shots.includes(giant); i++) a.updateShots(1 / 60);
+  assert.ok(inWay.every((e) => e.hp < 99) && beside.hp === 99, 'through everything in its way, and nothing beside it');
+  assert.strictEqual(a.foes.length, 1, 'the bullet in its way is gone, the other is not');
+  ev = a.drain();
+  assert.strictEqual(ev.filter((e) => e.type === 'moonBoom').length, 1, 'it bursts once');
+  assert.ok(a.dmg.special > 0 && !a.dmg.moon);
+
+  // ⚡🔭 Railgun: everything the Sniper Laser goes through zaps the nearest thing next to it
+  for (const on of [false, true]) {
+    a = quiet(64);
+    a.syn.railgun = on;
+    const lined = tough(a, 320, 400, 50, 'germ');
+    const next = tough(a, 430, 410, 50, 'germ');
+    a.snipeLine(320, 700, 320, 100, 10, 6);
+    assert.ok(lined.hp < 50);
+    assert.strictEqual(next.hp < 50, on, `railgun ${on}`);
+    assert.strictEqual(a.zaps.length > 0, on);
+  }
+  // 🔫🛡️ Riot Shield: the Blaster's pellets knock enemy bullets out of the air
+  for (const on of [false, true]) {
+    a = quiet(65);
+    a.syn.riot = on;
+    a.shots.push({ x: 320, y: 500, vx: 0, vy: -900, dmg: 1, r: 6, pierce: 0, kind: 'pellet', hit: new Set(), life: 0.3 });
+    a.foes.push({ x: 320, y: 470, vx: 0, vy: 0, r: 7, life: 9 });
+    for (let i = 0; i < 5; i++) a.updateShots(1 / 60);
+    assert.strictEqual(a.foes.length, on ? 0 : 1, `riot ${on}`);
+  }
+  // 🌕🪐 Eclipse: the moon pulls in the enemies around it as it passes
+  for (const on of [false, true]) {
+    a = quiet(66);
+    a.syn.eclipse = on;
+    const near = tough(a, 420, 500, 99, 'germ');
+    a.shots.push({ x: 320, y: 560, vx: 0, vy: -360, dmg: 5, r: 18, pierce: 999, kind: 'moon', hit: new Set(), life: 3, blast: 80 });
+    for (let i = 0; i < 12; i++) a.updateShots(1 / 60);
+    assert.strictEqual(near.x < 400, on, `eclipse ${on}`);
+  }
+  // 🍿🪙 Caramel Corn: a popcorn kill drops a coin as well (and only a popcorn kill)
+  const coins = (on, src) => {
+    const c = quiet(67);
+    c.syn.caramel = on;
+    const g = tough(c, 320, 400, 1, 'germ');
+    c.src = src;
+    c.damage(g, 5, true);
+    return c.pickups.filter((k) => k.kind === 'coin').length;
+  };
+  assert.strictEqual(coins(true, 'popcorn'), coins(false, 'popcorn') + 1);
+  assert.strictEqual(coins(true, 'beam'), coins(false, 'beam'));
+  // they are found like the others, the moment you have both
+  a = quiet(68);
+  a.take({ kind: 'weapon', id: 'popcorn', level: 1 });
+  assert.ok(!a.syn.caramel);
+  a.take({ kind: 'passive', id: 'greed', level: 1 });
+  assert.ok(a.syn.caramel && a.drain().some((e) => e.type === 'synergy' && e.id === 'caramel'));
+
+  // the page draws them and the sound has them
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const sound = fs.readFileSync(path.join(ROOT, 'public/js/emoji/sound.js'), 'utf8');
+  for (const k of ['a.noon', "'🌝'", 'R.ECLIPSE_REACH', 'a.syn.caramel', 'z.noon']) assert.ok(render.includes(k), k);
+  for (const k of ['noonDraw', 'noonShot', 'moonrise']) assert.ok(sound.includes(`  ${k}: () =>`), k);
 });

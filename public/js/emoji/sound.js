@@ -378,6 +378,25 @@ const SFX = {
     tone(260, 60, 0.4, 'sawtooth', 0.04);
     noise(0.3, 0.045, 900);
   },
+  // the Cowboy's High Noon: a bell tolls twelve and a whistle crosses the plain, then each shot cracks out (and now
+  // and then one ricochets away)
+  noonDraw: () => {
+    [330, 660, 992, 1325].forEach((f, i) => tone(f, f * 0.996, 1.5 - i * 0.28, 'sine', [0.17, 0.08, 0.05, 0.03][i]));
+    tone(1480, 1860, 0.16, 'sine', 0.035, 0.12);
+    tone(1860, 1240, 0.32, 'sine', 0.035, 0.3);
+  },
+  noonShot: () => {
+    noise(0.06, 0.34, 6000, 0, 'highpass');
+    tone(r(180, 220), 48, 0.16, 'sine', 0.32);
+    noise(0.14, 0.12, 2200);
+    if (Math.random() < 0.4) tone(r(2600, 3400), r(1150, 1450), 0.3, 'sine', 0.03, 0.04);
+  },
+  // the Astronaut's Moonrise: a deep rumble climbing, and a choir chord swelling as it rises
+  moonrise: () => {
+    tone(45, 95, 1.7, 'sawtooth', 0.12);
+    noise(1.4, 0.12, 420);
+    [262, 330, 392, 523].forEach((f, i) => tone(f, f * 1.003, 1.7 - i * 0.1, 'sine', 0.05, 0.08 + i * 0.07));
+  },
   minepop: () => {
     tone(800, 200, 0.15, 'square', 0.1);
     noise(0.15, 0.2, 3000);
@@ -450,9 +469,9 @@ const SFX = {
   },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
+const BIG = new Set(['thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon']);
 const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6 };
-const GAP = { reel: 0.03, lootTick: 0.025, corn: 0.05, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const GAP = { reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {

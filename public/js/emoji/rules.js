@@ -331,8 +331,13 @@
     super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 4, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
     robo: { icon: '🤖', name: 'Robo', weapon: 'wingmen', hearts: 4, special: { icon: '🔆', name: 'Wave Cannon', cd: 16, text: 'A giant beam melts everything above you' } },
     alien: { icon: '👽', name: 'Alien', weapon: 'rockets', hearts: 4, special: { icon: '🌀', name: 'Time Warp', cd: 22, text: 'Everything but you slows right down for 4 s' } },
+    cowboy: { icon: '🤠', name: 'Cowboy', weapon: 'blaster', hearts: 4, special: { icon: '🕛', name: 'High Noon', cd: 16, text: 'Six sights lock on, then six shots ring out' } },
+    astro: { icon: '🧑‍🚀', name: 'Astronaut', weapon: 'moon', hearts: 4, special: { icon: '🌝', name: 'Moonrise', cd: 18, text: 'A giant moon rolls up the whole screen' } },
   };
   const HERO_IDS = Object.keys(HEROES);
+  // (the Cowboy's High Noon) the sights close in for `aim` s, then a shot every `gap` s
+  const NOON = { aim: 0.45, gap: 0.08, dmg: 10, half: 9 };
+  const ECLIPSE_REACH = 110; // (the Eclipse synergy) how far round the moon it pulls enemies in
 
   // Mutators: one twist for the whole match, the same for everybody (picked at random unless the host chooses)
   const MUTATORS = {
@@ -568,6 +573,10 @@
     starlight: { icons: ['✨', '🌟'], name: 'Starlight', desc: 'Your beams throw stars as well', needs: [['w', 'beam'], ['w', 'spread']] },
     gravity: { icons: ['🪐', '🧲'], name: 'Gravity Well', desc: 'Your planets eat enemy bullets', needs: [['w', 'orbit'], ['p', 'magnet']] },
     lovebomb: { icons: ['💘', '🧨'], name: 'Love Bombs', desc: 'Love missiles explode', needs: [['w', 'hearts'], ['w', 'rockets']] },
+    railgun: { icons: ['⚡', '🔭'], name: 'Railgun', desc: 'Your laser shots jump to whatever is next to them', needs: [['w', 'zap'], ['w', 'scope']] },
+    riot: { icons: ['🔫', '🛡️'], name: 'Riot Shield', desc: 'Your pellets knock bullets out of the air', needs: [['w', 'blaster'], ['p', 'armor']] },
+    eclipse: { icons: ['🌕', '🪐'], name: 'Eclipse', desc: 'Your moon pulls enemies in as it passes', needs: [['w', 'moon'], ['w', 'orbit']] },
+    caramel: { icons: ['🍿', '🪙'], name: 'Caramel Corn', desc: 'Popcorn kills drop coins', needs: [['w', 'popcorn'], ['p', 'greed']] },
   };
   const SYNERGY_IDS = Object.keys(SYNERGIES);
 
@@ -722,6 +731,7 @@
       this.snipe = null; // (the Sniper Laser) a sight locking on: { t, dur, marks: [{ q, x, y }] }
       this.snipes = []; // sniper shots to draw: { x0, y0, x1, y1, half, life, max, evo }
       this.moonF = 0; // (the Moon Cannon) how far it has charged, 0..1
+      this.noon = null; // (the Cowboy's High Noon) { t, marks: [{ q, x, y, ox, fired }], shot }
       this.corn = { on: false, t: 0 }; // (the Popcorn Gatling) firing a burst, or cooling down
       this.beams = []; // boss lasers and tractor beams: { kind, x0, y0, ang, w, warn, dur, t }
       this.bombs = BOMBS; // smart bombs (X)
@@ -801,6 +811,7 @@
       this.shop = this.classic ? [] : shopFor(i, tier);
       this.handT = 2;
       this.snipe = null; // (a sight still locked onto last round's enemies lets go)
+      this.noon = null;
       // will a loot box come by this round, and when? (see LOOT)
       this.lootT = this.lootChance && this.random() < this.lootChance ? this.rand(LOOT.after[0], LOOT.after[1]) : null;
       if (this.passives.armor) this.shield = Math.max(this.shield, this.passives.armor);
@@ -1290,6 +1301,25 @@
         // Time Warp: everything but you slows right down
         this.warpT = 4;
         this.emit({ type: 'warp', x: p.x, y: p.y });
+      } else if (this.hero === 'cowboy') {
+        // High Noon: six sights lock onto the toughest things on screen (doubling up when there are fewer), then six
+        // laser shots ring out one after another (tickSpecial)
+        const marks = this.toughest(6).map((q) => ({ q, x: q.x, y: q.y, ox: 0 }));
+        if (!marks.length) for (let i = 0; i < 6; i++) marks.push({ q: null, x: clamp(p.x + (i - 2.5) * 70, 20, FIELD.w - 20), y: 60, ox: 0 }); // (nothing there: a fan of shots up the screen)
+        const base = marks.length;
+        for (let i = 0; marks.length < 6; i++) {
+          const m = marks[i % base];
+          marks.push({ ...m, ox: m.q ? (i % 2 ? 1 : -1) * m.q.r * 0.5 * (1 + Math.floor(i / base) * 0.4) : 0 });
+        }
+        this.noon = { t: 0, marks, shot: 0 };
+        this.specialFx = NOON.aim + NOON.gap * 6 + 0.05;
+        this.emit({ type: 'sfx', name: 'noonDraw', x: p.x });
+      } else if (this.hero === 'astro') {
+        // Moonrise: a giant moon rolls up the whole screen through everything, wiping out the bullets in its way, and
+        // bursts at the top (or on the boss)
+        this.shots.push({ x: p.x, y: p.y - 80, vx: 0, vy: -170, dmg: 22 * this.might(), r: 74, pierce: 999, kind: 'moon', hit: new Set(), life: 6, blast: 200, giant: true, src: 'special' });
+        this.emit({ type: 'moonFire', x: p.x, y: p.y - 80, big: true });
+        this.emit({ type: 'sfx', name: 'moonrise', x: p.x });
       }
       return true;
     }
@@ -1380,6 +1410,25 @@
           const a = -Math.PI / 2 + this.rand(-0.5, 0.5);
           this.shots.push({ x: p.x + this.rand(-20, 20), y: p.y - 20, vx: Math.cos(a) * 1000, vy: Math.sin(a) * 1000, dmg: 2 * this.might(), r: 7, pierce: 4, kind: 'arrow', hit: new Set(), life: 1.4 });
         }
+      }
+      if (this.hero === 'cowboy' && this.noon) {
+        // High Noon: the sights follow what they are locked onto, then the shots go off one by one
+        const nn = this.noon;
+        nn.t += dt;
+        for (const m of nn.marks) {
+          const q = m.q;
+          if (q && (q === this.boss ? !q.entering && q.hp > 0 : q.hp > 0 && this.enemies.includes(q))) {
+            m.x = q.x + m.ox;
+            m.y = q.y;
+          }
+        }
+        const p = this.player;
+        while (nn.shot < nn.marks.length && nn.t >= NOON.aim + nn.shot * NOON.gap) {
+          const m = nn.marks[nn.shot++];
+          m.fired = true;
+          this.snipeLine(p.x, p.y - 30, m.x, m.y, NOON.dmg * this.might(), NOON.half, false, { src: 'special', sfx: 'noonShot', noon: true });
+        }
+        if (nn.shot >= nn.marks.length) this.noon = null;
       }
     }
 
@@ -2177,7 +2226,7 @@
     }
 
     // one sniper laser: from (x0, y0) through (x1, y1) to the edge of the field, hurting everything along the way
-    snipeLine(x0, y0, x1, y1, d, half, sure = false) {
+    snipeLine(x0, y0, x1, y1, d, half, sure = false, o = {}) {
       let dx = x1 - x0;
       let dy = y1 - y0;
       const len = Math.hypot(dx, dy);
@@ -2193,14 +2242,35 @@
         const along = (q.x - x0) * dx + (q.y - y0) * dy;
         return along > -r && along < out + r && Math.abs((q.x - x0) * dy - (q.y - y0) * dx) < half + r;
       };
-      this.src = 'scope';
+      this.src = o.src || 'scope';
       let hits = 0;
+      const struck = [];
       for (const e of this.enemies) {
         if (e.hp <= 0 || !on(e, e.r)) continue;
         e.kx = dx;
         e.ky = dy;
         this.damage(e, d, false, sure);
+        struck.push(e);
         hits++;
+      }
+      // Railgun: everything the Sniper Laser goes through zaps the nearest thing next to it
+      if (this.syn.railgun && !o.src && struck.length) {
+        for (const e of struck) {
+          let best = null;
+          let bd = 170;
+          for (const g of this.enemies) {
+            if (g.hp <= 0 || struck.includes(g)) continue;
+            const dd = Math.hypot(g.x - e.x, g.y - e.y);
+            if (dd < bd) {
+              bd = dd;
+              best = g;
+            }
+          }
+          if (!best) continue;
+          this.damage(best, d * 0.5, true);
+          this.zaps.push({ pts: [{ x: e.x, y: e.y }, { x: best.x, y: best.y }], life: 0.25 });
+        }
+        this.emit({ type: 'sfx', name: 'zap', quiet: true, x: x0 });
       }
       const b = this.boss;
       if (b && !b.entering && b.hp > 0 && on(b, b.r)) {
@@ -2211,9 +2281,9 @@
       }
       const x2 = x0 + dx * out;
       const y2 = y0 + dy * out;
-      this.snipes.push({ x0, y0, x1: x2, y1: y2, half, life: 0.32, max: 0.32, evo: sure });
-      this.emit({ type: 'snipe', x0, y0, x1: x2, y1: y2, hits, evo: sure });
-      this.emit({ type: 'sfx', name: 'scopeFire', x: x0 });
+      this.snipes.push({ x0, y0, x1: x2, y1: y2, half, life: 0.32, max: 0.32, evo: sure, noon: !!o.noon });
+      this.emit({ type: 'snipe', x0, y0, x1: x2, y1: y2, hits, evo: sure, noon: !!o.noon });
+      this.emit({ type: 'sfx', name: o.sfx || 'scopeFire', x: x0 });
     }
 
     // (the Moon Cannon) the moon bursts: everything near it takes the blast, the boss a third as much again
@@ -2249,7 +2319,7 @@
 
     updateShots(dt) {
       for (const s of this.shots) {
-        this.src = SHOT_SRC[s.kind] || 'beam';
+        this.src = s.src || SHOT_SRC[s.kind] || 'beam';
         if (s.kind === 'rocket') {
           // rockets speed up as they climb, and go off on the first thing they touch (or at the end of their fuse)
           s.vy -= 900 * dt;
@@ -2268,6 +2338,18 @@
           s.vy -= 260 * dt;
           s.y += s.vy * dt;
           s.life -= dt;
+          // Eclipse: it pulls in the enemies around it as it passes
+          if (this.syn.eclipse) {
+            const k = Math.min(1, dt * 4);
+            for (const e of this.enemies) {
+              if (e.hp <= 0 || s.hit.has(e.id) || e.kind === 'bomb' || Math.hypot(e.x - s.x, e.y - s.y) > s.r + ECLIPSE_REACH) continue;
+              e.x += (s.x - e.x) * k;
+              e.y += (s.y - e.y) * k;
+              if (e.from) e.from = { x: e.x, y: e.y };
+            }
+          }
+          // (Moonrise's giant moon wipes out the bullets in its way)
+          if (s.giant && this.foes.length) this.foes = this.foes.filter((f) => Math.hypot(f.x - s.x, f.y - s.y) > s.r + (f.r || 6));
           for (const e of this.enemies) {
             if (e.hp <= 0 || s.hit.has(e.id) || Math.hypot(e.x - s.x, e.y - s.y) >= e.r + s.r) continue;
             s.hit.add(e.id);
@@ -2300,6 +2382,19 @@
         s.x += s.vx * dt;
         s.y += s.vy * dt;
         s.life -= dt;
+        // Riot Shield: the Blaster's pellets knock enemy bullets out of the air
+        if (s.kind === 'pellet' && this.syn.riot && this.foes.length) {
+          let knocked = null;
+          this.foes = this.foes.filter((f) => {
+            if (Math.hypot(f.x - s.x, f.y - s.y) > s.r + (f.r || 6) + 6) return true;
+            knocked = f;
+            return false;
+          });
+          if (knocked && this.t - (this.lastEat || 0) > 0.06) {
+            this.lastEat = this.t;
+            this.emit({ type: 'eat', x: knocked.x, y: knocked.y });
+          }
+        }
         for (const e of this.enemies) {
           if (s.hit.has(e.id)) continue;
           if (Math.hypot(e.x - s.x, e.y - s.y) < e.r + s.r) {
@@ -2453,6 +2548,8 @@
         this.pickups.push({ id: this.nextId++, kind: def.xp >= 5 || e.elite ? 'gem5' : 'gem', value: e.small ? 1 : def.xp * (e.elite ? 3 : 1), x: e.x, y: e.y, vx: this.rand(-40, 40), vy: this.rand(-80, -20), t: 0, life: 12 });
         if (this.random() < 0.32 + luck * 0.04 || def.xp >= 5) this.pickups.push({ id: this.nextId++, kind: 'coin', value: def.xp >= 5 ? 3 : 1, x: e.x + 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-120, -40), t: 0, life: 10 });
         if (this.random() < 0.012 + luck * 0.006) this.pickups.push({ id: this.nextId++, kind: 'box', x: e.x, y: e.y, vx: 0, vy: 40, t: 0, life: 12 });
+        // Caramel Corn: a popcorn kill drops a coin as well
+        if (this.syn.caramel && this.src === 'popcorn') this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: e.x - 10, y: e.y, vx: this.rand(-60, 60), vy: this.rand(-140, -60), t: 0, life: 10 });
       }
       // streaks send things at your target all by themselves
       for (const [at, kind, n] of STREAK_ATTACKS) {
@@ -3457,7 +3554,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

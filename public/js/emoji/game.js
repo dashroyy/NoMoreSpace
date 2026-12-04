@@ -683,11 +683,11 @@ function handle(e) {
       const n = 6;
       for (let i = 1; i <= n; i++) {
         const f = i / n;
-        fx.burst(e.x0 + (e.x1 - e.x0) * f, e.y0 + (e.y1 - e.y0) * f, 3, e.evo ? ['#ff7ad9', '#ffffff'] : ['#5ee6ff', '#ffffff'], { speed: 220, size: 4, life: 0.3 });
+        fx.burst(e.x0 + (e.x1 - e.x0) * f, e.y0 + (e.y1 - e.y0) * f, 3, e.noon ? ['#c8afff', '#ffffff'] : e.evo ? ['#ff7ad9', '#ffffff'] : ['#5ee6ff', '#ffffff'], { speed: 220, size: 4, life: 0.3 });
       }
       fx.shake = Math.max(fx.shake, 5);
       punch = Math.max(punch, 0.25);
-      if (e.hits >= 3) fx.float(`×${e.hits}!`, e.x0 + (e.x1 - e.x0) * 0.35, e.y0 + (e.y1 - e.y0) * 0.35, { color: e.evo ? '#ff9ae6' : '#9ff0ff', size: 32, life: 0.9 });
+      if (e.hits >= 3) fx.float(`×${e.hits}!`, e.x0 + (e.x1 - e.x0) * 0.35, e.y0 + (e.y1 - e.y0) * 0.35, { color: e.noon ? '#d9c8ff' : e.evo ? '#ff9ae6' : '#9ff0ff', size: 32, life: 0.9 });
       break;
     }
     case 'moonFire':

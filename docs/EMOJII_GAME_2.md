@@ -116,6 +116,26 @@ layered Web Audio sound (`sound.js`) and hit effects (`game.js`: `blasterFire`, 
   last and got more reach and punch. With all four in the card pool, robots ascend as often as before (3.95 of 8 vs
   3.67 over 8 runs each, within the noise) and bosses fall just as fast.
 
+## The gun heroes and gun synergies
+Two more heroes (12 in all), each starting with one of the new guns, and four synergies for the guns.
+- **🤠 Cowboy** (🔫 Blaster, 4 hearts). 🕛 **High Noon** (16 s): time slows, a bell rings and six numbered sights
+  lock onto the six toughest things on screen (spare sights double up, spread out across the boss), follow them for
+  a beat (`NOON.aim`, 0.45 s), then six lavender shots ring out one after another (`NOON.gap`), each going through
+  everything on its line (`snipeLine`). With nothing on screen they fan out across the top. Sound: a struck bell and
+  a whistle, then six cracks with the odd ricochet.
+- **🧑‍🚀 Astronaut** (🌕 Moon Cannon, 4 hearts). 🌝 **Moonrise** (18 s): a giant moon (`giant`, radius 74) rolls
+  up the whole screen from just in front of you, crushing everything and wiping every bullet it touches, then bursts.
+  Sound: a deep rumble that rises into a bright major chord.
+- **Synergies** (10 now):
+  ⚡+🔭 **Railgun** (each enemy a sniper shot goes through zaps the nearest other enemy for half),
+  🔫+🛡️ **Riot Shield** (your pellets knock enemy bullets out of the air),
+  🌕+🪐 **Eclipse** (a winding violet ring round your moon pulls enemies in as it passes, `ECLIPSE_REACH`),
+  🍿+🪙 **Caramel Corn** (popcorn turns gold; popcorn kills drop an extra coin).
+- Balance (robot sims, every robot playing one hero, 3 × 8 runs of Party Full; mean robots ascended of 8):
+  Knight 5.0, Cowboy 4.0, Archer 3.9, Alien 3.7, Robo 3.3, Smiley 3.2, Wizard 2.9, Astronaut 2.9.
+- Phones: the hero picker is four rows of three (big enough to read), and the home screen can no longer be pushed
+  wider than the phone.
+
 ## Lucky boxes 🎁🍀 (Party)
 Inspired by kart racers' item boxes (the odds depend on your place, so the races stay close), Super Mario Bros. 35's
 item roulette and the power-ups there that swap the music while they last. All the names and pictures are our own.
@@ -154,9 +174,10 @@ item roulette and the power-ups there that swap the music while they last. All t
   at a price (🩸 +50% damage / −1 heart, 💸 double coins / dearer shop, 🎲 points ×1.3 / tougher enemies,
   🔥 faster shooting / faster enemy bullets, 🧟 +2 hearts / no healing high fives, 🕳️ a legendary relic / no-hit
   bonus capped at ×3). At most 3 a game, and never taken for you when time runs out.
-- **Synergies** (`SYNERGIES`, 6): two weapons (or a weapon and an upgrade) team up the moment you have both, with an
+- **Synergies** (`SYNERGIES`, 10): two weapons (or a weapon and an upgrade) team up the moment you have both, with an
   animation of the two crashing together: 🧄+🪐 Stinky Planets, ⚡+🌈 Prism, 🛩️+🧨 Air Strike, ✨+🌟 Starlight,
-  🪐+🧲 Gravity Well (planets eat bullets), 💘+🧨 Love Bombs.
+  🪐+🧲 Gravity Well (planets eat bullets), 💘+🧨 Love Bombs; and the gun synergies ⚡+🔭 Railgun, 🔫+🛡️ Riot Shield,
+  🌕+🪐 Eclipse, 🍿+🪙 Caramel Corn (see The gun heroes).
 - **Shrines** ⛩️: a surprise event from round 2. Hover over one with the coins (10, +3 per tier) to pray: a relic
   (25%), two gifts (40%), a full heal (20%) or nothing. Unvisited ones fade away.
 - **Combo counter:** a chain of 5+ kills shows on the right, growing and changing colour, with a timer bar.
@@ -192,7 +213,8 @@ item roulette and the power-ups there that swap the music while they last. All t
   (✨🌟🪐⚡🧄💘 and more below, up to 4, 5 levels) and 8 passives (up to 4).
 - **Heroes** (each with its own weapon, hearts and a right-click / E special): Smiley 👋, Wizard ☄️, Knight 🛡️,
   Archer 🏹, Ninja 💨, Angel ✨, Vampire 🦇 (a heart back every 45 kills; bat swarm), Super 💥 (garlic + beam; a punch
-  straight up the screen).
+  straight up the screen), Robo 🔆, Alien 🌀, Cowboy 🕛 (High Noon: six sights, six shots) and Astronaut 🌝 (Moonrise:
+  a giant moon).
 - **Evolutions:** a weapon at level 5 plus its partner upgrade can evolve: ✨+💪 Mega Grin 😁, 🌟+⏩ Supernova 💫,
   🪐+🧲 Galaxy 🌌, ⚡+🍀 Thunder God 🌩️, 🧄+🛡️ Stink Cloud 🤢, 💘+❤️ Cupid Storm 💞.
 - **Enemies:** 💩🦠👻👾🛸🍆💣 plus 🐝 bees (from round 3: hover, aim with a yellow line, then dive) and golden 👑 elites

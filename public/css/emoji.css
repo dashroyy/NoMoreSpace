@@ -189,6 +189,8 @@ h3,
 /* ---------------- home ---------------- */
 .home {
   display: grid;
+  /* (one column as wide as the screen: wide content can't push the page sideways) */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 10px;
   padding: 26px 16px 40px;
@@ -261,6 +263,7 @@ h3,
 }
 .home-card {
   width: min(860px, 100%);
+  grid-template-columns: minmax(0, 1fr);
   background: var(--panel);
   border: 2px solid var(--line);
   border-radius: 28px;
@@ -272,6 +275,7 @@ h3,
 }
 .name {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   font-weight: 800;
   color: var(--soft);
@@ -298,7 +302,7 @@ input:focus {
 }
 .heroes {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 10px;
 }
 .hero {
@@ -663,7 +667,7 @@ input:focus {
 }
 .lobby-heroes {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 10px;
 }
 .lobby-go {
@@ -953,9 +957,32 @@ input:focus {
 
 /* ---------------- phones ---------------- */
 @media (max-width: 760px) {
-  .heroes,
+  /* (twelve heroes: four rows of three, big enough to read; the lobby's small ones two rows of six) */
+  .home-card {
+    padding: 14px;
+  }
+  .heroes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .heroes .hero-face {
+    font-size: 52px;
+  }
+  .heroes .hero-name {
+    font-size: 17px;
+  }
+  .heroes .hero-kit {
+    gap: 3px;
+  }
+  .heroes .chip {
+    font-size: 16px;
+    padding: 1px 3px;
+  }
+  .heroes .hero-special {
+    font-size: 12px;
+  }
   .lobby-heroes {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .seats {
     grid-template-columns: repeat(3, 1fr);

@@ -691,7 +691,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // closing reticle, in cyan: yours, never the danger colours)
   for (const z of a.snipes || []) {
     const f = z.life / z.max;
-    const col = z.evo ? '255,122,217' : '94,230,255';
+    const col = z.noon ? '200,175,255' : z.evo ? '255,122,217' : '94,230,255';
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -754,6 +754,42 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fill();
       ctx.shadowBlur = 0;
     }
+    ctx.restore();
+  }
+  // the Cowboy's High Noon: six white sights snap onto their targets, each with its number, then go off in turn
+  if (a.noon && a.alive) {
+    const nn = a.noon;
+    const f = Math.min(1, nn.t / R.NOON.aim);
+    ctx.save();
+    nn.marks.forEach((m, i) => {
+      if (m.fired) return;
+      ctx.strokeStyle = `rgba(200,175,255,${0.35 + 0.5 * f})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -t * 120;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 30);
+      ctx.lineTo(m.x, m.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const rr = 56 - 32 * f;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = 'rgb(200,175,255)';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let j = 0; j < 4; j++) {
+        const ang = j * (Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(m.x + Math.cos(ang) * (rr - 8), m.y + Math.sin(ang) * (rr - 8));
+        ctx.lineTo(m.x + Math.cos(ang) * (rr + 10), m.y + Math.sin(ang) * (rr + 10));
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+      text(ctx, String(i + 1), m.x + rr + 10, m.y - rr - 4, 22);
+    });
     ctx.restore();
   }
   // the Moon Cannon charging: the moon in front of you fills in 🌒 🌓 🌔 🌕 (the Sun Cannon's sun grows), with light
@@ -917,6 +953,27 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r * 2, 0, Math.PI * 2);
       ctx.fill();
+      if (a.syn && a.syn.eclipse) {
+        // (Eclipse) a ring of violet light round it, with motes being drawn in
+        const er = s.r + R.ECLIPSE_REACH;
+        ctx.strokeStyle = 'rgba(160,110,255,0.8)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([18, 12]);
+        ctx.lineDashOffset = -t * 60; // (the dashes wind inwards round it)
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, er, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(195,160,255,0.95)';
+        for (let i = 0; i < 14; i++) {
+          const ang = i * 0.449 + t * 2;
+          const f = (t * 1.8 + i / 14) % 1;
+          const d = s.r + (1 - f) * R.ECLIPSE_REACH;
+          ctx.beginPath();
+          ctx.arc(s.x + Math.cos(ang) * d, s.y + Math.sin(ang) * d, 2 + f * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     } else if (s.kind === 'option') {
       ctx.fillStyle = 'rgba(120,220,255,0.4)';
       ctx.fillRect(s.x - 3, s.y - 10, 6, 22);
@@ -944,17 +1001,17 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     }
     else if (s.kind === 'heart') emo(ctx, k, a.evolved?.hearts ? '💞' : '💘', s.x, s.y, a.evolved?.hearts ? 34 : 26, { rot: Math.atan2(s.vy, s.vx) + Math.PI / 2 });
     else if (s.kind === 'bat') emo(ctx, k, '🦇', s.x, s.y, 34, { sx: s.vx < 0 ? -1 : 1, sy: 1 + Math.sin(t * 30 + s.x) * 0.15 });
-    else if (s.kind === 'moon') emo(ctx, k, s.evo ? '🌞' : '🌕', s.x, s.y, s.r * 2.3, { rot: t * (s.evo ? 3 : 1.5) });
+    else if (s.kind === 'moon') emo(ctx, k, s.giant ? '🌝' : s.evo ? '🌞' : '🌕', s.x, s.y, s.r * 2.3, { rot: s.giant ? Math.sin(t * 3) * 0.12 : t * (s.evo ? 3 : 1.5) });
     else if (s.kind === 'corn' || s.kind === 'bit') {
       // a puff of popcorn (a bit of one once it has popped)
       const q = s.kind === 'bit' ? 0.8 : 1.4;
-      ctx.fillStyle = '#fffaf0';
+      ctx.fillStyle = a.syn && a.syn.caramel ? '#f6cf8a' : '#fffaf0'; // (Caramel Corn: coated gold)
       for (const [ox, oy, rr] of [[-3, 0, 4], [3, -1, 4], [0, -4, 4], [0, 2, 3.5]]) {
         ctx.beginPath();
         ctx.arc(s.x + ox * q, s.y + oy * q, rr * q, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#ffd86b';
+      ctx.fillStyle = a.syn && a.syn.caramel ? '#c8873a' : '#ffd86b';
       ctx.beginPath();
       ctx.arc(s.x, s.y + q, 2.2 * q, 0, Math.PI * 2);
       ctx.fill();
