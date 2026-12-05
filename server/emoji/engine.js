@@ -12,7 +12,8 @@ const MIN_PLAYERS = 1;
 const LENGTHS = { quick: [0, 2, 5], full: [0, 1, 2, 3, 4, 5], extended: [0, 1, 6, 2, 7, 3, 8, 4, 5] };
 // Party: everything (upgrades, shop, treasure, surprises, twists). Classic: the simple arcade game (see R.CLASSIC).
 // Nightmare: Classic's rules in a bullet hell, for experts (see R.NIGHTMARE).
-const MODES = ['party', 'classic', 'nightmare'];
+// Big Screen: Party on a widescreen field, so your own fight fills the whole screen (see R.WIDE).
+const MODES = ['party', 'classic', 'nightmare', 'wide'];
 const TIMES = { countdown: 4, bossMax: 45, cleared: 2.5, break: 14, classicBreak: 5 }; // seconds (Classic has nothing to pick in its breaks)
 const TARGET_MODES = ['random', 'leader', 'revenge', 'weakest'];
 const KO_CREDIT_MS = 12_000; // an attack this recent earns the knockout
@@ -50,6 +51,7 @@ class EmojiGame {
     this.planKey = null;
     this.classic = false; // this match is Classic (set when it starts; Nightmare is Classic too)
     this.nightmare = false; // this match is Nightmare
+    this.wide = false; // this match is Big Screen
     for (const p of this.players) {
       p.alive = true;
       p.score = 0;
@@ -215,6 +217,7 @@ class EmojiGame {
     this.seed = 1 + Math.floor(this.random() * 2 ** 31);
     this.nightmare = this.settings.mode === 'nightmare';
     this.classic = this.settings.mode === 'classic' || this.nightmare;
+    this.wide = this.settings.mode === 'wide';
     const stages = LENGTHS[this.settings.length] || LENGTHS.full;
     // (Classic plays the hand-made stages in their usual order, with no twist)
     this.order = this.classic ? [...stages] : R.stageOrder(this.seed, stages.length);
@@ -226,7 +229,7 @@ class EmojiGame {
   }
 
   makeBotArena(p) {
-    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator, classic: this.classic, nightmare: this.nightmare });
+    p.arena = new R.Arena({ hero: p.hero, random: this.random, name: p.name, mutator: this.mutator, classic: this.classic, nightmare: this.nightmare, wide: this.wide });
     p.brain = newBrain(p.skill ?? 0.6, this.random);
   }
 
@@ -438,6 +441,7 @@ class EmojiGame {
       mutator: this.mutator,
       classic: this.classic,
       nightmare: this.nightmare,
+      wide: this.wide,
       players: this.players.map((p) => ({
         id: p.id, name: p.name, hero: this.heroOf(p), hat: p.hat || null, isBot: p.isBot, connected: p.connected, alive: p.alive, score: p.score,
         badges: p.badges, kos: p.kos, place: p.place, bossDown: p.bossDown, targetMode: p.targetMode, target: p.target,
@@ -480,7 +484,7 @@ function sanitizeSnap(s) {
     t: Math.max(0, num(s.t, 1e9)), // (the arena's own clock in ms, for gliding between pictures)
     x: num(s.x), y: num(s.y), h: num(s.h, 10), mh: num(s.mh, 10), s: num(s.s, 5), sc: num(s.sc, 10_000_000), c: num(s.c, 1e6), lv: num(s.lv, 999),
     al: s.al ? 1 : 0, ph: String(s.ph || '').slice(0, 10), ch: num(s.ch, 9999), pw: R.own(R.POWERS, s.pw) ? s.pw : null,
-    fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 90), f: arr(s.f, 60),
+    fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 160), f: arr(s.f, 120), // (Big Screen's pictures carry more)
     b: Array.isArray(s.b) && R.own(R.BOSSES, s.b[0]) ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
     w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, num(v, 5)])) : {},
     rl: ids(s.rl, R.RELICS, 20), pc: ids(s.pc, R.PACTS, 6), sy: ids(s.sy, R.SYNERGIES, 8), ev: ids(s.ev, R.EVOLUTIONS, 9),

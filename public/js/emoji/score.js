@@ -480,13 +480,13 @@ export function createScore(ac, out) {
     danger(on) {
       st.danger = !!on;
     },
-    // the music dips for a moment (a big explosion), then comes back
-    duck(amount = 0.6) {
+    // the music dips for a moment (a big explosion), then comes back (`hold`: seconds it stays down first)
+    duck(amount = 0.6, hold = 0.15) {
       const t = ac.currentTime;
       duckGain.gain.cancelScheduledValues(t);
       duckGain.gain.setValueAtTime(duckGain.gain.value, t);
       duckGain.gain.linearRampToValueAtTime(Math.max(0.05, 1 - amount), t + 0.03);
-      duckGain.gain.setTargetAtTime(1, t + 0.15, 0.35);
+      duckGain.gain.setTargetAtTime(1, t + hold, 0.35);
     },
     // a Time Warp: slow and muffled for a few seconds
     warp(seconds = 4) {

@@ -447,6 +447,29 @@ view, the round button in the corner). The choice is remembered on the device (l
 - **Live scores**: the scoreboard and your **#rank** go by the scores right now (`liveScore`: your arena's, the others'
   from their pictures 8 times a second). The server's list of players only catches up now and then.
 
+## 🖥️ Big Screen: a fourth mode (the whole screen is your battlefield)
+User: "a bigger screen mode as a new game mode with not in the tetris 99 style, your pov is the whole screen and all the
+info is on the whole screen ... add it as a seperate gamemode so we can try and test it and improve it". A mode of its own
+(`settings.mode = 'wide'`, the 4th button on the home screen and in the lobby, "NEW 🖥️ BEST" kept apart in
+localStorage `best.wide`), so it can be tuned without touching Party. It is Party (heroes, cards, shop, treasure,
+bosses), on a field nearly three times as wide.
+- **The field** (rules.js `WIDE_FIELD`: 1744 × 860, the normal one is 640 × 860; `arena.F` / `arena.A` are the field
+  and area each arena uses, `arena.wf` how much wider). Everything that spreads across the screen spreads across this
+  one: `many(n)` doubles the crowd (`WIDE.spawn`), `fill(n)` scales rows of rain, meteors and coins to the width, and
+  `rowXs(n, gap)` centres rows (rockslides, invaders, gifts). Bosses sway further and slower (`WIDE.sway`,
+  `WIDE.swayRate`) and hop sideways (`WIDE.hop`). The shop is a centred bay of wider slots (`WIDE.shopW`) and you can
+  fly down beside it. The break's cards are 35% bigger (`WIDE.cards`).
+- **The screen** (render.js `layout(w, h, big, wide)`, `useField(true)`): the field fills the window edge to edge;
+  no frame, no stage around it. The HUD floats on glass panels over the field (game.js `drawHudWide`): the stage and
+  clock top middle; your score, multiplier, rank and kit top left; hearts, coins and level bottom left; power-up,
+  special and streak/bombs bottom right (hidden once you are out). Top right (`drawBoardWide`): the buttons, whom you
+  aim at, a slim scoreboard of eight (you always on it) and the latest knockouts. The boss bar is centred under the
+  stage pill. Loot and sticker cards pop up at the right. On a phone held upright it falls back to the 📺 Big view
+  layout. The 📺 view switch is hidden in this mode.
+- **Robots** play it the same (brain.js reads `a.F`). Snapshots carry more enemies (`many(26)`, the server allows 160).
+- **Still to tune**: it is harder than Party for now (robot runs: about 4 in 16 ascend in a Quick game, against 12 in 16
+  in Party). `wide_smoke.js` / `sim_bal.js` take the mode `wide`.
+
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
   lightning, sweat rain, petals, space dust, solar flares, sunlight under the sea, snow and the northern lights), a stage card in its colour and a sweep of light when it
@@ -470,6 +493,9 @@ view, the round button in the corner). The choice is remembered on the device (l
   matter (a hit, a boom, a parry, a SUPER, a FREEZE!, the shark) and goes muffled for a moment when you are hit, as if
   your ears are ringing, while the hit itself stays sharp. Booms have a crack, a body and a sub thump; a hit has a
   crunch and a low thud; kills have a crisp tick on top; coins vary their pitch a little so a shower sounds like one.
+- **The laugh** (the original game's own recording, `public/assets/emoji/laugh.wav`): every time an aubergine turns up
+  (in a wave, or sent at you as an attack), when the Sweaty Aubergine arrives (just after its warning) and when it gets
+  angry. It plays loud and the music ducks under it for its whole length (`DUCK_HOLD`); at most one every 4 s.
 - The band's echo is a dotted-eighth echo that follows the tempo, each repeat a little darker, like tape; Deep Dive's
   dub turns it up and sends the snare into it.
 

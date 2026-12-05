@@ -433,11 +433,17 @@ input:focus {
 .lobby-len button:disabled {
   cursor: default;
 }
-/* the three ways to play: Party (everything), Classic (the simple old arcade game) and Nightmare (that, as a bullet hell) */
+/* the ways to play: Party (everything), Classic (the simple old arcade game), Nightmare (that, as a bullet hell)
+   and Big Screen (Party on a field as big as the screen); two by two on a narrow screen */
 .modes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
+}
+@media (max-width: 760px) {
+  .modes {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .mode {
   display: grid;
@@ -498,6 +504,15 @@ input:focus {
 .mode[data-mode='nightmare'].on .big {
   animation: pulse 1.4s ease-in-out infinite;
 }
+.mode[data-mode='wide'].on {
+  border-color: #5ee6ff;
+  background: rgba(94, 230, 255, 0.16);
+  box-shadow: 0 0 22px rgba(94, 230, 255, 0.3);
+}
+/* (🖥️ Big Screen is already as big as it goes: no view switch) */
+body.wide #view {
+  display: none;
+}
 @media (max-width: 560px) {
   .modes {
     gap: 8px;
@@ -526,7 +541,7 @@ input:focus {
   opacity: 0.45;
 }
 .lobby-modes {
-  width: min(640px, 100%);
+  width: min(820px, 100%);
   margin: 0 auto;
 }
 .actions {

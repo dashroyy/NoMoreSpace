@@ -82,13 +82,13 @@ function danger(a, x, y, ahead) {
       // snowballs about to roll down from the yellow arrows: keep out of their columns near the top
       for (const bx of bm.xs) {
         const off = Math.abs(x - bx);
-        if (off < 42 && y < R.FIELD.h * 0.45) d += (42 - off) * 6;
+        if (off < 42 && y < a.F.h * 0.45) d += (42 - off) * 6;
       }
     } else if (bm.kind === 'rise' && !bm.fired) {
       // bubbles about to rise from the yellow arrows: keep out of their columns near the bottom
       for (const bx of bm.xs) {
         const off = Math.abs(x - bx);
-        if (off < 40 && y > R.FIELD.h * 0.55) d += (40 - off) * 6;
+        if (off < 40 && y > a.F.h * 0.55) d += (40 - off) * 6;
       }
     } else if (bm.kind === 'bolt' && !bm.fired) {
       // a Thunderbolt's mark: once it stops following, get out from under it
@@ -154,15 +154,15 @@ function steer(a, brain, dt) {
     const attack = a.shopRects().find((r) => a.coins >= a.priceOf(r.item) + 6 && R.POWERS[r.item.id]?.attack);
     const pick = want || attack;
     if (pick && a.phase === 'break') brain.goal = { x: pick.x + pick.w / 2, y: pick.y + pick.h / 2 };
-    else brain.goal = { x: FIELD.w / 2 + Math.sin(a.t) * 120, y: FIELD.h * 0.7 };
+    else brain.goal = { x: a.F.w / 2 + Math.sin(a.t) * 120, y: a.F.h * 0.7 };
     return input;
   }
 
   // mid-fight shopping: a quick dash for a heal when it is quiet near the bottom
   if (a.hearts <= 1 && a.dockBan <= 0) {
     const heal = a.shopRects().find((r) => r.item.id === 'heal' && a.coins >= a.priceOf(r.item));
-    if (heal && !a.foes.some((f) => f.y > FIELD.h - 200)) {
-      brain.goal = { x: heal.x + heal.w / 2, y: FIELD.h + 60 };
+    if (heal && !a.foes.some((f) => f.y > a.F.h - 200)) {
+      brain.goal = { x: heal.x + heal.w / 2, y: a.F.h + 60 };
       return { ...input, x: brain.goal.x, y: brain.goal.y };
     }
   }
@@ -172,9 +172,9 @@ function steer(a, brain, dt) {
   let aim = a.boss;
   if (a.classic) for (const e of a.enemies) if (e.kind === 'aub' && e.y < p.y && Math.hypot(e.x - p.x, e.y - p.y) < 280) aim = e;
   if (!aim) for (const e of a.enemies) if (e.kind !== 'bomb' && (!aim || e.y > aim.y)) aim = e;
-  const prefX = aim ? aim.x : FIELD.w / 2;
+  const prefX = aim ? aim.x : a.F.w / 2;
   // (unstoppable, it charges right into whatever it is shooting at)
-  const prefY = a.unstoppable() && aim ? Math.max(80, aim.y) : FIELD.h * (0.72 + 0.08 * brain.skill);
+  const prefY = a.unstoppable() && aim ? Math.max(80, aim.y) : a.F.h * (0.72 + 0.08 * brain.skill);
   const ahead = 0.2 + brain.skill * 0.4;
   let best = null;
   let bestCost = Infinity;
@@ -182,8 +182,8 @@ function steer(a, brain, dt) {
     const n = ring ? 10 : 1;
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2;
-      const x = Math.min(FIELD.w - 20, Math.max(20, p.x + Math.cos(ang) * ring * 45));
-      const y = Math.min(FIELD.h - 20, Math.max(80, p.y + Math.sin(ang) * ring * 45));
+      const x = Math.min(a.F.w - 20, Math.max(20, p.x + Math.cos(ang) * ring * 45));
+      const y = Math.min(a.F.h - 20, Math.max(80, p.y + Math.sin(ang) * ring * 45));
       let cost = danger(a, x, y, ahead) * (0.6 + brain.skill);
       cost += Math.abs(x - prefX) * 0.35 + Math.abs(y - prefY) * 0.25 + ring * 4;
       for (const k of a.pickups) {

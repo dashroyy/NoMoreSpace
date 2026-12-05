@@ -17,7 +17,21 @@
   const FIELD = { w: 640, h: 860 }; // where the fighting happens
   const DOCK_H = 120; // the shop strip under the field
   const AREA = { w: FIELD.w, h: FIELD.h + DOCK_H };
-  const PLAYER = { r: 14, size: 58, hearts: 4, maxHearts: 8 };
+  // 🖥️ Big Screen mode: the Party game on a field as wide as a widescreen, so your fight is the whole screen.
+  // The field and its strip together are 16:9; the shop sits in the middle of the strip, your hearts and kit either
+  // side of it. Height is unchanged (bullets take as long to reach you), so the width is filled in: more enemies
+  // (`spawn`), and whatever covers the whole field (rain, meteors, a storm) keeps the same density (see fill()).
+  const WIDE_FIELD = { w: 1744, h: FIELD.h };
+  const WIDE_AREA = { w: WIDE_FIELD.w, h: WIDE_FIELD.h + DOCK_H };
+  const WIDE = {
+    spawn: 2, // enemies on screen at once (and in a group), times this
+    shopW: 150, // each shop item's width (the shop is centred in the strip)
+    sway: 560, // how far a swaying boss strays from the middle, at most
+    swayRate: 1.6, // ...and it sways this much slower (so it doesn't whip across the wide screen)
+    hop: 520, // how far a hopping boss hops, at most
+    cards: 1.35, // the break's upgrade cards, this much bigger
+  };
+  const PLAYER ={ r: 14, size: 58, hearts: 4, maxHearts: 8 };
   const DOCK_LIMIT = 5; // seconds you can stay docked before being pushed back out
   const BUY_HOLD = 0.2; // seconds to hover over a shop item to buy it (quick, so it works mid-fight)
   const CARD_HOLD = 0.45; // seconds to hover over an upgrade card to take it (in the break)
@@ -968,11 +982,16 @@
   // The arena
   // ---------------------------------------------------------------------------
   class Arena {
-    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false, nightmare = false, loot = 0 } = {}) {
+    constructor({ random = Math.random, name = '', hero = 'classic', mutator = null, classic = false, nightmare = false, wide = false, loot = 0 } = {}) {
       this.random = random;
       this.lootChance = clamp(Number(loot) || 0, 0, 1); // (a loot box's chance each round: only a player's own arena)
       this.nightmare = !!nightmare; // Nightmare mode (see NIGHTMARE): Classic's rules, made far harder
       this.classic = !!classic || this.nightmare; // Classic mode (see CLASSIC)
+      // 🖥️ Big Screen mode (see WIDE): Party's rules on a widescreen field
+      this.wide = !!wide && !this.classic;
+      this.F = this.wide ? WIDE_FIELD : FIELD; // this arena's field
+      this.A = this.wide ? WIDE_AREA : AREA; // ...and the field with its strip
+      this.wf = this.F.w / FIELD.w; // how many normal fields wide it is
       this.mutator = !this.classic && own(MUTATORS, mutator) ? mutator : null;
       this.name = name;
       // (in Classic everybody flies Smiley: the same ship for all, no hero's perks)
@@ -982,13 +1001,29 @@
       this.reset();
     }
 
+    // (🖥️ Big Screen) how many enemies, for a count made for the normal field
+    many(n) {
+      return this.wide ? Math.round(n * WIDE.spawn) : n;
+    }
+
+    // (🖥️ Big Screen) how many of something that covers the whole field (rain, meteors), so it is as thick as usual
+    fill(n) {
+      return this.wide ? Math.round(n * this.wf) : n;
+    }
+
+    // n places in a row across the middle of the field, `gap` apart
+    rowXs(n, gap) {
+      const x0 = this.F.w / 2 - ((n - 1) * gap) / 2;
+      return Array.from({ length: n }, (_, i) => x0 + i * gap);
+    }
+
     reset() {
       this.phase = 'idle'; // idle | wave | boss | cleared | break | dead | ascended
       this.round = 0;
       this.tier = 0; // how hard this round is (see tierFor)
       this.t = 0;
       this.phaseT = 0;
-      this.player = { x: FIELD.w / 2, y: FIELD.h * 0.8, tx: FIELD.w / 2, ty: FIELD.h * 0.8, squash: 0, inv: 0, tilt: 0 };
+      this.player = { x: this.F.w / 2, y: this.F.h * 0.8, tx: this.F.w / 2, ty: this.F.h * 0.8, squash: 0, inv: 0, tilt: 0 };
       const hero = HEROES[this.hero];
       this.hearts = this.mutator === 'glass' ? Math.max(1, hero.hearts - 1) : hero.hearts;
       this.maxHearts = this.hearts;
@@ -1193,7 +1228,7 @@
         ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05) * (this.nightmare && def.final ? NIGHTMARE.finalHp : 1))
         : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.2 : 1));
       this.boss = {
-        id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
+        id: ROUNDS[this.round].boss, def, x: this.F.w / 2, y: -def.size, tx: this.F.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
         t: 0, cd: pb.attacks.map(([, every]) => every * 0.6), rcd: pb.rage.map(([, every]) => every * 0.5), flash: 0, enraged: false, spin: 0, dash: null, entering: true,
         fury: 1 + Math.max(0, bossTier - 2) * 0.05, // (later bosses attack faster)
@@ -1372,7 +1407,7 @@
         if (!this.cards) this.dealCards();
       } else if (r < 0.65) {
         gift = 'gifts'; // (the likeliest)
-        for (const dx of [-50, 50]) this.pickups.push({ id: this.nextId++, kind: 'box', x: clamp(k.x + dx, 40, FIELD.w - 40), y: k.y - 30, vx: 0, vy: 70, t: 0, life: 12 });
+        for (const dx of [-50, 50]) this.pickups.push({ id: this.nextId++, kind: 'box', x: clamp(k.x + dx, 40, this.F.w - 40), y: k.y - 30, vx: 0, vy: 70, t: 0, life: 12 });
       } else if (r < 0.85) {
         gift = 'heal';
         this.hearts = this.maxHearts;
@@ -1431,7 +1466,7 @@
       this.stormT -= dt;
       if (this.stormT > 0) return;
       this.stormT = 1;
-      const live = this.enemies.filter((e) => e.hp > 0 && e.y > 10 && e.y < FIELD.h);
+      const live = this.enemies.filter((e) => e.hp > 0 && e.y > 10 && e.y < this.F.h);
       const b = this.boss && !this.boss.entering ? this.boss : null;
       const src = this.src;
       this.src = 'storm';
@@ -1482,15 +1517,17 @@
         // quick picks mid-fight: a strip of small cards across the top (fly up into one)
         const w = 150;
         const gap = 16;
-        const x0 = (FIELD.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
+        const x0 = (this.F.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
         // (in a boss fight they sit low, above the shop, so they never hide the boss)
-        const y = this.boss ? FIELD.h - 124 : 86;
+        const y = this.boss ? this.F.h - 124 : 86;
         return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y, w, h: 104, card: c, quick: true }));
       }
-      const w = 180;
-      const gap = 20;
-      const x0 = (FIELD.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
-      return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y: 300, w, h: 250, card: c }));
+      // (🖥️ Big Screen's are bigger: there is the room)
+      const big = this.wide ? WIDE.cards : 1;
+      const w = 180 * big;
+      const gap = 20 * big;
+      const x0 = (this.F.w - (w * this.cards.length + gap * (this.cards.length - 1))) / 2;
+      return this.cards.map((c, i) => ({ x: x0 + i * (w + gap), y: this.wide ? 250 : 300, w, h: 250 * big, card: c, big }));
     }
 
     take(card) {
@@ -1593,7 +1630,7 @@
       if (sup) this.emit({ type: 'sfx', name: 'super' });
       this.emit({ type: 'sfx', name: 'special' });
       if (this.hero === 'classic') {
-        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, FIELD.w - 60), y: this.rand(260, FIELD.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
+        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, this.F.w - 60), y: this.rand(260, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
       } else if (this.hero === 'wizard') {
         for (const e of this.enemies.slice(0, 24)) this.emit({ type: 'blast', x: e.x, y: e.y });
         for (const e of this.enemies) this.damage(e, 6 * this.might(), true);
@@ -1622,8 +1659,8 @@
         const fromX = p.x;
         const fromY = p.y;
         if (input.x != null) {
-          p.x = clamp(input.x, PLAYER.r, FIELD.w - PLAYER.r);
-          p.y = clamp(input.y, PLAYER.r, FIELD.h - PLAYER.r - 4);
+          p.x = clamp(input.x, PLAYER.r, this.F.w - PLAYER.r);
+          p.y = clamp(input.y, PLAYER.r, this.F.h - PLAYER.r - 4);
         }
         p.inv = Math.max(p.inv, 1);
         this.foes = this.foes.filter((f) => Math.hypot(f.x - p.x, f.y - p.y) > 170);
@@ -1665,7 +1702,7 @@
         // High Noon: six sights lock onto the toughest things on screen (doubling up when there are fewer), then six
         // laser shots ring out one after another (tickSpecial)
         const marks = this.toughest(6).map((q) => ({ q, x: q.x, y: q.y, ox: 0 }));
-        if (!marks.length) for (let i = 0; i < 6; i++) marks.push({ q: null, x: clamp(p.x + (i - 2.5) * 70, 20, FIELD.w - 20), y: 60, ox: 0 }); // (nothing there: a fan of shots up the screen)
+        if (!marks.length) for (let i = 0; i < 6; i++) marks.push({ q: null, x: clamp(p.x + (i - 2.5) * 70, 20, this.F.w - 20), y: 60, ox: 0 }); // (nothing there: a fan of shots up the screen)
         const base = marks.length;
         for (let i = 0; marks.length < 6; i++) {
           const m = marks[i % base];
@@ -1744,7 +1781,7 @@
 
     // a 🆙 floats down slowly (`pop`: it flies free for a moment first; `home`: it flies straight to you)
     dropUp(x, y, o = {}) {
-      this.pickups.push({ id: this.nextId++, kind: 'up', x: clamp(x, 30, FIELD.w - 30), y: clamp(y, 30, FIELD.h - 60), vx: o.vx ?? this.rand(-50, 50), vy: o.vy ?? -110, t: 0, life: o.life ?? 14, pop: o.pop || 0, home: !!o.home });
+      this.pickups.push({ id: this.nextId++, kind: 'up', x: clamp(x, 30, this.F.w - 30), y: clamp(y, 30, this.F.h - 60), vx: o.vx ?? this.rand(-50, 50), vy: o.vy ?? -110, t: 0, life: o.life ?? 14, pop: o.pop || 0, home: !!o.home });
     }
 
     tickSpecial(dt) {
@@ -1950,7 +1987,7 @@
       }
       const n = Math.min(14, a.n || def.n || 1);
       if (a.kind === 'poos') for (let i = 0; i < n; i++) this.spawn('poo', { sent: true });
-      if (a.kind === 'swarm') for (let i = 0; i < n; i++) this.spawn('germ', { sent: true, x: this.rand(40, FIELD.w - 40) });
+      if (a.kind === 'swarm') for (let i = 0; i < this.many(n); i++) this.spawn('germ', { sent: true, x: this.rand(40, this.F.w - 40) });
       if (a.kind === 'bombs') for (let i = 0; i < n; i++) this.spawn('bomb', { sent: true });
       if (a.kind === 'aub') {
         // at most two sent aubergines at a time (the rest arrive as poos)
@@ -2076,20 +2113,25 @@
       const p = this.player;
       if (input.x != null) {
         let x = input.x;
-        if (this.effects.mirror) x = FIELD.w - x;
-        p.tx = clamp(x, PLAYER.r, FIELD.w - PLAYER.r);
-        p.ty = clamp(input.y, PLAYER.r, (this.classic ? FIELD.h : AREA.h) - PLAYER.r); // (Classic has no shop to fly down into)
+        if (this.effects.mirror) x = this.F.w - x;
+        p.tx = clamp(x, PLAYER.r, this.F.w - PLAYER.r);
+        p.ty = clamp(input.y, PLAYER.r, (this.classic ? this.F.h : this.A.h) - PLAYER.r); // (Classic has no shop to fly down into)
         const mb = this.boss;
-        if (mb && mb.mods && mb.mods.magnetic && !mb.entering && p.ty < FIELD.h) {
+        if (mb && mb.mods && mb.mods.magnetic && !mb.entering && p.ty < this.F.h) {
           // a Magnetic boss drags you a good way towards it
           p.tx += (mb.x - p.tx) * 0.15;
           p.ty += (mb.y - p.ty) * 0.1;
         }
       }
+      // (🖥️ Big Screen: the shop is only the middle of the strip; either side of it are your hearts and kit)
+      if (this.wide) {
+        const r = this.shopRects();
+        if (!r.length || p.tx < r[0].x + 4 || p.tx > r[r.length - 1].x + r[r.length - 1].w - 4) p.ty = Math.min(p.ty, this.F.h - PLAYER.r - 4);
+      }
       // a docked stay has a limit; after that the strip pushes you out for a while
       if (this.dockBan > 0) {
         this.dockBan -= dt;
-        p.ty = Math.min(p.ty, FIELD.h - PLAYER.r - 4);
+        p.ty = Math.min(p.ty, this.F.h - PLAYER.r - 4);
       }
       // (a Rainbow Rush makes you quick)
       // (❄️ chilled: a bit slower; 🐢 slowed: a lot; ⛸️ Ice Skates: neither, and quicker)
@@ -2098,7 +2140,7 @@
       const k = 1 - Math.pow(base, dt * 60);
       const ox = p.x;
       // (🌨️ a blizzard blows you a way off your pointer: lean into it)
-      const tx = this.windOff ? clamp(p.tx + this.windOff, PLAYER.r, FIELD.w - PLAYER.r) : p.tx;
+      const tx = this.windOff ? clamp(p.tx + this.windOff, PLAYER.r, this.F.w - PLAYER.r) : p.tx;
       p.x += (tx - p.x) * k;
       if (this.tractorPull) {
         // caught in a tractor beam: it hauls you up, and you cannot pull back down (slide sideways out of the light)
@@ -2106,7 +2148,7 @@
         if (p.ty < p.y) p.y += (p.ty - p.y) * k;
       } else p.y += (p.ty - p.y) * k;
       p.tilt += ((clamp((p.x - ox) / Math.max(dt, 0.001) / 900, -0.35, 0.35)) - p.tilt) * Math.min(1, dt * 10);
-      const docked = !this.classic && p.y > FIELD.h - 2;
+      const docked = !this.classic && p.y > this.F.h - 2;
       if (docked && !this.docked) this.emit({ type: 'sfx', name: 'dock' });
       this.docked = docked;
       if (docked && this.phase !== 'break') {
@@ -2114,7 +2156,7 @@
         if (this.dockT > DOCK_LIMIT) {
           this.dockBan = 3;
           this.dockT = 0;
-          p.y = FIELD.h - PLAYER.r - 6;
+          p.y = this.F.h - PLAYER.r - 6;
           this.emit({ type: 'sfx', name: 'buzz' });
           this.emit({ type: 'text', text: 'DOCK CLOSED', x: p.x, y: p.y - 40, color: '#ff8a8a' });
         }
@@ -2125,7 +2167,9 @@
 
     spawner(dt) {
       const spawns = (this.plan && this.plan.spawns) || ROUNDS[this.round].spawns;
-      for (const [kind, [every, max, group]] of Object.entries(spawns)) {
+      for (const [kind, [every, max0, group0]] of Object.entries(spawns)) {
+        const max = this.many(max0); // (🖥️ Big Screen: more of them at once, to fill the width)
+        const group = this.many(group0);
         this.spawnT[kind] = (this.spawnT[kind] ?? every * this.rand(0.3, 1)) - dt;
         if (this.spawnT[kind] > 0) continue;
         this.spawnT[kind] = every * this.rand(0.8, 1.2);
@@ -2135,10 +2179,10 @@
         if (kind === 'butterfly') this.spawnFormation(n);
         else if (kind === 'invader') {
           const y = -30;
-          const span = Math.min(FIELD.w - 120, n * 70);
-          for (let i = 0; i < n; i++) this.spawn('invader', { x: FIELD.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2), y, row: this.rand(110, 300) });
+          const span = Math.min(this.F.w - 120, n * 70);
+          for (let i = 0; i < n; i++) this.spawn('invader', { x: this.F.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2), y, row: this.rand(110, 300) });
         } else if (kind === 'germ') {
-          const x = this.rand(60, FIELD.w - 60);
+          const x = this.rand(60, this.F.w - 60);
           for (let i = 0; i < n; i++) this.spawn('germ', { x: x + (i - n / 2) * 30, y: -20 - i * 34 });
         } else for (let i = 0; i < n; i++) this.spawn(kind);
       }
@@ -2153,8 +2197,8 @@
         let y;
         let n = 0;
         do {
-          x = this.rand(50, FIELD.w - 50);
-          y = this.rand(220, FIELD.h - 60);
+          x = this.rand(50, this.F.w - 50);
+          y = this.rand(220, this.F.h - 60);
         } while (Math.hypot(x - this.player.x, y - this.player.y) < 200 && n++ < 30);
         this.pickups.push({ id: this.nextId++, kind: 'hand', x, y, vx: 0, vy: 0, t: 0, life: 7 });
       }
@@ -2162,17 +2206,17 @@
       this.boxT -= dt * (1 + (this.passives.luck || 0) * 0.25) * (this.mutator === 'gifts' ? 3 : 1);
       if (this.boxT <= 0) {
         this.boxT = this.rand(15, 21);
-        this.pickups.push({ id: this.nextId++, kind: 'box', x: this.rand(60, FIELD.w - 60), y: -20, vx: 0, vy: 70, t: 0, life: 14 });
+        this.pickups.push({ id: this.nextId++, kind: 'box', x: this.rand(60, this.F.w - 60), y: -20, vx: 0, vy: 70, t: 0, life: 14 });
       }
     }
 
     // A surprise in the middle of a wave (the same for everybody in the match, at the same moment)
     runHappening(id) {
       const p = this.player;
-      if (id === 'storm') for (let i = 0; i < 18; i++) this.spawn('germ', { x: this.rand(30, FIELD.w - 30), y: -20 - i * 28 });
-      else if (id === 'hands') for (let i = 0; i < 6; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, FIELD.w - 60), y: this.rand(220, FIELD.h - 80), vx: 0, vy: 0, t: 0, life: 7 });
-      else if (id === 'coins') for (let i = 0; i < 20; i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: this.rand(30, FIELD.w - 30), y: -20 - this.rand(0, 200), vx: 0, vy: 140, t: 0, life: 12 });
-      else if (id === 'gifts') for (let i = 0; i < 3; i++) this.pickups.push({ id: this.nextId++, kind: 'box', x: 120 + i * 200, y: -20, vx: 0, vy: 70, t: 0, life: 14 });
+      if (id === 'storm') for (let i = 0; i < this.fill(18); i++) this.spawn('germ', { x: this.rand(30, this.F.w - 30), y: -20 - i * 28 });
+      else if (id === 'hands') for (let i = 0; i < this.many(6); i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, this.F.w - 60), y: this.rand(220, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 7 });
+      else if (id === 'coins') for (let i = 0; i < this.fill(20); i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: this.rand(30, this.F.w - 30), y: -20 - this.rand(0, 200), vx: 0, vy: 140, t: 0, life: 12 });
+      else if (id === 'gifts') for (const x of this.rowXs(3, 200 * this.wf)) this.pickups.push({ id: this.nextId++, kind: 'box', x, y: -20, vx: 0, vy: 70, t: 0, life: 14 });
       else if (id === 'golden') this.goldenUntil = this.t + 8;
       else if (id === 'squadron') {
         this.spawnFormation(5);
@@ -2182,17 +2226,17 @@
         for (let k = 0; k < 3; k++) {
           setTimeoutLike(this, k * 1.2, () => {
             if (this.phase !== 'wave') return;
-            const gap = this.rand(80, FIELD.w - 80);
-            for (let i = 0; i < 6; i++) {
-              let x = this.rand(20, FIELD.w - 20);
+            const gap = this.rand(80, this.F.w - 80);
+            for (let i = 0; i < this.fill(6); i++) {
+              let x = this.rand(20, this.F.w - 20);
               if (Math.abs(x - gap) < 75) x = gap + (x < gap ? -75 : 75);
               this.foes.push({ x, y: -10 - this.rand(0, 120), vx: this.rand(-20, 20), vy: 300 * this.rand(0.85, 1.15), r: 12, icon: '☄️', life: 5 });
             }
           });
         }
-      } else if (id === 'rockslide') for (let i = 0; i < 5; i++) this.spawn('rock', { x: 70 + i * 125, y: -40 - i * 30 });
+      } else if (id === 'rockslide') this.rowXs(this.many(5), 125).forEach((x, i) => this.spawn('rock', { x, y: -40 - (i % 5) * 30 }));
       else if (id === 'invaders') {
-        for (const row of [150, 230]) for (let i = 0; i < 6; i++) this.spawn('invader', { x: 90 + i * 92, y: -30, row });
+        for (const row of [150, 230]) for (const x of this.rowXs(this.many(6), 92)) this.spawn('invader', { x, y: -30, row });
       } else if (id === 'blackout') this.effects.fog = Math.max(this.effects.fog || 0, 5);
       else if (id === 'blizzard') {
         this.gust(4, 1.2);
@@ -2200,7 +2244,7 @@
       }
       else if (id === 'shrine') {
         // a shrine settles somewhere you can reach; it costs more in later rounds
-        this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.rand(110, FIELD.w - 110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
+        this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.rand(110, this.F.w - 110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
       }
       this.emit({ type: 'happening', id, x: p.x });
       this.emit({ type: 'sfx', name: EVENTS[id] && EVENTS[id].good ? 'powerup' : 'incoming' });
@@ -2210,15 +2254,15 @@
     spawnFormation(n) {
       const side = this.random() < 0.5 ? -1 : 1;
       const slotY = this.rand(110, 220);
-      const span = Math.min(FIELD.w - 120, n * 74);
+      const span = Math.min(this.F.w - 120, n * 74);
       for (let i = 0; i < n; i++) {
-        const e = this.spawn('butterfly', { x: side < 0 ? -30 : FIELD.w + 30, y: 40 });
+        const e = this.spawn('butterfly', { x: side < 0 ? -30 : this.F.w + 30, y: 40 });
         e.side = side;
         e.delay = i * 0.22;
         e.k = 0;
         e.sx0 = e.x;
         e.sy0 = 40;
-        e.slotX = FIELD.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
+        e.slotX = this.F.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
         e.slotY = slotY + (i % 2) * 34;
         e.stage = 'enter';
       }
@@ -2231,7 +2275,7 @@
       const hpScale = this.classic ? 1 + Math.min(this.tier, CLASSIC.tierMax) * CLASSIC.hpPerTier : (1 + this.tier * 0.42) * (this.pacts.chaos ? 1.3 : 1);
       const spT = Math.min(this.tier, 6); // (speeds stop climbing after a while; health keeps going)
       const e = {
-        id: this.nextId++, kind, x: o.x ?? this.rand(50, FIELD.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
+        id: this.nextId++, kind, x: o.x ?? this.rand(50, this.F.w - 50), y: o.y ?? -30, vx: 0, vy: 0, hp: Math.ceil(def.hp * hpScale), maxHp: 0,
         r: def.r, t: 0, flash: 0, sent: !!o.sent, life: o.life || 0, hitT: {},
       };
       // now and then a golden elite: tougher, bigger, and it drops a lot more
@@ -2252,7 +2296,7 @@
       if (kind === 'poo') {
         // the original's poos: they wander from one spot to another, a little faster every round
         e.from = { x: e.x, y: e.y };
-        e.to = { x: this.rand(40, FIELD.w - 40), y: this.rand(60, FIELD.h * 0.72) };
+        e.to = { x: this.rand(40, this.F.w - 40), y: this.rand(60, this.F.h * 0.72) };
         e.k = 0;
         e.dur = Math.max(1.1, 3.2 - spT * 0.35);
         e.wob = this.rand(0, 6);
@@ -2270,14 +2314,14 @@
       }
       if (kind === 'ufo') {
         e.dir = this.random() < 0.5 ? -1 : 1;
-        e.x = e.dir > 0 ? -40 : FIELD.w + 40;
+        e.x = e.dir > 0 ? -40 : this.F.w + 40;
         e.y = this.rand(90, 240);
         e.shootT = 1.2;
       }
       if (kind === 'bomb') {
         // the original's bombs: a fuse, a blast, then fire
-        e.x = this.rand(60, FIELD.w - 60);
-        e.y = this.rand(160, FIELD.h - 80);
+        e.x = this.rand(60, this.F.w - 60);
+        e.y = this.rand(160, this.F.h - 80);
         e.stage = 'fuse';
         e.timer = 2.4;
       }
@@ -2337,8 +2381,8 @@
       if (kind === 'penguin') {
         // (always from one side or the other, at about the height you are at)
         e.dir = this.random() < 0.5 ? 1 : -1;
-        e.x = e.dir > 0 ? -30 : FIELD.w + 30;
-        e.y = clamp(this.player.y + this.rand(-35, 35), 120, FIELD.h - 50);
+        e.x = e.dir > 0 ? -30 : this.F.w + 30;
+        e.y = clamp(this.player.y + this.rand(-35, 35), 120, this.F.h - 50);
         e.stage = 'in';
         e.aimT = 0;
       }
@@ -2644,7 +2688,7 @@
       const out = [];
       const b = this.boss;
       if (b && !b.entering && b.hp > 0) out.push(b);
-      const es = this.enemies.filter((e) => e.hp > 0 && e.x > 0 && e.x < FIELD.w && e.y > 0 && e.y < FIELD.h).sort((x, y) => y.hp - x.hp);
+      const es = this.enemies.filter((e) => e.hp > 0 && e.x > 0 && e.x < this.F.w && e.y > 0 && e.y < this.F.h).sort((x, y) => y.hp - x.hp);
       for (const e of es) {
         if (out.length >= n) break;
         out.push(e);
@@ -2664,7 +2708,7 @@
         dx /= len;
         dy /= len;
       }
-      const out = Math.min(dx > 0 ? (FIELD.w - x0) / dx : dx < 0 ? -x0 / dx : 1e9, dy > 0 ? (FIELD.h - y0) / dy : dy < 0 ? -y0 / dy : 1e9);
+      const out = Math.min(dx > 0 ? (this.F.w - x0) / dx : dx < 0 ? -x0 / dx : 1e9, dy > 0 ? (this.F.h - y0) / dy : dy < 0 ? -y0 / dy : 1e9);
       const on = (q, r) => {
         const along = (q.x - x0) * dx + (q.y - y0) * dy;
         return along > -r && along < out + r && Math.abs((q.x - x0) * dy - (q.y - y0) * dx) < half + r;
@@ -2832,7 +2876,7 @@
             s.hit.add(e.id);
             if (s.push && e.kind !== 'bomb' && e.hp > 0) {
               // (the Blaster) the pellet shoves it back
-              e.x = clamp(e.x + e.kx * s.push, 0, FIELD.w);
+              e.x = clamp(e.x + e.kx * s.push, 0, this.F.w);
               e.y = Math.max(-20, e.y + e.ky * s.push);
               if (e.from) e.from = { x: e.x, y: e.y };
             }
@@ -2864,7 +2908,7 @@
           s.life = 0;
         }
       }
-      this.shots = this.shots.filter((s) => s.life > 0 && s.y > -40 && s.y < FIELD.h + 20 && s.x > -40 && s.x < FIELD.w + 40);
+      this.shots = this.shots.filter((s) => s.life > 0 && s.y > -40 && s.y < this.F.h + 20 && s.x > -40 && s.x < this.F.w + 40);
       // orbiters: contact damage, once in a while per enemy
       const orbs = this.orbiters();
       if (orbs.length) {
@@ -3000,7 +3044,7 @@
     revenge(e) {
       if (e.kind === 'germ' || e.kind === 'mine') return;
       const p = this.player;
-      if (Math.hypot(e.x - p.x, e.y - p.y) < NIGHTMARE.revengeNear || e.y < 0 || e.y > FIELD.h) return;
+      if (Math.hypot(e.x - p.x, e.y - p.y) < NIGHTMARE.revengeNear || e.y < 0 || e.y > this.F.h) return;
       const spd = NIGHTMARE.revenge;
       if (e.elite) {
         const off = this.rand(0, Math.PI);
@@ -3056,7 +3100,7 @@
         // (Nightmare: the ❤️ only if you beat it without being hit; that is the only healing there is)
         this.dropUp(b.x - 30, b.y, { vx: -90, vy: -220, pop: 0.6, home: true, life: 60 });
         const flawless = this.nightmare && !this.bossHit;
-        if (!this.nightmare || flawless) this.pickups.push({ id: this.nextId++, kind: 'heart', x: clamp(b.x + 30, 30, FIELD.w - 30), y: clamp(b.y, 30, FIELD.h - 60), vx: 90, vy: -220, t: 0, life: 60, pop: 0.6, home: true });
+        if (!this.nightmare || flawless) this.pickups.push({ id: this.nextId++, kind: 'heart', x: clamp(b.x + 30, 30, this.F.w - 30), y: clamp(b.y, 30, this.F.h - 60), vx: 90, vy: -220, t: 0, life: 60, pop: 0.6, home: true });
         if (flawless) {
           this.flawless += 1;
           this.addScore(NIGHTMARE.flawlessPts * (this.tier + 1));
@@ -3070,7 +3114,7 @@
       if (!b.def.final && !this.classic) {
         const roll = this.random();
         const rarity = roll < 0.05 + this.tier * 0.035 ? 'legendary' : roll < 0.4 + this.tier * 0.055 ? 'rare' : 'common';
-        this.pickups.push({ id: this.nextId++, kind: 'chest', rarity, x: clamp(b.x, 80, FIELD.w - 80), y: clamp(b.y, 60, 400), vx: 0, vy: 0, t: 0, life: 999 });
+        this.pickups.push({ id: this.nextId++, kind: 'chest', rarity, x: clamp(b.x, 80, this.F.w - 80), y: clamp(b.y, 60, 400), vx: 0, vy: 0, t: 0, life: 999 });
         this.emit({ type: 'chestDrop', rarity, x: b.x, y: b.y });
       }
       this.boss = null;
@@ -3102,7 +3146,7 @@
             e.y = e.from.y + (e.to.y - e.from.y) * k;
             if (e.k >= 1) {
               e.from = { x: e.x, y: e.y };
-              e.to = { x: this.rand(40, FIELD.w - 40), y: this.rand(60, FIELD.h - 40) };
+              e.to = { x: this.rand(40, this.F.w - 40), y: this.rand(60, this.F.h - 40) };
               e.k = 0;
             }
             break;
@@ -3144,7 +3188,7 @@
             } else {
               e.x += e.vx * dt;
               e.y += e.vy * dt;
-              if (e.x < -60 || e.x > FIELD.w + 60 || e.y < -80) e.gone = true;
+              if (e.x < -60 || e.x > this.F.w + 60 || e.y < -80) e.gone = true;
             }
             break;
           case 'butterfly':
@@ -3178,16 +3222,16 @@
             e.x += e.vx * dt;
             e.y += e.vy * dt;
             e.rot += e.spin * dt;
-            if (e.x < e.r || e.x > FIELD.w - e.r) {
+            if (e.x < e.r || e.x > this.F.w - e.r) {
               e.vx *= -1;
-              e.x = clamp(e.x, e.r, FIELD.w - e.r);
+              e.x = clamp(e.x, e.r, this.F.w - e.r);
             }
             break;
           case 'invader':
             if (e.y < e.row) e.y += e.vy * dt;
             else {
               e.x += e.dir * 70 * dt;
-              if (e.x < 40 || e.x > FIELD.w - 40) e.dir *= -1;
+              if (e.x < 40 || e.x > this.F.w - 40) e.dir *= -1;
               e.shootT -= dt;
               if (e.shootT <= 0) {
                 if (this.nightmare) {
@@ -3213,7 +3257,7 @@
               // (Nightmare: a fan of three)
               for (const da of this.nightmare ? [-0.2, 0, 0.2] : [0]) this.foes.push({ x: e.x, y: e.y, vx: Math.cos(a + da) * 270, vy: Math.sin(a + da) * 270, r: 8, life: 5, pink: this.pinkRoll() });
             }
-            if ((e.dir > 0 && e.x > FIELD.w + 60) || (e.dir < 0 && e.x < -60)) e.gone = true;
+            if ((e.dir > 0 && e.x > this.F.w + 60) || (e.dir < 0 && e.x < -60)) e.gone = true;
             break;
           case 'bomb':
             e.timer -= dt;
@@ -3242,7 +3286,7 @@
         const reach = e.kind === 'bomb' ? (e.stage === 'boom' ? 82 : e.stage === 'fire' ? 44 : -999) : e.r;
         if (reach > 0 && Math.hypot(e.x - p.x, e.y - p.y) < this.reachOf(reach)) this.hurtPlayer(e.kind);
       }
-      this.enemies = this.enemies.filter((e) => e.hp > 0 && !e.gone && e.y < FIELD.h + 60);
+      this.enemies = this.enemies.filter((e) => e.hp > 0 && !e.gone && e.y < this.F.h + 60);
     }
 
     // 🐡 drifts down; come close (or leave it long enough) and it puffs up, a yellow ring round it, then bursts into
@@ -3307,7 +3351,7 @@
     movePenguin(e, dt) {
       if (e.stage === 'in') {
         e.x += e.dir * 95 * dt;
-        if ((e.dir > 0 && e.x >= 36) || (e.dir < 0 && e.x <= FIELD.w - 36)) {
+        if ((e.dir > 0 && e.x >= 36) || (e.dir < 0 && e.x <= this.F.w - 36)) {
           e.stage = 'aim';
           e.aimT = PENGUIN.warn;
           this.emit({ type: 'sfx', name: 'squawk', x: e.x });
@@ -3320,7 +3364,7 @@
         }
       } else {
         e.x += e.dir * (PENGUIN.speed + Math.min(this.tier, 6) * 15) * dt;
-        if (e.x < -60 || e.x > FIELD.w + 60) e.gone = true;
+        if (e.x < -60 || e.x > this.F.w + 60) e.gone = true;
       }
     }
 
@@ -3335,8 +3379,8 @@
 
     // ⛄ throws a snowball in a high arc: it sails over everything, then lands right where you were
     lob(x0, y0, x1, y1, o = {}) {
-      x1 = clamp(x1, 20, FIELD.w - 20);
-      y1 = clamp(y1, 60, FIELD.h - 20);
+      x1 = clamp(x1, 20, this.F.w - 20);
+      y1 = clamp(y1, 60, this.F.h - 20);
       this.foes.push({ x: x0, y: y0, vx: 0, vy: 0, r: o.big ? 16 : 12, life: 9, big: !!o.big, lob: { t: 0, dur: o.dur || SNOW.lob, x0, y0, x1, y1 } });
       this.emit({ type: 'sfx', name: 'lobThrow', x: x0, quiet: true });
     }
@@ -3360,7 +3404,7 @@
     // ☃️ the Snow Buddy rides beside you (on the inside, near a wall)
     buddySpot() {
       const p = this.player;
-      return { x: p.x + (p.x > FIELD.w - 70 ? -36 : 36), y: p.y + 8 };
+      return { x: p.x + (p.x > this.F.w - 70 ? -36 : 36), y: p.y + 8 };
     }
 
     // ☃️ ...and lobs a snowball at the nearest enemy (or the boss) now and then
@@ -3398,13 +3442,13 @@
         if (this.sleighT > 0) return;
         this.sleighT = SLEIGH.every;
         const dir = this.random() < 0.5 ? 1 : -1;
-        this.sleigh = { t: 0, dir, x: dir > 0 ? -90 : FIELD.w + 90, y: SLEIGH.y, next: 0 };
+        this.sleigh = { t: 0, dir, x: dir > 0 ? -90 : this.F.w + 90, y: SLEIGH.y, next: 0 };
         this.emit({ type: 'sfx', name: 'sleigh' });
         return;
       }
       s.t += dt;
       const u = s.t / SLEIGH.cross;
-      s.x = s.dir > 0 ? -90 + (FIELD.w + 180) * u : FIELD.w + 90 - (FIELD.w + 180) * u;
+      s.x = s.dir > 0 ? -90 + (this.F.w + 180) * u : this.F.w + 90 - (this.F.w + 180) * u;
       // a present every so often while it is over the field: onto the enemy nearest below it (the boss if it is
       // there), or just down onto the field
       while (s.next < SLEIGH.drops && u >= 0.14 + s.next * 0.17) {
@@ -3421,7 +3465,7 @@
         }
         const b = this.boss && !this.boss.entering ? this.boss : null;
         if (b && Math.abs(b.x - s.x) < b.r + 60 && (!tgt || this.random() < 0.6)) tgt = b;
-        const tx = tgt ? tgt.x : clamp(s.x, 30, FIELD.w - 30);
+        const tx = tgt ? tgt.x : clamp(s.x, 30, this.F.w - 30);
         const ty = tgt ? tgt.y : this.rand(250, 560);
         this.friendlyLob(s.x, s.y + 16, tx, ty, { fly: SLEIGH.fly, r: SLEIGH.r, dmg: SLEIGH.dmg, src: 'sleigh', kind: 'gift' });
       }
@@ -3476,12 +3520,12 @@
         if (e.pulse >= 1) {
           e.pulse -= 1;
           // a new push: across, and on down the screen (but not too far down; after a while it swims off the bottom)
-          const tx = this.rand(60, FIELD.w - 60);
-          const ty = e.t > 16 ? FIELD.h + 120 : Math.min(FIELD.h * 0.7, e.y + this.rand(40, 140));
+          const tx = this.rand(60, this.F.w - 60);
+          const ty = e.t > 16 ? this.F.h + 120 : Math.min(this.F.h * 0.7, e.y + this.rand(40, 140));
           e.dirA = Math.atan2(ty - e.y, tx - e.x);
         }
         const sp = 170 * (1 - e.pulse) ** 2 + 12;
-        e.x = clamp(e.x + Math.cos(e.dirA) * sp * dt, 30, FIELD.w - 30);
+        e.x = clamp(e.x + Math.cos(e.dirA) * sp * dt, 30, this.F.w - 30);
         e.y += Math.sin(e.dirA) * sp * dt + 8 * dt;
         e.zapT -= dt;
         if (e.zapT <= SQUID.warn && e.y > 40) {
@@ -3523,8 +3567,8 @@
       e.x += vx * dt;
       e.y += vy * dt;
       if (e.x < e.r + 10) e.dir = 1;
-      if (e.x > FIELD.w - e.r - 10) e.dir = -1;
-      e.x = clamp(e.x, e.r, FIELD.w - e.r);
+      if (e.x > this.F.w - e.r - 10) e.dir = -1;
+      e.x = clamp(e.x, e.r, this.F.w - e.r);
       e.ang = Math.atan2(vy, vx);
     }
 
@@ -3580,7 +3624,7 @@
         e.k = Math.min(1, e.k + dt / 2.2);
         const k = e.k;
         // a swoop: in from the side, down through the middle, and up into its place
-        const cx = FIELD.w / 2 - e.side * 140;
+        const cx = this.F.w / 2 - e.side * 140;
         const cy = 560;
         e.x = (1 - k) * (1 - k) * e.sx0 + 2 * (1 - k) * k * cx + k * k * e.slotX;
         e.y = (1 - k) * (1 - k) * e.sy0 + 2 * (1 - k) * k * cy + k * k * e.slotY;
@@ -3612,7 +3656,7 @@
         e.x += e.vx * dt;
         e.y += e.vy * dt;
         e.ang = Math.atan2(e.vy, e.vx);
-        if (e.y > FIELD.h + 40) {
+        if (e.y > this.F.h + 40) {
           e.y = -40;
           e.stage = 'return';
         }
@@ -3660,7 +3704,7 @@
         blinked = { fromX: b.x, fromY: b.y };
         if (b.def.move === 'sway') b.swayPhase += this.rand(1, 3);
         else {
-          b.x = this.rand(b.r + 20, FIELD.w - b.r - 20);
+          b.x = this.rand(b.r + 20, this.F.w - b.r - 20);
           b.y = this.rand(110, 300);
           if (b.hop) b.hop = { x0: b.x, y0: b.y, x1: b.x, y1: b.y, u: 1, dur: 1 };
         }
@@ -3698,12 +3742,12 @@
         // holding still (a tractor beam)
       } else if (b.def.move === 'sway') {
         // side to side across the sky, bobbing as it goes
-        b.swayT += dt * 0.7 * speed;
+        b.swayT += (dt * 0.7 * speed) / (this.wide ? WIDE.swayRate : 1);
         b.bobT += dt * 1.3;
         // (the shark faces the way it swims; the others always face front)
         const want = b.id === 'shark' ? (Math.cos(b.swayT + b.swayPhase) < 0 ? -1 : 1) : 1;
         b.face += (want - b.face) * Math.min(1, dt * 4);
-        const sx = FIELD.w / 2 + Math.sin(b.swayT + b.swayPhase) * (FIELD.w / 2 - b.r - 20);
+        const sx = this.F.w / 2 + Math.sin(b.swayT + b.swayPhase) * Math.min(this.F.w / 2 - b.r - 20, WIDE.sway);
         const sy = b.ty + Math.sin(b.bobT) * 26;
         // (it glides onto its path rather than snapping to it: from where it swooped in, say)
         const k = blinked ? 1 : Math.min(1, dt * 8);
@@ -3712,7 +3756,8 @@
       } else if (b.def.move === 'hop') {
         // from spot to spot: it sets off gently, is fastest half way, and lands softly (with a little hop up on the way)
         if (!b.hop || (b.hopCd -= dt) <= 0) {
-          b.hop = { x0: b.x, y0: b.y, x1: this.rand(b.r + 20, FIELD.w - b.r - 20), y1: this.rand(110, 330), u: 0, dur: 1.2 / speed };
+          const x1 = this.wide ? clamp(b.x + this.rand(-WIDE.hop, WIDE.hop), b.r + 20, this.F.w - b.r - 20) : this.rand(b.r + 20, this.F.w - b.r - 20);
+          b.hop = { x0: b.x, y0: b.y, x1, y1: this.rand(110, 330), u: 0, dur: 1.2 / speed };
           b.hopCd = 2.4 / speed;
         }
         const h = b.hop;
@@ -3735,7 +3780,7 @@
           b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + wait + this.rand(0.5, 1.1), go: b.t + wait, ang: a };
         }
         // (in Classic, where your gun only shoots up, it keeps to the top of the screen like an old arcade boss)
-        const low = this.classic ? FIELD.h * CLASSIC.bossLow : FIELD.h - b.r - 40;
+        const low = this.classic ? this.F.h * CLASSIC.bossLow : this.F.h - b.r - 40;
         const go = b.t >= b.dash.go;
         // (it whips up to speed in a moment, rather than jumping straight to it; it bounces off the walls at once)
         const k = Math.min(1, dt * 14);
@@ -3744,10 +3789,10 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         if (b.x < b.r) [b.dash.vx, b.vx] = [Math.abs(b.dash.vx), Math.abs(b.vx)];
-        if (b.x > FIELD.w - b.r) [b.dash.vx, b.vx] = [-Math.abs(b.dash.vx), -Math.abs(b.vx)];
+        if (b.x > this.F.w - b.r) [b.dash.vx, b.vx] = [-Math.abs(b.dash.vx), -Math.abs(b.vx)];
         if (b.y < b.r) [b.dash.vy, b.vy] = [Math.abs(b.dash.vy), Math.abs(b.vy)];
         if (b.y > low) [b.dash.vy, b.vy] = [-Math.abs(b.dash.vy), -Math.abs(b.vy)];
-        b.x = clamp(b.x, b.r, FIELD.w - b.r);
+        b.x = clamp(b.x, b.r, this.F.w - b.r);
         b.y = clamp(b.y, b.r, low);
         // (and it turns round to face the way it is going, rather than flipping over in one frame)
         if (Math.abs(b.vx) > 30) b.face += ((b.vx < 0 ? -1 : 1) - b.face) * Math.min(1, dt * 10);
@@ -3807,8 +3852,8 @@
           continue;
         }
         const sc = r.on === 'boss' ? q.r : 1;
-        r.x = clamp(q.x + r.ox * sc, 30, FIELD.w - 30);
-        r.y = clamp(q.y + r.oy * sc, 30, FIELD.h - 30);
+        r.x = clamp(q.x + r.ox * sc, 30, this.F.w - 30);
+        r.y = clamp(q.y + r.oy * sc, 30, this.F.h - 30);
       }
       if (this.beats.some((r) => r.gone)) {
         this.beats = this.beats.filter((r) => !r.gone);
@@ -3829,7 +3874,7 @@
       let host = null;
       if (!boss) {
         for (const e of this.enemies) {
-          if (e.kind === 'bomb' || e.kind === 'germ' || e.y < 80 || e.y > FIELD.h * 0.68 || e.x < 40 || e.x > FIELD.w - 40) continue;
+          if (e.kind === 'bomb' || e.kind === 'germ' || e.y < 80 || e.y > this.F.h * 0.68 || e.x < 40 || e.x > this.F.w - 40) continue;
           if (!host || e.maxHp * (e.elite ? 2 : 1) > host.maxHp * (host.elite ? 2 : 1)) host = e;
         }
         if (!host) {
@@ -4013,9 +4058,9 @@
         for (let i = 0; i < o.arms; i++) bullet(b.spin + (i / o.arms) * Math.PI * 2, o.spd);
       } else if (kind === 'rain') {
         // drops fall from the top all across the field, with one gap to slip through
-        const gap = this.rand(80, FIELD.w - 80);
-        for (let i = 0; i < o.n; i++) {
-          let x = this.rand(20, FIELD.w - 20);
+        const gap = this.rand(80, this.F.w - 80);
+        for (let i = 0; i < this.fill(o.n); i++) {
+          let x = this.rand(20, this.F.w - 20);
           if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
           this.foes.push(tag({ x, y: -10 - this.rand(0, 120), vx: this.rand(-15, 15), vy: o.spd * this.rand(0.85, 1.15), r: o.r || 10, icon, life: 5 }));
         }
@@ -4042,8 +4087,8 @@
       } else if (kind === 'lunge') {
         // the shark lunges at where you are now (the line is fixed once it starts: move out of it)
         if (!b.lunge) {
-          const x1 = clamp(p.x, b.r, FIELD.w - b.r);
-          const y1 = clamp(p.y, b.r, FIELD.h - b.r - 10);
+          const x1 = clamp(p.x, b.r, this.F.w - b.r);
+          const y1 = clamp(p.y, b.r, this.F.h - b.r - 10);
           // (fast, but never a jump: at most about 1100 px a second there, 700 back)
           const dist = Math.hypot(x1 - b.x, y1 - b.y);
           b.lunge = { t: 0, warn: o.warn || 0.8, go: Math.max(0.3, (1.5 * dist) / 1100), back: Math.max(0.6, (1.5 * dist) / 700), x0: b.x, y0: b.y, x1, y1, fired: false };
@@ -4051,12 +4096,12 @@
         }
       } else if (kind === 'rise') {
         // bubbles from below: yellow arrows at the bottom show where, then up they come (with a gap to slip through)
-        const gap = this.rand(80, FIELD.w - 80);
+        const gap = this.rand(80, this.F.w - 80);
         const xs = [];
-        for (let i = 0; i < o.n; i++) {
-          let x = this.rand(24, FIELD.w - 24);
+        for (let i = 0; i < this.fill(o.n); i++) {
+          let x = this.rand(24, this.F.w - 24);
           if (Math.abs(x - gap) < 70) x = gap + (x < gap ? -70 : 70);
-          xs.push(clamp(x, 16, FIELD.w - 16));
+          xs.push(clamp(x, 16, this.F.w - 16));
         }
         this.beams.push({ kind: 'rise', xs, spd: o.spd, warn: o.warn || 0.75, dur: 0.05, t: 0, x0: b.x, y0: b.y, pinkP });
       } else if (kind === 'lob') {
@@ -4068,12 +4113,12 @@
         }
       } else if (kind === 'avalanche') {
         // snowballs roll down from the top, growing as they go: yellow arrows at the top first (with a gap to slip through)
-        const gap = this.rand(80, FIELD.w - 80);
+        const gap = this.rand(80, this.F.w - 80);
         const xs = [];
-        for (let i = 0; i < o.n; i++) {
-          let x = this.rand(24, FIELD.w - 24);
+        for (let i = 0; i < this.fill(o.n); i++) {
+          let x = this.rand(24, this.F.w - 24);
           if (Math.abs(x - gap) < 75) x = gap + (x < gap ? -75 : 75);
-          xs.push(clamp(x, 18, FIELD.w - 18));
+          xs.push(clamp(x, 18, this.F.w - 18));
         }
         this.beams.push({ kind: 'avalanche', xs, spd: o.spd, warn: o.warn || 0.85, dur: 0.05, t: 0, x0: b.x, y0: b.y, pinkP });
         this.emit({ type: 'sfx', name: 'rumble', x: b.x });
@@ -4097,7 +4142,7 @@
     // 🌨️ a gust of wind (the mammoth's blizzard, or Snow Day's surprise one)
     gust(dur, warn) {
       const dir = this.random() < 0.5 ? 1 : -1;
-      this.beams.push({ kind: 'gust', dir, warn, dur, t: 0, x0: dir > 0 ? 0 : FIELD.w, y0: 0 });
+      this.beams.push({ kind: 'gust', dir, warn, dur, t: 0, x0: dir > 0 ? 0 : this.F.w, y0: 0 });
       this.emit({ type: 'sfx', name: 'gustWarn' });
     }
 
@@ -4141,7 +4186,7 @@
         } else if (bm.kind === 'rise') {
           if (!bm.fired && bm.t >= bm.warn) {
             bm.fired = true;
-            for (const x of bm.xs) this.foes.push({ x, y: FIELD.h - 10, vx: 0, vy: -bm.spd * this.rand(0.85, 1.12), r: 12, life: 6, bubble: true, wob: this.rand(0, 6), pink: !!bm.pinkP && this.brng() < bm.pinkP });
+            for (const x of bm.xs) this.foes.push({ x, y: this.F.h - 10, vx: 0, vy: -bm.spd * this.rand(0.85, 1.12), r: 12, life: 6, bubble: true, wob: this.rand(0, 6), pink: !!bm.pinkP && this.brng() < bm.pinkP });
             this.emit({ type: 'sfx', name: 'bubbles' });
           }
         } else if (bm.kind === 'bolt') {
@@ -4233,7 +4278,7 @@
           continue;
         }
         // the shop strip is out of reach of enemy fire
-        if (f.y > FIELD.h - 4) f.life = 0;
+        if (f.y > this.F.h - 4) f.life = 0;
         const d = Math.hypot(f.x - p.x, f.y - p.y);
         if (f.life > 0 && d < hitAt(f) && f.pink && this.parryBuf > 0) this.parry(f);
         else if (f.life > 0 && d < hitAt(f)) {
@@ -4252,7 +4297,7 @@
           }
         }
       }
-      this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < FIELD.w + 30 && f.y > -150);
+      this.foes = this.foes.filter((f) => f.life > 0 && f.x > -30 && f.x < this.F.w + 30 && f.y > -150);
     }
 
     // (Nightmare) a graze pays big, and every so many of them earn a bomb (paid as points when your bombs are full)
@@ -4286,8 +4331,8 @@
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d > radius * 0.9 || d < 1) continue;
         const push = (radius * 0.9 - d + 40) / d;
-        e.x = clamp(e.x + (e.x - p.x) * push, 20, FIELD.w - 20);
-        e.y = clamp(e.y + (e.y - p.y) * push, -20, FIELD.h - 20);
+        e.x = clamp(e.x + (e.x - p.x) * push, 20, this.F.w - 20);
+        e.y = clamp(e.y + (e.y - p.y) * push, -20, this.F.h - 20);
         if (e.from) e.from = { x: e.x, y: e.y };
         if ((e.kind === 'bee' && e.stage === 'dive') || (e.kind === 'penguin' && e.stage === 'slide')) e.gone = true;
       }
@@ -4366,9 +4411,9 @@
     spawnLoot() {
       const left = this.random() < 0.5;
       const y = this.rand(150, 400);
-      const k = { id: this.nextId++, kind: 'loot', x: left ? -30 : FIELD.w + 30, y, y0: y, vx: (left ? 1 : -1) * LOOT.speed, vy: 0, t: 0, life: LOOT.life, wob: this.rand(0, 6) };
+      const k = { id: this.nextId++, kind: 'loot', x: left ? -30 : this.F.w + 30, y, y0: y, vx: (left ? 1 : -1) * LOOT.speed, vy: 0, t: 0, life: LOOT.life, wob: this.rand(0, 6) };
       this.pickups.push(k);
-      this.emit({ type: 'lootIn', x: left ? 40 : FIELD.w - 40, y });
+      this.emit({ type: 'lootIn', x: left ? 40 : this.F.w - 40, y });
       this.emit({ type: 'sfx', name: 'lootIn' });
       return k;
     }
@@ -4391,7 +4436,7 @@
           k.x += k.vx * dt;
           k.y = k.y0 + Math.sin(k.t * 3 + k.wob) * 60;
           if (this.alive && !this.docked && Math.hypot(k.x - p.x, k.y - p.y) < PLAYER.r + LOOT.reach) this.grabLoot(k);
-          if (k.t > k.life || k.x < -60 || k.x > FIELD.w + 60) k.gone = true;
+          if (k.t > k.life || k.x < -60 || k.x > this.F.w + 60) k.gone = true;
           continue;
         }
         if (k.kind === 'hand') {
@@ -4415,10 +4460,10 @@
           // (Classic) a 🆙 drifts down slowly, swaying, never pulled in: you have to catch it
           k.vx *= Math.pow(0.25, dt);
           k.vy += (55 - k.vy) * Math.min(1, dt * 1.6);
-          k.x = clamp(k.x + (k.vx + Math.sin(k.t * 2.4 + k.id) * 45) * dt, 24, FIELD.w - 24);
+          k.x = clamp(k.x + (k.vx + Math.sin(k.t * 2.4 + k.id) * 45) * dt, 24, this.F.w - 24);
           k.y = Math.max(24, k.y + k.vy * dt);
           if (d < PLAYER.r + 30 && !popping && this.alive) this.collect(k);
-          if (k.t > k.life || k.y > FIELD.h + 20) k.gone = true;
+          if (k.t > k.life || k.y > this.F.h + 20) k.gone = true;
           continue;
         }
         if (k.kind !== 'box' && (d < magnet || k.home) && !popping) {
@@ -4431,10 +4476,10 @@
           k.vx *= Math.pow(0.1, dt);
           k.vy = k.kind === 'box' ? 70 : k.vy * Math.pow(0.1, dt) + 30 * dt;
         }
-        k.x = clamp(k.x + k.vx * dt, 10, FIELD.w - 10);
+        k.x = clamp(k.x + k.vx * dt, 10, this.F.w - 10);
         k.y += k.vy * dt;
         if (d < PLAYER.r + 20 && !popping) this.collect(k);
-        if (k.t > k.life || k.y > FIELD.h + 20) k.gone = true;
+        if (k.t > k.life || k.y > this.F.h + 20) k.gone = true;
       }
       this.pickups = this.pickups.filter((k) => !k.gone);
     }
@@ -4502,8 +4547,9 @@
 
     shopRects() {
       const n = this.shop.length;
-      const w = FIELD.w / n;
-      return this.shop.map((item, i) => ({ x: i * w, y: FIELD.h, w, h: DOCK_H, item }));
+      const w = this.wide ? WIDE.shopW : this.F.w / n;
+      const x0 = this.wide ? (this.F.w - w * n) / 2 : 0;
+      return this.shop.map((item, i) => ({ x: x0 + i * w, y: this.F.h, w, h: DOCK_H, item }));
     }
 
     // Keyboard shortcuts: buy a shop item from anywhere (no need to fly down), or take an upgrade card.
@@ -4578,10 +4624,11 @@
     snapshot() {
       const p = this.player;
       const e = [];
-      const near = this.enemies.length > 26 ? [...this.enemies].sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y)).slice(0, 26) : this.enemies;
+      const ne = this.many(26); // (🖥️ Big Screen has more of everything)
+      const near = this.enemies.length > ne ? [...this.enemies].sort((a, b) => Math.abs(a.y - p.y) - Math.abs(b.y - p.y)).slice(0, ne) : this.enemies;
       for (const x of near) e.push(ENEMY_KINDS.indexOf(x.kind), Math.round(x.x), Math.round(x.y));
       const f = [];
-      for (const x of this.foes.slice(0, 30)) f.push(Math.round(x.x), Math.round(x.y));
+      for (const x of this.foes.slice(0, this.many(30))) f.push(Math.round(x.x), Math.round(x.y));
       const b = this.boss;
       return {
         t: Math.round(this.t * 1000), // (the arena's own clock, in ms: lets a watcher glide from one picture to the next)
@@ -4662,7 +4709,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
+    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,

@@ -3,11 +3,14 @@
 /* global EmojiRules */
 import { store, socket, send, serverNow, player, smoothMini, saved } from './net.js';
 import * as S from './sound.js';
-import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, drawWideStage, drawFieldEdges, panel, emo, sticker, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
+import { layout, useField, backdrop, drawArena, drawArenaOverlay, drawMini, drawWideStage, drawFieldEdges, panel, emo, sticker, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
 import * as Book from './book.js';
 
 const R = EmojiRules;
-const { FIELD, AREA } = R;
+// the field: the usual one, or (🖥️ Big Screen) the widescreen one (see setWide)
+let FIELD = R.FIELD;
+let AREA = R.AREA;
+let wide = false;
 
 const TARGETS = [
   { mode: 'random', icon: '🎲', name: 'Random' },
@@ -62,6 +65,7 @@ let beamsUp = []; // columns of light straight up (the Super Punch, level-ups, c
 let bolts = []; // the Storm Cloud's lightning (and a Thunderbolt's)
 let reel = null; // a lucky box spinning: { items, luck, last } (the arena's own spin says how far it has got)
 let modeWas = null; // the lucky mode we were in last frame (a Mega Burger, a Rainbow Rush), to hear it start and stop
+let aubWas = false; // an aubergine was after you last frame (a new one laughs)
 let loot = null; // a loot box 📦 being opened at the side of the screen (see openLoot)
 let synFx = null; // a synergy: its two pictures fly together
 let rageTint = 0; // the arena flushes red when a boss gets angry
@@ -147,10 +151,26 @@ function resize() {
   canvas.height = Math.round(h * dpr);
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
-  L = layout(w, h, bigView);
+  L = layout(w, h, bigView || wide, wide);
+}
+
+// 🖥️ Big Screen: this match is played on the widescreen field (it is the whole screen; on a phone held upright it
+// is drawn like the Big view)
+function setWide(on) {
+  if (on === wide) return;
+  wide = on;
+  FIELD = on ? R.WIDE_FIELD : R.FIELD;
+  AREA = on ? R.WIDE_AREA : R.AREA;
+  useField(on);
+  document.body.classList.toggle('wide', on);
+  document.body.classList.toggle('big-view', bigView || on);
+  pointer.ax = FIELD.w / 2;
+  pointer.ay = FIELD.h * 0.8;
+  resize();
 }
 
 export function toggleView() {
+  if (wide) return; // (Big Screen is already as big as it goes)
   bigView = !bigView;
   saved.set('view', bigView ? 'big' : 'party');
   document.body.classList.toggle('big-view', bigView);
@@ -169,6 +189,7 @@ export function sync() {
   if (!st) return;
   const you = st.you || {};
   const ph = st.phase;
+  setWide(ph !== 'lobby' && !!st.wide);
   if (ph === 'lobby') {
     arena = null;
     applied = '';
@@ -181,7 +202,7 @@ export function sync() {
   // a fresh arena for a fresh match (or after coming back to the page mid-match)
   if (!arena || (ph === 'countdown' && applied !== 'countdown')) {
     const meP = player(store.me);
-    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare, loot: lootChance() });
+    arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare, wide: !!st.wide, loot: lootChance() });
     arena.hat = meP?.hat || null; // (just for looks)
     Book.begin(arena, `${st.code}:${st.seed}`); // (📒 this game counts towards the Sticker Book as it goes)
     stickerCards = [];
@@ -225,6 +246,7 @@ export function sync() {
     const mut = R.MUTATORS[st.mutator];
     if (st.nightmare) showBanner({ text: 'NIGHTMARE', sub: 'Only the dot can be hit · ✨ graze for 💣', icon: '💀', life: 3.5, color: '#ff4d6d', font: PIXEL, size: 40 });
     else if (st.classic) showBanner({ text: 'CLASSIC', sub: 'Catch 🆙 · click for a 💣', icon: '🕹️', life: 3.5, color: '#7dffb0', font: PIXEL, size: 40 });
+    else if (st.wide && !mut) showBanner({ text: 'BIG SCREEN', sub: 'The whole screen is your battlefield', icon: '🖥️', life: 3.5, color: '#ffe14d' });
     else showBanner(mut ? { text: mut.name.toUpperCase(), sub: mut.text, icon: mut.icon, life: 3.5, color: '#7dffb0' } : { text: 'GET READY', sub: 'Move with the mouse · your weapons fire by themselves', icon: R.HEROES[a.hero].icon, life: 3.5, color: '#ffe14d' });
     S.score({ style: st.classic ? 'chipbreak' : 'intro', round: 0, roundIdx: 0 });
   } else if (ph === 'wave') {
@@ -254,7 +276,7 @@ export function sync() {
     if (a.alive && a.phase !== 'break') a.startBreak();
     if (a.alive) {
       if (st.classic) showBanner({ text: 'CLEARED!', sub: st.roundIdx + 1 < (st.rounds?.length || 6) ? 'Next stage coming up' : 'That was the last one!', icon: st.nightmare ? '💀' : '🕹️', life: 2.4, color: '#7dffb0', font: PIXEL, size: 44 });
-      else showBanner({ text: 'ROUND CLEARED', sub: 'Pick upgrades · shop at the bottom', icon: '🎉', life: 2.4, color: '#7dffb0' });
+      else showBanner({ text: 'ROUND CLEARED', sub: 'Pick upgrades · shop at the bottom', icon: '🎉', life: 2.4, color: '#7dffb0', ...(wide ? { y: 720 } : {}) }); // (🖥️ under the big cards, not on them)
     }
     S.score({ style: st.classic ? 'chipbreak' : 'break', round: st.round, roundIdx: st.roundIdx });
   } else if (ph === 'ended') {
@@ -400,7 +422,7 @@ function handle(e) {
       const twists = (e.mods || []).map((m) => R.BOSS_MODS[m]).filter(Boolean);
       showBanner({ text: def.name, sub: twists.length ? twists.map((m) => `${m.icon} ${m.name}`).join(' · ') : 'IS APPROACHING FAST!', icon: def.icon, color: def.color || '#ff7ab6', life: twists.length ? 3.8 : 3.2, size: 58 });
       warn = { text: '⚠  WARNING  ⚠', life: 2.8 };
-      if (e.boss === 'aubergine') S.sfx('laugh');
+      if (e.boss === 'aubergine') setTimeout(() => S.sfx('laugh'), 900);
       S.stinger('boss');
       S.sfx(`voice_${e.boss}`);
       break;
@@ -554,6 +576,7 @@ function handle(e) {
       fx.shake = Math.max(fx.shake, 20);
       rageTint = 1;
       S.duck(0.4);
+      if (a.boss && a.boss.id === 'aubergine') S.sfx('laugh');
       break;
     case 'bought':
       fx.float(`-🪙${e.price}`, a.player.x, FIELD.h - 20, { color: '#ffe14d', size: 26 });
@@ -1023,6 +1046,10 @@ function frameOnce(now) {
     a.standing = standingNow(a); // (how lucky your boxes are)
     a.update(dt, input);
     for (const e of a.drain()) handle(e);
+    // 🍆 an aubergine turns up (in a wave, or sent at you): it laughs, as it did in the original game
+    const aub = a.alive && a.enemies.some((e) => e.kind === 'aub' && e.hp > 0);
+    if (aub && !aubWas) S.sfx('laugh');
+    aubWas = aub;
     luckFrame(a);
     lootFrame(a, realDt);
     stickerFrame(realDt);
@@ -1180,7 +1207,7 @@ function draw(t) {
   tiles = new Map();
   const mood = a?.boss ? 'boss' : st.phase === 'break' ? 'break' : st.round >= 3 ? 'aub' : 'normal';
   const look = a?.plan?.look;
-  if (L.big) drawWideStage(ctx, k, L, a, a ? a.round : st.round, look, t);
+  if (L.big && !L.wide) drawWideStage(ctx, k, L, a, a ? a.round : st.round, look, t);
   else backdrop(ctx, L, t, mood);
 
   // ---- the middle: your arena (or the one you are watching) ----
@@ -1305,7 +1332,7 @@ function draw(t) {
     // out (or only watching): somebody else's arena fills the middle
     const w = watchTarget();
     if (w) {
-      drawMini(ctx, ka, { x: 0, y: 0, w: FIELD.w, h: AREA.h }, w, smoothMini(w.id), t, { you: false });
+      drawMini(ctx, ka, { x: 0, y: 0, w: FIELD.w, h: AREA.h }, w, smoothMini(w.id), t, { you: false, bare: wide });
       text(ctx, `WATCHING ${w.name.toUpperCase()}`, FIELD.w / 2, AREA.h - 40, 26, { color: '#ffe14d' });
       tiles.set(w.id, { x: A.x, y: A.y, w: A.w, h: A.h });
     }
@@ -1332,7 +1359,7 @@ function draw(t) {
     text(ctx, `😵 OUT${me?.place ? ' · #' + me.place : ''} · ${a.score.toLocaleString('en-US')}`, FIELD.w / 2, 64, 30, { color: '#ffb0c0' });
   }
   ctx.restore();
-  if (L.big) drawFieldEdges(ctx, L, a ? a.round : st.round, look, t);
+  if (L.big && !L.wide) drawFieldEdges(ctx, L, a ? a.round : st.round, look, t);
   if (!out || !watchTarget()) tiles.set(store.me, { x: A.x, y: A.y, w: A.w, h: A.h });
 
   // ---- the sides ----
@@ -1557,12 +1584,18 @@ function lootPos() {
 // your arena; it slides in from the right and back out again
 function lootCard() {
   const M = L.minis;
-  const r = L.portrait ? { x: (L.vw - 640) / 2, y: L.big ? L.vh - 226 - 8 : M.y + 4, w: 640, h: 226 } : { x: M.x, y: M.y + M.h - 226, w: M.w, h: 226 };
+  const r = L.wide ? wideCard(226, 0) : L.portrait ? { x: (L.vw - 640) / 2, y: L.big ? L.vh - 226 - 8 : M.y + 4, w: 640, h: 226 } : { x: M.x, y: M.y + M.h - 226, w: M.w, h: 226 };
   const inF = Math.min(1, loot.t / 0.3);
   const outF = Math.min(1, Math.max(0, (loot.t - LOOT_END) / 0.35));
   const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
   r.x += (L.vw - r.x + 40) * (1 - slide);
   return r;
+}
+
+// (🖥️ Big Screen) a card on the right of the screen, just above the strip (`above`: px higher, over another card)
+function wideCard(h, above) {
+  const A = L.arena;
+  return { x: A.x + A.w - 14 - 460, y: A.y + FIELD.h * A.s - 40 - h - above, w: 460, h };
 }
 
 // where your hat sits on screen (it flies there)
@@ -1744,7 +1777,7 @@ function stickerCard(c) {
   // (on a phone: under the loot box's card; in the Big view at the bottom, or over the top bar while a loot box's
   // card has the bottom, so neither covers your shop)
   const py = L.big ? (loot ? L.hud.y : L.vh - 8 - STK_H) : Math.min(M.y + 240, L.vh - 8 - STK_H);
-  const r = L.portrait ? { x: (L.vw - 640) / 2, y: py, w: 640, h: STK_H } : { x: M.x, y: M.y + M.h - 226 - 16 - STK_H, w: M.w, h: STK_H };
+  const r = L.wide ? wideCard(STK_H, loot ? 226 + 12 : 0) : L.portrait ? { x: (L.vw - 640) / 2, y: py, w: 640, h: STK_H } : { x: M.x, y: M.y + M.h - 226 - 16 - STK_H, w: M.w, h: STK_H };
   const inF = Math.min(1, c.t / 0.28);
   const outF = Math.min(1, Math.max(0, (c.t - stickerEnd(c)) / 0.35));
   const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
@@ -1955,6 +1988,7 @@ function drawHud(t, k) {
   const a = arena;
   const H = L.hud;
   const me = player(store.me);
+  if (L.wide) return drawHudWide(t, k);
   if (L.portrait) return drawHudPortrait(t, k);
   let y = H.y;
   const x = H.x;
@@ -2364,6 +2398,7 @@ function drawMeter(k, a, cx, cy, t, q = 1, column = false) {
 // The right panel: who you are aiming at, and everybody else's arena
 // ---------------------------------------------------------------------------
 function drawSide(t, k) {
+  if (L.wide) return drawBoardWide(t, k);
   if (L.big) return drawBoard(t, k);
   const st = store.state;
   const M = L.minis;
@@ -2573,11 +2608,11 @@ function fitGrid(n, w, h) {
 const EMOTES = ['😂', '😱', '😡', '🥳', '😈', '💩'];
 // the row of buttons: emotes, the view, sound, leave (over the kill feed; at the bottom of a phone in the Big view)
 function drawButtons(x, y, w, k, bh) {
-  const n = EMOTES.length + 3;
+  const n = EMOTES.length + (wide ? 2 : 3);
   const bw = (w - (n - 1) * 8) / n;
   const items = [
     ...EMOTES.map((e) => ({ icon: e, fn: () => send('emote', { emote: e }).catch(() => {}) })),
-    { icon: bigView ? '👥' : '📺', fn: toggleView },
+    ...(wide ? [] : [{ icon: bigView ? '👥' : '📺', fn: toggleView }]),
     { icon: S.isMuted() ? '🔇' : '🔊', fn: () => S.setMuted(!S.isMuted()) },
     { icon: '🚪', fn: () => confirm('Leave this match?') && leaveGame() },
   ];
@@ -2650,6 +2685,291 @@ function drawBeam(b, k) {
   const p = at(f);
   emo(ctx, k, R.POWERS[b.kind]?.icon || '💥', p.x, p.y, 56, { rot: b.t * 8 });
   if (f >= 1 && !b.hit && (b.hit = true)) screenFx.burst(x1, y1, 16, ['#ff4d6d', '#ffe14d', '#ffffff'], { layer: 'screen', speed: 360 });
+}
+
+// ---------------------------------------------------------------------------
+// 🖥️ Big Screen: the field is the whole screen and everything you need sits on top of it, round the edges, like an
+// arcade game: top left your score and kit, top middle the stage and the clock (the boss's bar under it), top right
+// everybody else; along the bottom, either side of the shop, your hearts, coins and level, then your power-up,
+// special, streak and bombs.
+// ---------------------------------------------------------------------------
+const GLASS = 'rgba(14,8,36,0.62)'; // (the panels over the field: see-through enough to spot a bullet behind)
+
+function drawHudWide(t, k) {
+  const st = store.state;
+  const a = arena;
+  const A = L.arena;
+  const s = A.s;
+  const me = player(store.me);
+  // ---- top middle: the stage and the clock ----
+  const total = st.rounds?.length || 6;
+  const round = R.ROUNDS[st.round];
+  const cx = A.x + A.w / 2;
+  const phaseName = { countdown: 'GET READY', wave: 'WAVE', boss: 'BOSS FIGHT', cleared: 'CLEARED!', break: 'BREAK', ended: 'FINISHED' }[st.phase] || '';
+  const phaseColor = { boss: '#ff5ab4', break: '#7dffb0', cleared: '#7dffb0', countdown: '#ffe14d' }[st.phase] || '#9be7ff';
+  panel(ctx, cx - 300, A.y + 10, 600, 68, { r: 26, fill: GLASS });
+  text(ctx, `STAGE ${Math.min(total, st.roundIdx + 1)}/${total} · ${phaseName}`, cx - 272, A.y + 30, 17, { align: 'left', color: phaseColor });
+  text(ctx, round?.name || '', cx - 272, A.y + 57, 28, { align: 'left' });
+  const mut = R.MUTATORS[st.mutator];
+  if (mut) emo(ctx, k, mut.icon, cx + 120, A.y + 44, 34);
+  if (st.endsAt) text(ctx, fmtTime((st.endsAt - serverNow()) / 1000), cx + 276, A.y + 46, 44, { align: 'right', color: st.phase === 'boss' ? '#ff9ac8' : '#fff' });
+
+  // ---- top left: your score ----
+  const x = A.x + 14;
+  let y = A.y + 10;
+  const w = 480;
+  if (!a) {
+    panel(ctx, x, y, w, 90, { r: 22, fill: GLASS });
+    text(ctx, '👀 WATCHING', x + w / 2, y + 46, 38, { color: '#ffe14d' });
+    return;
+  }
+  panel(ctx, x, y, w, 104, { r: 22, fill: GLASS, glow: 'rgba(255,225,77,0.18)' });
+  ctx.save();
+  ctx.translate(x + 22, y + 50);
+  ctx.scale(1 + hud.scoreBump * 0.08, 1 + hud.scoreBump * 0.08);
+  text(ctx, Math.round(hud.score).toLocaleString('en-US'), 0, 0, 58, { align: 'left', color: '#ffe14d' });
+  ctx.restore();
+  for (let i = 0; i < Math.min(me?.badges || 0, 6); i++) emo(ctx, k, '⭐', x + 30 + i * 26, y + 90, 20);
+  drawMultiplier(a, x + w - 156, y + 52, t, k);
+  const rank = rankOf(store.me);
+  text(ctx, `#${rank}`, x + w - 20, y + 42, 44, { align: 'right', color: rank === 1 ? '#ffe14d' : '#fff' });
+  text(ctx, `of ${st.players.length}`, x + w - 20, y + 80, 18, { align: 'right', color: '#c9bfff', weight: 700 });
+  y += 114;
+
+  // ...and your kit: weapons (with their levels), upgrades; under them relics, deals and synergies
+  const treasure = [...Object.keys(a.relics || {}).map((id) => ['r', id]), ...Object.keys(a.pacts || {}).map((id) => ['p', id])];
+  const syns = Object.keys(a.syn || {}).filter((id) => R.SYNERGIES[id]);
+  const kitH = treasure.length || syns.length ? 116 : 72;
+  panel(ctx, x, y, w, kitH, { r: 22, fill: GLASS });
+  let ix = x + 34;
+  for (const [id, lv] of Object.entries(a.weapons)) {
+    const evo = a.evolved?.[id];
+    if (evo) {
+      ctx.save();
+      ctx.shadowColor = '#ff7ad9';
+      ctx.shadowBlur = 18;
+    }
+    emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 30, evo ? 44 : 38, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
+    if (evo) ctx.restore();
+    for (let i = 0; i < R.WEAPONS[id].max; i++) {
+      ctx.fillStyle = evo ? '#ff7ad9' : i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
+      ctx.fillRect(ix - 22 + i * 9, y + 56, 6, 6);
+    }
+    ix += 58;
+  }
+  ix += 6;
+  for (const [id, lv] of Object.entries(a.passives)) {
+    if (ix > x + w - 24) break;
+    emo(ctx, k, R.PASSIVES[id].icon, ix, y + 32, 30);
+    text(ctx, String(lv), ix + 16, y + 48, 15, { color: '#9be7ff' });
+    ix += 44;
+  }
+  if (kitH > 72) {
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(x + 16, y + 70, w - 32, 2);
+    const step = Math.min(36, (w - 60 - syns.length * 52) / Math.max(1, treasure.length));
+    treasure.forEach(([kind, id], i) => {
+      const d = kind === 'r' ? R.RELICS[id] : R.PACTS[id];
+      if (!d) return;
+      const pop = hud.relicPop && hud.relicPop.id === (kind === 'r' ? id : `pact:${id}`) ? 1 - hud.relicPop.t / 0.7 : 0;
+      ctx.save();
+      ctx.shadowColor = kind === 'p' ? '#ff2a4a' : R.RARITY[d.rarity].color;
+      ctx.shadowBlur = kind === 'p' || d.rarity !== 'common' ? 14 : 6;
+      emo(ctx, k, d.icon, x + 30 + i * step, y + 94, 28 * (1 + pop * 0.7), { alpha: id === 'chick' && kind === 'r' && a.chick ? 0.3 : 1, rot: pop * Math.sin(t * 20) * 0.2 });
+      ctx.restore();
+    });
+    syns.forEach((id, i) => {
+      const d = R.SYNERGIES[id];
+      const sx2 = x + w - 34 - i * 52;
+      ctx.save();
+      ctx.shadowColor = '#7dffb0';
+      ctx.shadowBlur = 12;
+      emo(ctx, k, d.icons[0], sx2 - 10, y + 88, 22);
+      emo(ctx, k, d.icons[1], sx2 + 10, y + 98, 22);
+      ctx.restore();
+    });
+  }
+
+  // ---- along the bottom: either side of the shop ----
+  const rects = a.shopRects();
+  const fieldB = A.y + FIELD.h * s; // (the strip starts here)
+  const bh = A.y + A.h - fieldB;
+  const shopL = A.x + (rects.length ? rects[0].x - 10 : FIELD.w / 2) * s;
+  const shopR = A.x + (rects.length ? rects[rects.length - 1].x + rects[rects.length - 1].w + 10 : FIELD.w / 2) * s;
+  // left: hearts (and shields), then coins and your level
+  const lx = A.x + 22;
+  const lw = shopL - 22 - lx;
+  const n = a.maxHearts + a.shield;
+  const hs = Math.min(46, lw / Math.max(1, n));
+  for (let i = 0; i < a.maxHearts; i++) emo(ctx, k, i < a.hearts ? '❤️' : '🖤', lx + 20 + i * hs, fieldB + 36, 38, { alpha: i < a.hearts ? 1 : 0.45, sx: i === a.hearts - 1 && a.hearts === 1 ? 1 + Math.sin(t * 10) * 0.12 : 1 });
+  for (let i = 0; i < a.shield; i++) emo(ctx, k, '🛡️', lx + 20 + (a.maxHearts + i) * hs, fieldB + 36, 36);
+  for (const b of hud.broken) {
+    const f = b.t / 0.8;
+    emo(ctx, k, '💔', lx + 20 + b.i * hs + f * 20, fieldB + 36 + f * f * 70, 40 * (1 + f * 0.3), { rot: f * 1.2, alpha: 1 - f });
+  }
+  emo(ctx, k, '🪙', lx + 20, fieldB + 96 - hud.coinBump * 8, 34 * (1 + hud.coinBump * 0.25), { sx: Math.cos(hud.coinBump * Math.PI * 2) });
+  text(ctx, String(a.coins), lx + 44, fieldB + 98, 34 * (1 + hud.coinBump * 0.12), { align: 'left', color: '#ffe14d' });
+  const need = R.xpFor(a.level);
+  const gx = lx + 150;
+  text(ctx, `LV ${a.level}`, gx, fieldB + 98, 24, { align: 'left', color: '#7dffb0' });
+  const bx0 = gx + 74;
+  const bw0 = Math.max(40, lx + lw - bx0);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.roundRect(bx0, fieldB + 88, bw0, 18, 9);
+  ctx.fill();
+  const xg = ctx.createLinearGradient(bx0, 0, bx0 + bw0, 0);
+  xg.addColorStop(0, '#3ed16a');
+  xg.addColorStop(1, '#7dffb0');
+  ctx.fillStyle = xg;
+  ctx.beginPath();
+  ctx.roundRect(bx0, fieldB + 88, Math.max(8, bw0 * Math.min(1, a.xp / need)), 18, 9);
+  ctx.fill();
+  if (a.picks > 0) {
+    const msg = a.phase === 'break' ? `⬆️ ${a.picks} upgrade${a.picks > 1 ? 's' : ''} to pick` : a.boss ? '⬇️ fly down for your upgrade' : '⬆️ fly up for your upgrade';
+    text(ctx, msg, lx, fieldB - 24, 22, { align: 'left', color: '#7dffb0' });
+  }
+
+  // right: your power-up, your special, then your streak and bombs (none of it, once you are out)
+  if (!a.alive) return;
+  const touch = pointer.touch;
+  const rx = shopR + 18;
+  const BW = 124;
+  const by = fieldB + 8;
+  const BH = bh - 16;
+  // power
+  const pw = a.power ? R.POWERS[a.power] : null;
+  const spin = reelPos(a);
+  const lucky = spin != null ? LUCK_RGB[reel.luck] : null;
+  panel(ctx, rx, by, BW, BH, { r: 18, glow: lucky ? `rgba(${lucky},0.6)` : pw ? (pw.attack ? 'rgba(255,90,140,0.6)' : 'rgba(90,230,255,0.6)') : null, line: lucky ? `rgb(${lucky})` : pw ? (pw.attack ? '#ff7aa8' : '#7fe0ff') : 'rgba(255,255,255,0.14)' });
+  if (spin != null) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rx + 6, by + 6, BW - 12, BH - 12);
+    ctx.clip();
+    drawReelStrip(k, rx + BW / 2, by + BH / 2 - 6, 62, 74, spin);
+    ctx.restore();
+  } else if (pw) {
+    const pop = hud.powerPop || 0;
+    emo(ctx, k, pw.icon, rx + BW / 2, by + 48, 62 * (1 + pop * 0.45), { rot: Math.sin(t * 5) * 0.1, sx: 1 + Math.sin(t * 8) * 0.04 });
+    text(ctx, touch ? 'TAP' : 'SPACE', rx + BW / 2, by + BH - 16, 16, { color: pw.attack ? '#ff9ac0' : '#9be7ff' });
+    hits.push({ x: rx, y: by, w: BW, h: BH, fn: () => (wantFire = true) });
+  } else emo(ctx, k, '🎁', rx + BW / 2, by + BH / 2, 54, { alpha: 0.25 });
+  drawLuck(k, a, rx + BW - 16, by + 16, 16, t);
+  // special
+  const hero = R.HEROES[a.hero];
+  const sx = rx + BW + 10;
+  const sup = (a.meter || 0) >= R.BEAT.max;
+  const ready = a.specialCd <= 0 || sup;
+  panel(ctx, sx, by, BW, BH, { r: 18, glow: sup ? 'rgba(255,122,217,0.6)' : ready ? 'rgba(255,225,77,0.5)' : null, line: sup ? '#ff7ad9' : ready ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
+  emo(ctx, k, hero.special.icon, sx + BW / 2 + 8, by + 48, sup ? 64 + Math.sin(t * 8) * 3 : 58, { alpha: ready ? 1 : 0.35, rot: ready ? Math.sin(t * 4) * 0.08 : 0 });
+  drawMeter(k, a, sx + 16, by + 48, t, 0.62, true);
+  if (!ready) {
+    ctx.strokeStyle = '#ffe14d';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(sx + BW / 2 + 8, by + 48, 38, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - a.specialCd / hero.special.cd));
+    ctx.stroke();
+    text(ctx, String(Math.ceil(a.specialCd)), sx + BW / 2 + 8, by + 50, 32);
+  }
+  text(ctx, sup ? 'SUPER!' : ready ? (touch ? 'TAP' : 'SHIFT') : '', sx + BW / 2, by + BH - 16, 16, { color: sup ? '#ff7ad9' : '#ffe14d' });
+  hits.push({ x: sx, y: by, w: BW, h: BH, fn: () => (wantSpecial = true) });
+  // streak (it sends things at your target all by itself) and bombs
+  const qx = sx + BW + 10;
+  const qw = Math.max(110, A.x + A.w - 22 - qx);
+  panel(ctx, qx, by, qw, BH, { r: 18 });
+  const next = R.STREAK_ATTACKS.find(([m]) => m > a.streakSent && a.chain < m) || [a.chain + 20 - (a.chain % 20), 'aub', 1];
+  const f = Math.min(1, a.chain / next[0]);
+  emo(ctx, k, '🔥', qx + 30, by + 30, 34, { alpha: a.chain ? 1 : 0.4, sx: 1 + (a.chain ? Math.sin(t * 12) * 0.08 : 0) });
+  text(ctx, String(a.chain), qx + 54, by + 32, 30, { align: 'left', color: a.chain ? '#ffb347' : '#8f86b5' });
+  emo(ctx, k, R.POWERS[next[1]].icon, qx + qw - 26, by + 30, 28, { alpha: 0.5 + f * 0.5 });
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.roundRect(qx + 14, by + 56, qw - 28, 12, 6);
+  ctx.fill();
+  ctx.fillStyle = '#ff9f1c';
+  ctx.beginPath();
+  ctx.roundRect(qx + 14, by + 56, Math.max(6, (qw - 28) * f), 12, 6);
+  ctx.fill();
+  for (let i = 0; i < Math.min(Math.max(a.bombs, 1), 4); i++) emo(ctx, k, '💣', qx + 28 + i * 26, by + BH - 22, 28, { alpha: a.bombs ? 1 : 0.25 });
+  if (a.bombs > 4) text(ctx, `+${a.bombs - 4}`, qx + 28 + 4 * 26, by + BH - 20, 18, { color: '#ffe14d' });
+  text(ctx, touch ? 'TAP' : 'X', qx + qw - 16, by + BH - 20, 16, { align: 'right', color: a.bombs ? '#ffe14d' : '#8f86b5' });
+  hits.push({ x: qx, y: by + BH / 2, w: qw, h: BH / 2, fn: () => (wantBomb = true) });
+}
+
+// (🖥️ Big Screen) everybody else, top right: the buttons, whom you aim at, then a slim scoreboard (the best seven,
+// and you); under it, knockouts from the last few seconds
+const BOARD_ROWS = 8;
+function drawBoardWide(t, k) {
+  const st = store.state;
+  const A = L.arena;
+  const you = st.you || {};
+  const me = player(store.me);
+  const w = 400;
+  const x = A.x + A.w - 14 - w;
+  let y = A.y + 10;
+  drawButtons(x, y, w, k, 46);
+  y += 56;
+  if (!you.spectator && me) {
+    const bw = (w - 3 * 8) / 4;
+    TARGETS.forEach((tg, i) => {
+      const bx = x + i * (bw + 8);
+      const on = me.targetMode === tg.mode && !me.target;
+      panel(ctx, bx, y, bw, 50, { r: 14, fill: on ? 'rgba(255,77,109,0.5)' : GLASS, line: on ? '#ff4d6d' : 'rgba(255,255,255,0.14)', glow: on ? 'rgba(255,77,109,0.5)' : null });
+      emo(ctx, k, tg.icon, bx + 26, y + 25, 28);
+      text(ctx, tg.name, bx + 46, y + 26, 15, { align: 'left', color: on ? '#fff' : '#c9bfff', weight: 800 });
+      hits.push({ x: bx, y, w: bw, h: 50, fn: () => setTarget({ mode: tg.mode }) });
+    });
+    y += 60;
+  }
+  const target = currentTarget(me);
+  const ranked = [...st.players].sort((p, q) => liveScore(q) - liveScore(p));
+  // (the best seven, and you at the bottom if you are not one of them)
+  let shown = ranked.slice(0, BOARD_ROWS);
+  const mine = ranked.findIndex((p) => p.id === store.me);
+  if (mine >= BOARD_ROWS) shown = [...ranked.slice(0, BOARD_ROWS - 1), ranked[mine]];
+  const rowH = 44;
+  panel(ctx, x, y, w, shown.length * (rowH + 4) + 12, { r: 18, fill: 'rgba(14,8,36,0.5)' });
+  y += 8;
+  for (const p of shown) {
+    const rect = { x: x + 6, y, w: w - 12, h: rowH };
+    row(k, rect, p, ranked.indexOf(p) + 1, target === p.id, p.id === store.me, t);
+    if (p.id !== store.me) {
+      tiles.set(p.id, rect);
+      hits.push({
+        ...rect,
+        fn: () => {
+          if (arena?.alive && !you.spectator) setTarget({ target: me?.target === p.id ? null : p.id });
+          else watching = p.id;
+        },
+      });
+    }
+    y += rowH + 4;
+  }
+  // (the rest, out of sight: their attacks still fly in from the edge of the board)
+  for (const p of ranked) if (!tiles.has(p.id) && p.id !== store.me) tiles.set(p.id, { x, y: y - rowH, w, h: rowH });
+  // knockouts, fading after a few seconds
+  const now = serverNow();
+  const recent = (st.feed || []).filter((f) => f.t && now - f.t < 8000).slice(-3).reverse();
+  y += 10;
+  recent.forEach((f) => {
+    const from = player(f.from);
+    const to = player(f.to);
+    const fade = Math.min(1, (8000 - (now - f.t)) / 1500);
+    ctx.globalAlpha = fade;
+    panel(ctx, x, y, w, 40, { r: 14, fill: GLASS });
+    if (f.kind === 'ko') {
+      if (from) text(ctx, from.name, x + 16, y + 21, 18, { align: 'left', color: from.id === store.me ? '#ffe14d' : '#fff' });
+      emo(ctx, k, from ? '💥' : '💀', x + w / 2, y + 20, 22);
+      if (to) text(ctx, to.name, x + w - 16, y + 21, 18, { align: 'right', color: to.id === store.me ? '#ffe14d' : '#ff9ab0' });
+    } else if (f.kind === 'boss' && from) {
+      text(ctx, from.name, x + 16, y + 21, 18, { align: 'left', color: from.id === store.me ? '#ffe14d' : '#fff' });
+      emo(ctx, k, '🏆', x + w / 2, y + 20, 22);
+      text(ctx, 'boss down', x + w - 16, y + 21, 16, { align: 'right', color: '#7dffb0', weight: 700 });
+    }
+    ctx.globalAlpha = 1;
+    y += 46;
+  });
 }
 
 export function leaveGame() {

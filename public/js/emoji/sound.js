@@ -373,8 +373,9 @@ const SFX = {
     tone(60, 30, 2.5, 'sawtooth', 0.18);
     noise(2.5, 0.25, 200);
   },
+  // the original game's laugh (its own recording): loud, with the music ducking under it, so it is never lost
   laugh: () => {
-    if (!playBuf('laugh', 1)) for (let i = 0; i < 5; i++) tone(220 - i * 10, 160 - i * 10, 0.12, 'sawtooth', 0.12, i * 0.16);
+    if (!playBuf('laugh', 1.5)) for (let i = 0; i < 5; i++) tone(220 - i * 10, 160 - i * 10, 0.12, 'sawtooth', 0.12, i * 0.16);
   },
   click: () => tone(900, 600, 0.05, 'triangle', 0.12),
   heal: () => [659, 880, 1175].forEach((f, i) => tone(f, f * 1.02, 0.18, 'sine', 0.12, i * 0.06)),
@@ -741,8 +742,9 @@ const SFX = {
 // the big ones ring out in the hall, and the music ducks under them
 const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon', 'voice_shark', 'powerChord', 'freeze', 'voice_mammoth', 'gust', 'bell', 'avalanche', 'stickerGold']);
 // (the music dips under the sounds that matter, so they cut through)
-const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6, super: 0.5, parry: 0.25, fullCombo: 0.3, powerChord: 0.2, freeze: 0.25, lunge: 0.2, voice_shark: 0.3, voice_mammoth: 0.3, gust: 0.15, avalanche: 0.2 };
-const GAP = { stickerPeel: 0.15, lobThrow: 0.08, splat: 0.06, squawk: 0.18, slide: 0.15, chill: 0.1, rumble: 0.3, avalanche: 0.3, gustWarn: 0.5, gust: 0.8, stompThud: 0.2, sleigh: 1, giftPop: 0.05, poof: 0.05, bell: 0.3, puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const DUCK = { laugh: 0.6, thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6, super: 0.5, parry: 0.25, fullCombo: 0.3, powerChord: 0.2, freeze: 0.25, lunge: 0.2, voice_shark: 0.3, voice_mammoth: 0.3, gust: 0.15, avalanche: 0.2 };
+const DUCK_HOLD = { laugh: 2.4 }; // (the music stays down this long: the whole of the laugh)
+const GAP = { laugh: 4, stickerPeel: 0.15, lobThrow: 0.08, splat: 0.06, squawk: 0.18, slide: 0.15, chill: 0.1, rumble: 0.3, avalanche: 0.3, gustWarn: 0.5, gust: 0.8, stompThud: 0.2, sleigh: 1, giftPop: 0.05, poof: 0.05, bell: 0.3, puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {
@@ -768,7 +770,7 @@ export function sfx(name, x = null, chain = 0) {
     }
     dest = out;
     fn(chain);
-    if (DUCK[name] && band) band.duck(DUCK[name]);
+    if (DUCK[name] && band) band.duck(DUCK[name], DUCK_HOLD[name]);
   } catch {
     /* fine */
   } finally {

@@ -3,7 +3,10 @@
 // (1080x1920 on a phone held upright) and scaled to fit the window.
 /* global EmojiRules */
 const R = EmojiRules;
-const { FIELD, DOCK_H, AREA } = R;
+const { DOCK_H } = R;
+// the field being drawn: the usual one, or (🖥️ Big Screen) the widescreen one (see useField)
+let FIELD = R.FIELD;
+let AREA = R.AREA;
 
 export const FONT = "'Baloo 2', 'Segoe UI', system-ui, sans-serif";
 // Classic mode's arcade lettering (a pixel font; it falls back to a plain monospace until it has loaded)
@@ -234,8 +237,20 @@ export function panel(ctx, x, y, w, h, { r = 22, fill = 'rgba(20,10,48,0.72)', l
 // ---------------------------------------------------------------------------
 // `big`: the Big view, the normal game look: your arena as big as the screen allows, the stage's scenery right
 // across the screen, and the other players as a scoreboard (no little arenas)
-export function layout(w, h, big = false) {
+export function layout(w, h, big = false, wide = false) {
   const portrait = h > w * 1.1;
+  if (wide && !portrait) {
+    // 🖥️ Big Screen: the field and its strip ARE the screen (16:9; a screen of another shape has the stage showing
+    // past the ends). Everything you need to know sits on top of it, round the edges.
+    const vw = Math.max(1920, Math.round((w / h) * 1080));
+    const vh = Math.max(1080, Math.round((h / w) * 1920));
+    const scale = Math.min(w / vw, h / vh);
+    const s = Math.min(vw / AREA.w, vh / AREA.h);
+    const aw = AREA.w * s;
+    const ah = AREA.h * s;
+    const arena = { x: (vw - aw) / 2, y: (vh - ah) / 2, s, w: aw, h: ah };
+    return { portrait, big: true, wide: true, vw, vh, scale, ox: (w - vw * scale) / 2, oy: (h - vh * scale) / 2, arena, hud: arena, minis: arena };
+  }
   const vw = portrait ? 1080 : 1920;
   const vh = portrait ? 1920 : 1080;
   const scale = Math.min(w / vw, h / vh);
@@ -323,7 +338,8 @@ export function backdrop(ctx, L, t, mood) {
 // ---------------------------------------------------------------------------
 // Your arena
 // ---------------------------------------------------------------------------
-const FIELD_STARS = Array.from({ length: 120 }, () => ({ x: Math.random() * FIELD.w, y: Math.random() * FIELD.h, z: 0.3 + Math.random() * 0.7 }));
+const makeStars = () => Array.from({ length: Math.round((120 * FIELD.w) / R.FIELD.w) }, () => ({ x: Math.random() * FIELD.w, y: Math.random() * FIELD.h, z: 0.3 + Math.random() * 0.7 }));
+let FIELD_STARS = makeStars();
 // Each round has its own sky: two colours, a glow colour and some big faint scenery drifting past (parallax)
 // `accent`: the stage card's colour; `ambient`: its weather; `flash`: now and then the sky lights up
 export const THEMES = [
@@ -662,7 +678,18 @@ function drawAmbient(ctx, k, th, t, speed) {
     }
   }
 }
-const DECOR = Array.from({ length: 7 }, (_, i) => ({ x: ((i * 0.37 + 0.11) % 1) * FIELD.w, y: ((i * 0.61 + 0.2) % 1) * FIELD.h * 1.4, size: 110 + ((i * 53) % 90), z: 0.25 + ((i * 0.29) % 0.5), rot: ((i * 1.7) % 1) - 0.5 }));
+const makeDecor = () => Array.from({ length: Math.round((7 * FIELD.w) / R.FIELD.w) }, (_, i) => ({ x: ((i * 0.37 + 0.11) % 1) * FIELD.w, y: ((i * 0.61 + 0.2) % 1) * FIELD.h * 1.4, size: 110 + ((i * 53) % 90), z: 0.25 + ((i * 0.29) % 0.5), rot: ((i * 1.7) % 1) - 0.5 }));
+let DECOR = makeDecor();
+
+// 🖥️ Big Screen draws a widescreen field; everything else the usual one (the stars and scenery are made to fit it)
+export function useField(wide) {
+  const F = wide ? R.WIDE_FIELD : R.FIELD;
+  if (F === FIELD) return;
+  FIELD = F;
+  AREA = wide ? R.WIDE_AREA : R.AREA;
+  FIELD_STARS = makeStars();
+  DECOR = makeDecor();
+}
 const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 
 // ---------------------------------------------------------------------------
@@ -823,7 +850,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   const p = a.player;
   // ---- the field ----
   ctx.save();
-  rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
+  rrect(ctx, 0, 0, FIELD.w, AREA.h, a.wide ? 0 : 26);
   ctx.clip();
   const bossy = a.boss || a.phase === 'boss';
   const th = themeFor(a.round, a.plan && a.plan.look);
@@ -1800,10 +1827,11 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   } else if (a.cards && a.alive) drawQuickCards(ctx, k, a, t);
 
   ctx.restore();
-  // the frame
+  // the frame (🖥️ Big Screen has none: the field is the screen)
   ctx.save();
   rrect(ctx, 0, 0, FIELD.w, AREA.h, 26);
   ctx.lineWidth = 4;
+  if (a.wide) ctx.globalAlpha = 0;
   ctx.strokeStyle = a.effects.mirror ? '#a77dff' : a.boss ? 'rgba(255,90,140,0.8)' : a.nightmare ? 'rgba(255,60,90,0.7)' : a.classic ? 'rgba(125,255,176,0.6)' : 'rgba(140,200,255,0.55)';
   ctx.shadowColor = ctx.strokeStyle;
   ctx.shadowBlur = 18;
@@ -2843,8 +2871,21 @@ function drawDock(ctx, k, a, t, hold) {
   g.addColorStop(1, 'rgba(16,8,36,0.98)');
   ctx.fillStyle = g;
   ctx.fillRect(0, y, FIELD.w, DOCK_H);
+  // (🖥️ Big Screen: the shop is the middle of the strip, a lit-up bay; your hearts and kit go either side)
+  const rects = a.shopRects();
+  const sx0 = a.wide && rects.length ? rects[0].x - 10 : 0;
+  const sx1 = a.wide && rects.length ? rects[rects.length - 1].x + rects[rects.length - 1].w + 10 : FIELD.w;
+  if (a.wide) {
+    ctx.fillStyle = 'rgba(255,214,90,0.25)';
+    ctx.fillRect(0, y, FIELD.w, 2);
+    ctx.save();
+    rrect(ctx, sx0, y - 6, sx1 - sx0, DOCK_H + 12, 18);
+    ctx.fillStyle = 'rgba(40,22,80,0.96)';
+    ctx.fill();
+    ctx.restore();
+  }
   ctx.fillStyle = 'rgba(255,214,90,0.8)';
-  ctx.fillRect(0, y, FIELD.w, 3);
+  ctx.fillRect(sx0, a.wide ? y - 6 : y, sx1 - sx0, 3);
   const banned = a.dockBan > 0;
   for (const [si, r] of a.shopRects().entries()) {
     const def = R.POWERS[r.item.id];
@@ -2876,17 +2917,17 @@ function drawDock(ctx, k, a, t, hold) {
   // what the item under you does
   if (a.docked) {
     const slot = a.shopRects().find((r) => a.player.x >= r.x && a.player.x < r.x + r.w);
-    if (slot) infoStrip(ctx, k, R.POWERS[slot.item.id].icon, R.POWERS[slot.item.id].name, R.POWERS[slot.item.id].desc, y - 64);
+    if (slot) infoStrip(ctx, k, R.POWERS[slot.item.id].icon, R.POWERS[slot.item.id].name, R.POWERS[slot.item.id].desc, y - 64, a.wide ? [sx0 - 120, sx1 + 120] : null);
   }
   // how long you may stay docked
   if (a.docked && a.phase !== 'break') {
     const f = 1 - a.dockT / R.DOCK_LIMIT;
-    bar(ctx, 20, y - 14, FIELD.w - 40, 6, f, f < 0.3 ? '#ff5a5a' : '#ffe14d');
+    bar(ctx, sx0 + 20, y - 14, sx1 - sx0 - 40, 6, f, f < 0.3 ? '#ff5a5a' : '#ffe14d');
   }
   if (banned) {
     ctx.fillStyle = 'rgba(40,10,20,0.6)';
-    ctx.fillRect(0, y, FIELD.w, DOCK_H);
-    text(ctx, '🔒', FIELD.w / 2, y + DOCK_H / 2, 46);
+    ctx.fillRect(sx0, y, sx1 - sx0, DOCK_H);
+    text(ctx, '🔒', (sx0 + sx1) / 2, y + DOCK_H / 2, 46);
   }
   void hold;
 }
@@ -2951,19 +2992,24 @@ function drawCards(ctx, k, a, t) {
     ctx.fillStyle = cg;
     ctx.fillRect(0, 0, FIELD.w, FIELD.h);
   }
-  text(ctx, chest ? '🧰 PICK A RELIC' : a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, 230, 40, { color: chest ? '#ffd23f' : '#ffe14d' });
+  const rects = a.cardRects();
+  const big = rects[0]?.big || 1; // (🖥️ Big Screen's cards are bigger)
+  text(ctx, chest ? '🧰 PICK A RELIC' : a.picks > 1 ? `PICK AN UPGRADE  ×${a.picks}` : 'PICK AN UPGRADE', FIELD.w / 2, (rects[0]?.y ?? 300) - 70 * big, 40 * big, { color: chest ? '#ffd23f' : '#ffe14d' });
   if (a.dealtCards !== a.cards) {
     a.dealtCards = a.cards; // a fresh hand: deal it in
     a.dealT = 0;
   }
   a.dealT += 1 / 60;
-  for (const [ci, r] of a.cardRects().entries()) {
+  for (const [ci, rr] of rects.entries()) {
+    // (a bigger card is the usual one, drawn bigger)
+    const r = big === 1 ? rr : { ...rr, x: rr.x / big, y: rr.y / big, w: rr.w / big, h: rr.h / big };
     const c = r.card;
     const held = a.cardHold && a.cardHold.card === c ? Math.min(1, a.cardHold.t / R.CARD_HOLD) : 0;
     // each card flies up from below and flips over, one after another
     const df = Math.max(0, Math.min(1, (a.dealT - ci * 0.09) / 0.35));
     if (df <= 0) continue;
     ctx.save();
+    if (big !== 1) ctx.scale(big, big);
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2 + (1 - easeOutBack(df)) * 420);
     ctx.scale(Math.max(0.05, Math.abs(Math.cos((1 - df) * Math.PI))), 1);
     ctx.translate(-(r.x + r.w / 2), -(r.y + r.h / 2));
@@ -3019,21 +3065,22 @@ function drawCards(ctx, k, a, t) {
 
 // Level up mid-fight: three small cards across the top; fly up into one to take it (or they wait for the break)
 // one line about something, on a dark strip across the field
-function infoStrip(ctx, k, icon, name, line, y) {
+function infoStrip(ctx, k, icon, name, line, y, span = null) {
+  const [x0, x1] = span || [0, FIELD.w]; // (🖥️ Big Screen: just over the shop, not right across the screen)
   ctx.save();
-  rrect(ctx, 16, y - 24, FIELD.w - 32, 48, 14);
+  rrect(ctx, x0 + 16, y - 24, x1 - x0 - 32, 48, 14);
   ctx.fillStyle = 'rgba(12,6,30,0.88)';
   ctx.fill();
   ctx.strokeStyle = 'rgba(255,225,77,0.5)';
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
-  emo(ctx, k, icon, 46, y, 32);
+  emo(ctx, k, icon, x0 + 46, y, 32);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(70, y - 24, FIELD.w - 96, 48);
+  ctx.rect(x0 + 70, y - 24, x1 - x0 - 96, 48);
   ctx.clip();
-  text(ctx, `${name}: ${line}`, 74, y + 1, 20, { align: 'left', weight: 800 });
+  text(ctx, `${name}: ${line}`, x0 + 74, y + 1, 20, { align: 'left', weight: 800 });
   ctx.restore();
 }
 
@@ -3192,11 +3239,16 @@ export function drawArenaOverlay(ctx, k, a, banner, t) {
   }
   if (a.boss && !a.boss.entering) {
     const b = a.boss;
-    panel(ctx, 20, 14, FIELD.w - 40, 58, { r: 16, fill: 'rgba(30,6,24,0.85)', line: 'rgba(255,90,140,0.6)' });
-    emo(ctx, k, b.def.icon, 52, 43, 38);
-    text(ctx, b.def.name, 82, 33, 20, { align: 'left', color: '#ffd0e0' });
-    Object.keys(b.mods || {}).forEach((m, i) => R.BOSS_MODS[m] && emo(ctx, k, R.BOSS_MODS[m].icon, FIELD.w - 46 - i * 28, 31, 22));
-    bar(ctx, 82, 48, FIELD.w - 130, 12, Math.max(0, b.hp / b.maxHp), b.enraged ? '#ff3030' : b.def.color || '#ff5ab4');
+    // (🖥️ Big Screen: a wider, taller bar in the middle of the top, under the clock)
+    const W = a.wide ? 820 : FIELD.w - 40;
+    const bx = (FIELD.w - W) / 2;
+    const by = a.wide ? 74 : 14;
+    const z = a.wide ? 1.25 : 1;
+    panel(ctx, bx, by, W, 58 * z, { r: 16, fill: 'rgba(30,6,24,0.85)', line: 'rgba(255,90,140,0.6)' });
+    emo(ctx, k, b.def.icon, bx + 32 * z, by + 29 * z, 38 * z);
+    text(ctx, b.def.name, bx + 62 * z, by + 19 * z, 20 * z, { align: 'left', color: '#ffd0e0' });
+    Object.keys(b.mods || {}).forEach((m, i) => R.BOSS_MODS[m] && emo(ctx, k, R.BOSS_MODS[m].icon, bx + W - 26 * z - i * 28 * z, by + 17 * z, 22 * z));
+    bar(ctx, bx + 62 * z, by + 34 * z, W - 90 * z, 12 * z, Math.max(0, b.hp / b.maxHp), b.enraged ? '#ff3030' : b.def.color || '#ff5ab4');
   }
   if (banner) {
     const life = banner.life;
@@ -3215,9 +3267,9 @@ export function drawArenaOverlay(ctx, k, a, banner, t) {
 // ---------------------------------------------------------------------------
 // A little tile of somebody else's arena, drawn from the picture their game sends
 // ---------------------------------------------------------------------------
-export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = false, hover = false, flash = 0 } = {}) {
+export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = false, hover = false, flash = 0, bare = false } = {}) {
   const { x, y, w, h } = rect;
-  const head = 30;
+  const head = bare ? 0 : 30; // (bare: no name strip, for 🖥️ Big Screen's watch view, where the HUD says whose it is)
   const alive = pl.alive && (!snap || snap.al);
   ctx.save();
   rrect(ctx, x, y, w, h, 14);
@@ -3234,16 +3286,18 @@ export function drawMini(ctx, k, rect, pl, snap, t, { target = false, you = fals
   // the name strip
   const hero = R.HEROES[pl.hero] || R.HEROES.classic;
   const hat = pl.hat && R.HATS[pl.hat] ? R.HATS[pl.hat].icon : null;
-  emo(ctx, k, hero.icon, x + 16, y + 16, 22);
-  if (hat) emo(ctx, k, hat, x + 16, y + 5, 14);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x + 30, y, w - 34, head);
-  ctx.clip();
-  text(ctx, pl.name, x + 31, y + 11, 14, { align: 'left', weight: 800, color: you ? '#ffe14d' : '#fff' });
-  text(ctx, (pl.score || 0).toLocaleString('en-US') + (snap && snap.m > 1 ? `  ×${snap.m}` : ''), x + 31, y + 25, 12, { align: 'left', weight: 700, color: snap && snap.m >= 3 ? '#ff9f4a' : '#ffd36b' });
-  ctx.restore();
-  for (let i = 0; i < Math.min(pl.badges || 0, 5); i++) emo(ctx, k, '⭐', x + w - 12 - i * 11, y + 10, 11);
+  if (!bare) {
+    emo(ctx, k, hero.icon, x + 16, y + 16, 22);
+    if (hat) emo(ctx, k, hat, x + 16, y + 5, 14);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 30, y, w - 34, head);
+    ctx.clip();
+    text(ctx, pl.name, x + 31, y + 11, 14, { align: 'left', weight: 800, color: you ? '#ffe14d' : '#fff' });
+    text(ctx, (pl.score || 0).toLocaleString('en-US') + (snap && snap.m > 1 ? `  ×${snap.m}` : ''), x + 31, y + 25, 12, { align: 'left', weight: 700, color: snap && snap.m >= 3 ? '#ff9f4a' : '#ffd36b' });
+    ctx.restore();
+    for (let i = 0; i < Math.min(pl.badges || 0, 5); i++) emo(ctx, k, '⭐', x + w - 12 - i * 11, y + 10, 11);
+  }
   // the arena itself
   const ax = x + 4;
   const ay = y + head;

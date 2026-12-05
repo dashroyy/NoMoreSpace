@@ -3172,9 +3172,9 @@ test('📺 the Big view: the normal game look, your field as big as the screen a
   const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
   assert.match(game, /let bigView = saved\.get\('view'\) === 'big'/);
   assert.match(game, /e\.code === 'KeyV'\) toggleView\(\)/);
-  assert.match(game, /L = layout\(w, h, bigView\)/);
+  assert.match(game, /L = layout\(w, h, bigView \|\| wide, wide\)/);
   assert.match(game, /if \(L\.big\) return drawBoard\(t, k\)/);
-  assert.match(game, /if \(L\.big\) drawWideStage\(/);
+  assert.match(game, /if \(L\.big && !L\.wide\) drawWideStage\(/);
   assert.match(game, /function liveScore\(p\)/, 'the scoreboard and your rank go by the scores right now');
   assert.match(render, /export function drawWideStage\(/);
   assert.match(render, /export function drawFieldEdges\(/);
@@ -3232,4 +3232,163 @@ test('⚖️ balance pass: the Zapper reaches a boss, the Angel heals or shields
   const ratio = bossHp('giants') / bossHp(null);
   assert.ok(ratio > 1.15 && ratio < 1.25, `Big Bosses: ${ratio.toFixed(2)}× health`);
   assert.match(R.MUTATORS.glass.text, /\+30% damage/);
+});
+
+test('🖥️ Big Screen: Party on a widescreen field, more of everything, the shop in the middle of the strip', () => {
+  // the field and its strip are 16:9; the height is the usual one (bullets take as long to reach you)
+  assert.strictEqual(R.WIDE_FIELD.h, R.FIELD.h);
+  assert.ok(Math.abs(R.WIDE_AREA.w / R.WIDE_AREA.h - 16 / 9) < 0.01, 'a widescreen');
+  const a = new R.Arena({ hero: 'knight', wide: true, random: seeded(5) });
+  const n = new R.Arena({ hero: 'knight', random: seeded(5) });
+  assert.ok(a.wide && a.F === R.WIDE_FIELD && a.A === R.WIDE_AREA);
+  assert.ok(!n.wide && n.F === R.FIELD && n.A === R.AREA && n.wf === 1, 'the usual game is as it was');
+  assert.ok(!new R.Arena({ classic: true, wide: true }).wide, "(Big Screen is Party's rules: Classic never goes wide)");
+  assert.strictEqual(a.player.x, R.WIDE_FIELD.w / 2, 'you start in the middle');
+  // more enemies at once; whatever covers the whole field (rain, meteors) as thick as usual; rows centred
+  assert.strictEqual(a.many(6), 6 * R.WIDE.spawn);
+  assert.strictEqual(n.many(6), 6);
+  assert.strictEqual(a.fill(10), Math.round((10 * R.WIDE_FIELD.w) / R.FIELD.w));
+  assert.strictEqual(n.fill(10), 10);
+  assert.deepStrictEqual(n.rowXs(6, 92), [90, 182, 274, 366, 458, 550], "(the usual field's rows are where they were)");
+  assert.ok(Math.abs(a.rowXs(3, 200)[1] - R.WIDE_FIELD.w / 2) < 1e-9);
+  // a wave fills the width: more enemies than on the usual field, spread right across it
+  const plan = R.planRound(3, 0, 0, 0);
+  plan.boss = { ...plan.boss, mods: [] };
+  const wave = (arena) => {
+    arena.startRound(0, 0, plan);
+    arena.player.inv = 1e9;
+    let most = 0;
+    let right = 0;
+    for (let i = 0; i < 60 * 25; i++) {
+      arena.update(1 / 60, { x: arena.F.w / 2, y: arena.F.h * 0.8 });
+      most = Math.max(most, arena.enemies.length);
+      for (const e of arena.enemies) right = Math.max(right, e.x);
+      arena.drain();
+    }
+    return { most, right };
+  };
+  const ww = wave(new R.Arena({ hero: 'knight', wide: true, random: seeded(8) }));
+  const nw = wave(new R.Arena({ hero: 'knight', random: seeded(8) }));
+  assert.ok(ww.most > nw.most * 1.4, `more enemies at once (${ww.most} vs ${nw.most})`);
+  assert.ok(ww.right > R.FIELD.w * 2, 'all the way across');
+  // the shop: in the middle of the strip; your hearts and kit are either side of it, so you only dock under it
+  a.startRound(0, 0, plan);
+  a.enemies = [];
+  a.player.inv = 1e9;
+  const rects = a.shopRects();
+  const left = rects[0].x;
+  const right = R.WIDE_FIELD.w - (rects[rects.length - 1].x + rects[rects.length - 1].w);
+  assert.ok(rects.every((r) => r.w === R.WIDE.shopW && r.y === R.WIDE_FIELD.h), 'items their own size, on the strip');
+  assert.ok(Math.abs(left - right) < 1e-6 && left > 300, 'in the middle');
+  const fly = (x) => {
+    for (let i = 0; i < 90; i++) {
+      a.update(1 / 60, { x, y: a.A.h - 10 });
+      a.enemies = [];
+      a.foes = [];
+      a.drain();
+    }
+  };
+  fly(40);
+  assert.ok(!a.docked && a.player.y <= R.WIDE_FIELD.h - R.PLAYER.r, 'not over your hearts');
+  fly(rects[1].x + rects[1].w / 2);
+  assert.ok(a.docked, 'under the shop: docked');
+  // a swaying boss keeps to the middle and glides (no whipping across the wide screen)
+  const b = new R.Arena({ hero: 'knight', wide: true, random: seeded(12) });
+  b.startRound(0, 0, plan);
+  b.enemies = [];
+  b.startBoss();
+  b.player.inv = 1e9;
+  let lo = Infinity;
+  let hi = -Infinity;
+  let jump = 0;
+  let last = null;
+  for (let i = 0; i < 60 * 30; i++) {
+    b.update(1 / 60, { x: b.F.w / 2, y: b.F.h * 0.85 });
+    b.drain();
+    if (!b.boss) break;
+    if (b.boss.entering) continue;
+    if (last) jump = Math.max(jump, Math.hypot(b.boss.x - last.x, b.boss.y - last.y));
+    last = { x: b.boss.x, y: b.boss.y };
+    lo = Math.min(lo, b.boss.x);
+    hi = Math.max(hi, b.boss.x);
+  }
+  assert.ok(hi - lo > 400 && hi - lo <= 2 * R.WIDE.sway + 1, `it sways (${Math.round(lo)}..${Math.round(hi)})`);
+  assert.ok(jump < 12, `smoothly (${jump.toFixed(1)} px in a frame)`);
+  // the break's cards are bigger (there is the room), and still on the field
+  b.cards = [{ kind: 'weapon', id: 'beam' }, { kind: 'weapon', id: 'zap' }, { kind: 'weapon', id: 'heart' }];
+  b.phase = 'break';
+  const cr = b.cardRects();
+  assert.ok(cr.every((r) => r.big === R.WIDE.cards && r.w === 180 * R.WIDE.cards && r.x > 0 && r.x + r.w < b.F.w && r.y + r.h < b.F.h));
+  // the pictures everybody else sees carry more of a wide arena, and the server lets them through
+  const big = new R.Arena({ hero: 'knight', wide: true, random: seeded(3) });
+  big.startRound(0, 0, plan);
+  for (let i = 0; i < 60; i++) big.enemies.push({ kind: 'poo', x: 100 + i * 25, y: 300, r: 20, hp: 5 });
+  const snap = big.snapshot();
+  assert.strictEqual(snap.e.length / 3, big.many(26));
+  assert.strictEqual(sanitizeSnap(snap).e.length, snap.e.length);
+});
+
+test('🖥️ Big Screen matches: the server mode, robots play it to the end, and the page lays it out on the whole screen', async () => {
+  const g = new EmojiGame('WIDE', { random: seeded(90) });
+  const h = g.addPlayer('Host', 'wizard');
+  g.setSettings(h.id, { mode: 'wide', length: 'quick' });
+  assert.strictEqual(g.settings.mode, 'wide');
+  for (let i = 0; i < 3; i++) g.addBot(h.id);
+  g.start(h.id, 0);
+  const view = g.viewFor(h.id);
+  assert.ok(view.wide && !view.classic, 'Party rules, wide');
+  assert.strictEqual(view.players.find((p) => p.id === h.id).hero, 'wizard', 'heroes as in Party');
+  const bots = g.players.filter((p) => p.isBot);
+  assert.ok(bots.every((p) => p.arena.wide && p.arena.F === R.WIDE_FIELD));
+  // a whole match of robots
+  const m = new EmojiGame('WIDE', { random: seeded(91) });
+  m.settings.length = 'quick';
+  m.settings.mode = 'wide';
+  for (let i = 0; i < 4; i++) m.addBot(null);
+  let now = 0;
+  m.start(null, now);
+  while (m.phase !== 'ended' && now < 15 * 60000) {
+    now += 50;
+    m.tick(now);
+  }
+  assert.strictEqual(m.phase, 'ended');
+  assert.strictEqual(m.results.length, 4);
+  assert.ok(m.results.some((r) => r.score > 0));
+  for (const p of m.players) assert.ok(p.arena.wide && p.arena.player.x >= 0 && p.arena.player.x <= R.WIDE_FIELD.w);
+  // (back to a Party match: not wide)
+  m.toLobby(null);
+  m.settings.mode = 'party';
+  m.start(null, 0);
+  assert.ok(!m.viewFor(m.players[0].id).wide && !m.players[0].arena.wide);
+
+  // the screen: the field and its strip ARE the screen on a widescreen; another shape still shows all of it
+  globalThis.EmojiRules = R;
+  const { layout, useField } = await import(require('url').pathToFileURL(path.join(ROOT, 'public/js/emoji/render.js')).href);
+  useField(true);
+  try {
+    for (const [w, h2] of [[1920, 1080], [1600, 900], [1440, 900], [2560, 1080], [1366, 768]]) {
+      const L = layout(w, h2, true, true);
+      const A = L.arena;
+      assert.ok(L.wide && !L.portrait, `${w}x${h2}`);
+      assert.ok(A.x >= -0.5 && A.y >= -0.5 && A.x + A.w <= L.vw + 0.5 && A.y + A.h <= L.vh + 0.5, `${w}x${h2}: all of it on the screen`);
+      assert.ok(A.w >= L.vw - 1 || A.h >= L.vh - 1, `${w}x${h2}: edge to edge`);
+      assert.ok(Math.abs(A.w / A.h - R.WIDE_AREA.w / R.WIDE_AREA.h) < 0.01);
+      if (Math.abs(w / h2 - 16 / 9) < 0.01) assert.ok(A.w >= L.vw - 1 && A.h >= L.vh - 2, `${w}x${h2}: the whole screen`);
+    }
+    // a phone held upright: drawn like the Big view (the field across the phone, everybody else under it)
+    const P = layout(390, 844, true, true);
+    assert.ok(P.portrait && P.big && !P.wide && P.arena.w <= P.vw + 0.5);
+    assert.ok(Math.abs(P.arena.w / P.arena.h - R.WIDE_AREA.w / R.WIDE_AREA.h) < 0.01, 'the wide field, whole');
+  } finally {
+    useField(false);
+  }
+  // the page: a mode button, its own best score and wiki tab; the game draws its own HUD and scoreboard for it
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'public/css/emoji.css'), 'utf8');
+  assert.ok(main.includes("['wide', '🖥️', 'Big Screen'"), 'a mode button');
+  assert.ok(main.includes("'best.wide'") && main.includes("if (tab === 'wide')"), 'its own best score, a wiki tab');
+  assert.ok(game.includes('wide: !!st.wide') && game.includes("setWide(ph !== 'lobby' && !!st.wide)"), 'the arena is told');
+  assert.ok(game.includes('if (L.wide) return drawHudWide(t, k)') && game.includes('if (L.wide) return drawBoardWide(t, k)'));
+  assert.match(css, /body\.wide #view/);
 });

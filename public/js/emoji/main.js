@@ -13,15 +13,18 @@ const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#
 let hero = R.HEROES[saved.get('hero')] ? saved.get('hero') : 'classic';
 let length = ['quick', 'full', 'extended'].includes(saved.get('length')) ? saved.get('length') : 'full';
 const LENGTH_LABELS = { quick: '⚡ Quick · 3', full: '🏆 Full · 6', extended: '🌌 Extended · 9' };
-// the three ways to play: everything, the simple old arcade game, or that arcade game in a bullet hell (for experts)
-let mode = ['classic', 'nightmare'].includes(saved.get('mode')) ? saved.get('mode') : 'party';
+// the ways to play: everything, the simple old arcade game, that arcade game in a bullet hell (for experts), or
+// everything on a field as big as the screen (🖥️ Big Screen, new: being tried out)
+let mode = ['classic', 'nightmare', 'wide'].includes(saved.get('mode')) ? saved.get('mode') : 'party';
 const MODES = [
   ['party', '🎉', 'Party', 'Upgrades, shop and treasure'],
   ['classic', '🕹️', 'Classic', 'Just shoot, dodge and power up'],
   ['nightmare', '💀', 'Nightmare', 'Bullet hell · for experts'],
+  ['wide', '🖥️', 'Big Screen', 'The whole screen is yours'],
 ];
-// your best score on this device (Nightmare keeps its own)
-const bestKey = (m) => (m === 'nightmare' ? 'best.nightmare' : 'best');
+const smileyOnly = (m) => m === 'classic' || m === 'nightmare'; // (no heroes to pick: everybody is Smiley)
+// your best score on this device (Nightmare and Big Screen keep their own)
+const bestKey = (m) => (m === 'nightmare' ? 'best.nightmare' : m === 'wide' ? 'best.wide' : 'best');
 const bestOf = (m) => Number(saved.get(bestKey(m), 0)) || 0;
 const bestLine = (m) => (bestOf(m) ? `<div class="best${m === 'nightmare' ? ' nm' : ''}">${m === 'nightmare' ? '💀' : '🏆'} Best ${bestOf(m).toLocaleString('en-US')}</div>` : '');
 const modeButtons = (on, { disabled = false } = {}) =>
@@ -108,7 +111,7 @@ function bindHeroes(root) {
 
 // the hero picker on the home screen; in Classic and Nightmare, just Smiley (everybody flies the same ship)
 function heroPick() {
-  if (mode !== 'party') return `<div class="heroes solo">${classicShip(mode === 'nightmare')}</div>`;
+  if (smileyOnly(mode)) return `<div class="heroes solo">${classicShip(mode === 'nightmare')}</div>`;
   return `<div class="pick-title">Pick your hero</div>
         <div class="heroes">${R.HERO_IDS.map((id) => heroCard(id)).join('')}</div>
         <div class="hero-info">${heroInfo(hero)}</div>`;
@@ -370,6 +373,7 @@ const WIKI_TABS = [
   ['scoring', '🏆', 'Scoring'],
   ['classic', '🕹️', 'Classic'],
   ['nightmare', '💀', 'Nightmare'],
+  ['wide', '🖥️', 'Big Screen'],
 ];
 const card = (icon, name, line, extra = '') => `<div class="wcard"><span class="wicon">${icon}</span><b>${esc(name)}</b>${line ? `<span class="wline">${esc(line)}</span>` : ''}${extra}</div>`;
 
@@ -506,6 +510,17 @@ function wikiPage(tab) {
       ].join('')
     );
   }
+  if (tab === 'wide')
+    return (
+      `<p class="wnote">🖥️ The Party game on a field as big as your screen. New: we're trying it out!</p>` +
+      [
+        card('🖥️', 'The whole screen', 'Your fight fills it, edge to edge. Turn your phone sideways'),
+        card('👾', 'More of everything', 'A wider field: more enemies, more coins, more to dodge'),
+        card('🛒', 'Shop in the middle', 'Fly down into the bay at the bottom to buy'),
+        card('❤️', 'All round the edges', 'Score top left, the clock in the middle, everybody else top right, hearts and kit at the bottom'),
+        card('🏆', 'Own best', 'Big Screen keeps its own best score'),
+      ].join('')
+    );
   if (tab === 'twists')
     return `<p class="wnote">Each match can have one twist for everybody (the host picks, or it's a surprise)</p>` + R.MUTATOR_IDS.map((id) => card(R.MUTATORS[id].icon, R.MUTATORS[id].name, R.MUTATORS[id].text)).join('');
   // scoring
@@ -596,7 +611,7 @@ function renderLobby(st) {
   const isHost = you.isHost;
   const link = `${location.origin}/emoji?join=${st.code}`;
   const slots = [];
-  const classic = st.settings.mode !== 'party'; // (Classic and Nightmare: everybody is Smiley)
+  const classic = smileyOnly(st.settings.mode); // (Classic and Nightmare: everybody is Smiley)
   for (const p of st.players) {
     const h = classic ? R.HEROES.classic : R.HEROES[p.hero] || R.HEROES.classic;
     slots.push(`<div class="seat${p.id === store.me ? ' me' : ''}${p.connected || p.isBot ? '' : ' away'}">
@@ -671,7 +686,7 @@ function renderResults(st) {
   const mine = res.find((r) => r.id === store.me);
   const podium = [res[1], res[0], res[2]].filter(Boolean);
   // your best score ever (on this device; Nightmare keeps its own)
-  const bestMode = st.nightmare ? 'nightmare' : 'party';
+  const bestMode = st.nightmare ? 'nightmare' : st.wide ? 'wide' : 'party';
   const newBest = mine && mine.score > bestOf(bestMode);
   if (newBest) saved.set(bestKey(bestMode), String(mine.score));
   // tickets 🎟️ for the hats (once per game)
@@ -698,7 +713,7 @@ function renderResults(st) {
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
       ${mine && mine.ascended ? `<div class="stone"><span class="stone-face">🗿</span><span class="stone-text">You have ascended,<br>you have become stone</span></div>` : ''}
-      ${newBest ? `<div class="new-best${st.nightmare ? ' nm' : ''}">🎉 NEW ${st.nightmare ? '💀 ' : ''}BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
+      ${newBest ? `<div class="new-best${st.nightmare ? ' nm' : ''}">🎉 NEW ${st.nightmare ? '💀 ' : st.wide ? '🖥️ ' : ''}BEST · ${mine.score.toLocaleString('en-US')}</div>` : ''}
       <div class="podium">
         ${podium
           .map(
