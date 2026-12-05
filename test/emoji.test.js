@@ -3244,8 +3244,18 @@ test('🖥️ Big Screen: Party on a widescreen field, more of everything, the s
   assert.ok(!n.wide && n.F === R.FIELD && n.A === R.AREA && n.wf === 1, 'the usual game is as it was');
   assert.ok(!new R.Arena({ classic: true, wide: true }).wide, "(Big Screen is Party's rules: Classic never goes wide)");
   assert.strictEqual(a.player.x, R.WIDE_FIELD.w / 2, 'you start in the middle');
+  assert.ok(R.WIDE.hearts >= 1 && a.maxHearts === R.HEROES.knight.hearts + R.WIDE.hearts && a.hearts === a.maxHearts, 'a heart more to start with');
+  assert.strictEqual(n.maxHearts, R.HEROES.knight.hearts, '(the usual game: as before)');
+  // a squadron of butterflies forms up in the middle of the sky, on either field (robot runs: one formed up around the
+  // boss dived on you from straight overhead, and knocked out twice as many)
+  for (const arena of [new R.Arena({ hero: 'knight', wide: true, random: seeded(4) }), new R.Arena({ hero: 'knight', random: seeded(4) })]) {
+    arena.spawnFormation(5);
+    const xs = arena.enemies.map((e) => e.slotX);
+    assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - arena.F.w / 2) < 1e-6);
+  }
   // more enemies at once; whatever covers the whole field (rain, meteors) as thick as usual; rows centred
-  assert.strictEqual(a.many(6), 6 * R.WIDE.spawn);
+  assert.strictEqual(a.many(6), Math.round(6 * R.WIDE.spawn));
+  assert.ok(a.many(6) > 6);
   assert.strictEqual(n.many(6), 6);
   assert.strictEqual(a.fill(10), Math.round((10 * R.WIDE_FIELD.w) / R.FIELD.w));
   assert.strictEqual(n.fill(10), 10);
@@ -3314,6 +3324,64 @@ test('🖥️ Big Screen: Party on a widescreen field, more of everything, the s
   }
   assert.ok(hi - lo > 400 && hi - lo <= 2 * R.WIDE.sway + 1, `it sways (${Math.round(lo)}..${Math.round(hi)})`);
   assert.ok(jump < 12, `smoothly (${jump.toFixed(1)} px in a frame)`);
+  // a hand to high-five turns up within reach (a normal field's width of you), not across the room
+  for (const x of [100, R.WIDE_FIELD.w / 2, R.WIDE_FIELD.w - 60]) {
+    b.player.x = x;
+    for (let i = 0; i < 60; i++) {
+      const hx = b.nearX(50);
+      assert.ok(Math.abs(hx - x) <= R.FIELD.w && hx >= 50 && hx <= R.WIDE_FIELD.w - 50, `a hand at ${Math.round(hx)} for you at ${x}`);
+    }
+  }
+  const spread = Array.from({ length: 200 }, () => n.nearX(50));
+  assert.ok(Math.min(...spread) < 120 && Math.max(...spread) > R.FIELD.w - 120, '(on the usual field, anywhere, as before)');
+  // poos wander and butterflies swoop in no faster than on the usual field (they used to cross the wide one in the same
+  // time, so twice as fast), and the usual field's butterflies still come in from its edges
+  const quickest = (wide, kind) => {
+    const q = new R.Arena({ hero: 'knight', wide, random: seeded(21) });
+    const qp = R.planRound(3, 0, 0, 2);
+    q.startRound(0, 2, { ...qp, spawns: {}, boss: { ...qp.boss, mods: [] } });
+    q.enemies = [];
+    q.happenings = [];
+    if (kind === 'poo') for (let i = 0; i < 6; i++) q.spawn('poo', { x: q.F.w * (0.1 + i * 0.15), y: 200 });
+    else q.spawnFormation(5);
+    const from = q.enemies.map((e) => ({ x: e.x, y: e.y }));
+    const last = new Map(q.enemies.map((e) => [e.id, { x: e.x, y: e.y }]));
+    let top = 0;
+    for (let i = 0; i < 60 * 6; i++) {
+      q.player.inv = 1e9;
+      q.update(1 / 60, { x: 40, y: q.F.h - 30 });
+      q.drain();
+      for (const e of q.enemies) {
+        const l = last.get(e.id);
+        if (l && (kind === 'poo' || e.stage === 'enter')) top = Math.max(top, Math.hypot(e.x - l.x, e.y - l.y) * 60);
+        last.set(e.id, { x: e.x, y: e.y });
+      }
+    }
+    return { top, from };
+  };
+  for (const kind of ['poo', 'butterfly']) {
+    const w = quickest(true, kind).top;
+    const u = quickest(false, kind).top;
+    assert.ok(w < u * 1.35, `${kind}s no faster (${Math.round(w)} vs ${Math.round(u)} px/s at most)`);
+  }
+  assert.ok(quickest(false, 'butterfly').from.every((p) => (p.x === -30 || p.x === R.FIELD.w + 30) && p.y === 40), '(the usual field: from its edges, as before)');
+  // the Sweaty Aubergine doesn't wander off across the room: a way off from you, it comes back your way
+  const fin = new R.Arena({ hero: 'knight', wide: true, random: seeded(7) });
+  const fplan = R.planRound(3, 5, 5, 5);
+  fplan.boss = { ...fplan.boss, mods: [] };
+  fin.startRound(5, 5, fplan);
+  fin.enemies = [];
+  fin.startBoss();
+  assert.strictEqual(fin.boss.id, 'aubergine');
+  let far = 0;
+  for (let i = 0; i < 60 * 30; i++) {
+    fin.player.inv = 1e9;
+    fin.update(1 / 60, { x: 150, y: fin.F.h * 0.85 });
+    fin.drain();
+    fin.enemies = [];
+    if (fin.boss && !fin.boss.entering) far = Math.max(far, Math.abs(fin.boss.x - fin.player.x));
+  }
+  assert.ok(far > 300 && far < R.FIELD.w * 1.4, `it stays near you (at most ${Math.round(far)} px away)`);
   // the break's cards are bigger (there is the room), and still on the field
   b.cards = [{ kind: 'weapon', id: 'beam' }, { kind: 'weapon', id: 'zap' }, { kind: 'weapon', id: 'heart' }];
   b.phase = 'break';

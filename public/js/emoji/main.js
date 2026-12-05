@@ -516,6 +516,7 @@ function wikiPage(tab) {
       [
         card('🖥️', 'The whole screen', 'Your fight fills it, edge to edge. Turn your phone sideways'),
         card('👾', 'More of everything', 'A wider field: more enemies, more coins, more to dodge'),
+        card('💖', 'A heart more', 'You start with an extra heart for the bigger fight'),
         card('🛒', 'Shop in the middle', 'Fly down into the bay at the bottom to buy'),
         card('❤️', 'All round the edges', 'Score top left, the clock in the middle, everybody else top right, hearts and kit at the bottom'),
         card('🏆', 'Own best', 'Big Screen keeps its own best score'),

@@ -456,9 +456,15 @@ bosses), on a field nearly three times as wide.
 - **The field** (rules.js `WIDE_FIELD`: 1744 × 860, the normal one is 640 × 860; `arena.F` / `arena.A` are the field
   and area each arena uses, `arena.wf` how much wider). Everything that spreads across the screen spreads across this
   one: `many(n)` doubles the crowd (`WIDE.spawn`), `fill(n)` scales rows of rain, meteors and coins to the width, and
-  `rowXs(n, gap)` centres rows (rockslides, invaders, gifts). Bosses sway further and slower (`WIDE.sway`,
-  `WIDE.swayRate`) and hop sideways (`WIDE.hop`). The shop is a centred bay of wider slots (`WIDE.shopW`) and you can
-  fly down beside it. The break's cards are 35% bigger (`WIDE.cards`).
+  `rowXs(n, gap)` centres rows (rockslides, invaders, gifts). Bosses sway further, as fast across the screen as usual
+  (`WIDE.sway`, `WIDE.swayRate`), and hop sideways (`WIDE.hop`). The shop is a centred bay of wider slots
+  (`WIDE.shopW`) and you can fly down beside it. The break's cards are 35% bigger (`WIDE.cards`).
+- **Things meant for you stay within reach** (`nearX`: within a normal field's width of you): high-five hands, the
+  Smiley's High Five Frenzy, shrines. **Nothing moves faster for the wider field**: poos wander to a spot near where
+  they are (`roamX`; they used to cross the whole width in the same time, twice as fast), and a butterfly squadron
+  swoops in from the sky as far from its formation as on the normal field (it came from the far edge, twice as fast).
+  The Sweaty Aubergine comes back your way once it is more than `WIDE.leash` normal fields away.
+- **A heart more** to start with (`WIDE.hearts`).
 - **The screen** (render.js `layout(w, h, big, wide)`, `useField(true)`): the field fills the window edge to edge;
   no frame, no stage around it. The HUD floats on glass panels over the field (game.js `drawHudWide`): the stage and
   clock top middle; your score, multiplier, rank and kit top left; hearts, coins and level bottom left; power-up,
@@ -467,8 +473,13 @@ bosses), on a field nearly three times as wide.
   stage pill. Loot and sticker cards pop up at the right. On a phone held upright it falls back to the 📺 Big view
   layout. The 📺 view switch is hidden in this mode.
 - **Robots** play it the same (brain.js reads `a.F`). Snapshots carry more enemies (`many(26)`, the server allows 160).
-- **Still to tune**: it is harder than Party for now (robot runs: about 4 in 16 ascend in a Quick game, against 12 in 16
-  in Party). `wide_smoke.js` / `sim_bal.js` take the mode `wide`.
+- **Balance** (robot runs, Full, 160 games each): at first 2.6 of 8 robots ascended, against 5.1 in Party. Most of it
+  was the quirks above (the speeding poos alone knocked out 6% in the Warm-up); then the extra heart. Now 4.1 against
+  5.2, with rounds 1-5 the same as Party; the final boss is still a little harder (robots bump into the Aubergine
+  more). Tried and dropped: fewer enemies (1.4-1.6×: no better once the quirks were fixed), forming a boss's
+  butterflies up around the boss (they dived on you from straight overhead: twice the knockouts), the Aubergine
+  coming back across the sky rather than at you (no change). `sim_bal.js` takes the mode `wide` and other knobs as
+  `wide~spawn:2,hearts:1` (any `R.WIDE` key).
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and

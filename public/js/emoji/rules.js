@@ -25,10 +25,12 @@
   const WIDE_AREA = { w: WIDE_FIELD.w, h: WIDE_FIELD.h + DOCK_H };
   const WIDE = {
     spawn: 2, // enemies on screen at once (and in a group), times this
+    hearts: 1, // hearts more to start with (robot runs: even with the field's quirks fixed, many fewer won than in Party)
     shopW: 150, // each shop item's width (the shop is centred in the strip)
-    sway: 560, // how far a swaying boss strays from the middle, at most
-    swayRate: 1.6, // ...and it sways this much slower (so it doesn't whip across the wide screen)
-    hop: 520, // how far a hopping boss hops, at most
+    sway: 420, // how far a swaying boss strays from the middle, at most
+    swayRate: 1.75, // ...and it sways this much slower (as quick across the screen as on the normal field)
+    hop: 400, // how far a hopping boss hops, at most
+    leash: 0.6, // the Sweaty Aubergine turns back your way once it is this many normal fields' widths from you
     cards: 1.35, // the break's upgrade cards, this much bigger
   };
   const PLAYER ={ r: 14, size: 58, hearts: 4, maxHearts: 8 };
@@ -1011,6 +1013,21 @@
       return this.wide ? Math.round(n * this.wf) : n;
     }
 
+    // somewhere across the field for a thing meant for you (a hand to high-five); on 🖥️ Big Screen, somewhere within a
+    // normal field's width of you, so it is as easy to reach as usual
+    nearX(m = 50) {
+      if (!this.wide) return this.rand(m, this.F.w - m);
+      const c = clamp(this.player.x, FIELD.w / 2, this.F.w - FIELD.w / 2);
+      return this.rand(c - FIELD.w / 2 + m, c + FIELD.w / 2 - m);
+    }
+
+    // where a wanderer (a poo) heads next; on 🖥️ Big Screen, somewhere not much more than half a normal field's width
+    // from where it is (it takes as long to get anywhere, so a spot right across the wide field had it zipping there)
+    roamX(x, m = 40) {
+      if (!this.wide) return this.rand(m, this.F.w - m);
+      return this.rand(Math.max(m, x - FIELD.w * 0.6), Math.min(this.F.w - m, x + FIELD.w * 0.6));
+    }
+
     // n places in a row across the middle of the field, `gap` apart
     rowXs(n, gap) {
       const x0 = this.F.w / 2 - ((n - 1) * gap) / 2;
@@ -1025,7 +1042,8 @@
       this.phaseT = 0;
       this.player = { x: this.F.w / 2, y: this.F.h * 0.8, tx: this.F.w / 2, ty: this.F.h * 0.8, squash: 0, inv: 0, tilt: 0 };
       const hero = HEROES[this.hero];
-      this.hearts = this.mutator === 'glass' ? Math.max(1, hero.hearts - 1) : hero.hearts;
+      // (🖥️ Big Screen: a heart more, for a battlefield with that much more going on at once)
+      this.hearts = (this.mutator === 'glass' ? Math.max(1, hero.hearts - 1) : hero.hearts) + (this.wide ? WIDE.hearts : 0);
       this.maxHearts = this.hearts;
       this.specialCd = 4;
       this.specialFx = 0; // seconds left of the special's own effect (the Knight's bulwark, the Archer's volley)
@@ -1630,7 +1648,7 @@
       if (sup) this.emit({ type: 'sfx', name: 'super' });
       this.emit({ type: 'sfx', name: 'special' });
       if (this.hero === 'classic') {
-        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, this.F.w - 60), y: this.rand(260, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
+        for (let i = 0; i < 4; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.nearX(60), y: this.rand(260, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 6 });
       } else if (this.hero === 'wizard') {
         for (const e of this.enemies.slice(0, 24)) this.emit({ type: 'blast', x: e.x, y: e.y });
         for (const e of this.enemies) this.damage(e, 6 * this.might(), true);
@@ -2197,7 +2215,7 @@
         let y;
         let n = 0;
         do {
-          x = this.rand(50, this.F.w - 50);
+          x = this.nearX(50);
           y = this.rand(220, this.F.h - 60);
         } while (Math.hypot(x - this.player.x, y - this.player.y) < 200 && n++ < 30);
         this.pickups.push({ id: this.nextId++, kind: 'hand', x, y, vx: 0, vy: 0, t: 0, life: 7 });
@@ -2244,7 +2262,7 @@
       }
       else if (id === 'shrine') {
         // a shrine settles somewhere you can reach; it costs more in later rounds
-        this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.rand(110, this.F.w - 110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
+        this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.nearX(110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
       }
       this.emit({ type: 'happening', id, x: p.x });
       this.emit({ type: 'sfx', name: EVENTS[id] && EVENTS[id].good ? 'powerup' : 'incoming' });
@@ -2256,12 +2274,15 @@
       const slotY = this.rand(110, 220);
       const span = Math.min(this.F.w - 120, n * 74);
       for (let i = 0; i < n; i++) {
-        const e = this.spawn('butterfly', { x: side < 0 ? -30 : this.F.w + 30, y: 40 });
+        // (in from its side, as far from the middle as the normal field's edge: on 🖥️ Big Screen that is out of the
+        // sky, not the far edge of the wide screen, which had them whipping through the middle twice as fast)
+        const y0 = this.wide ? -40 : 40;
+        const e = this.spawn('butterfly', { x: this.F.w / 2 + side * (FIELD.w / 2 + 30), y: y0 });
         e.side = side;
         e.delay = i * 0.22;
         e.k = 0;
         e.sx0 = e.x;
-        e.sy0 = 40;
+        e.sy0 = y0;
         e.slotX = this.F.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
         e.slotY = slotY + (i % 2) * 34;
         e.stage = 'enter';
@@ -2296,7 +2317,7 @@
       if (kind === 'poo') {
         // the original's poos: they wander from one spot to another, a little faster every round
         e.from = { x: e.x, y: e.y };
-        e.to = { x: this.rand(40, this.F.w - 40), y: this.rand(60, this.F.h * 0.72) };
+        e.to = { x: this.roamX(e.x), y: this.rand(60, this.F.h * 0.72) };
         e.k = 0;
         e.dur = Math.max(1.1, 3.2 - spT * 0.35);
         e.wob = this.rand(0, 6);
@@ -3146,7 +3167,7 @@
             e.y = e.from.y + (e.to.y - e.from.y) * k;
             if (e.k >= 1) {
               e.from = { x: e.x, y: e.y };
-              e.to = { x: this.rand(40, this.F.w - 40), y: this.rand(60, this.F.h - 40) };
+              e.to = { x: this.roamX(e.x), y: this.rand(60, this.F.h - 40) };
               e.k = 0;
             }
             break;
@@ -3772,7 +3793,9 @@
       } else if (b.def.move === 'dash') {
         // the Aubergine: hovers, then dashes at you, bouncing off the walls (the original's finale)
         if (!b.dash || b.t > b.dash.until) {
-          const at = this.random() < 0.55;
+          // (🖥️ Big Screen: once it is more than about a normal field away from you, it comes back your way, so the fight
+          // stays where you are rather than across the room)
+          const at = (this.wide && Math.abs(b.x - p.x) > FIELD.w * WIDE.leash) || this.random() < 0.55;
           const a = at ? Math.atan2(p.y - b.y, p.x - b.x) + this.rand(-0.3, 0.3) : this.rand(0, Math.PI * 2);
           const sp = this.rand(260, 520) * speed;
           // (Nightmare: it winds up first, an arrow showing which way it will go: `go` is when it sets off)
