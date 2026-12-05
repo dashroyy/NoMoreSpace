@@ -396,6 +396,25 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
   are chests (more paper the rarer), relics and ascending. With a screen full of kills each one gets fewer frills.
 - Floating numbers and words pop in (overshooting a little), jump up and settle, and fade at the end.
 
+## 📺 Two views: Party and Big
+User: "a bigger screen version which isnt in the tetris 99 style but in the normal game style". The **👥 Party view**
+(the default) shows everybody's arena around yours. The **📺 Big view** is the normal game look; it's the same game in
+every mode, only drawn differently. Switch with **V** or the 📺/👥 button (in the button row; on a phone in the Party
+view, the round button in the corner). The choice is remembered on the device (localStorage `emoji.view`).
+- **Your field as big as the screen allows** (render.js `layout(w, h, big)`): on a wide screen it is as tall as the
+  screen; on a phone it is as wide as the screen and, on a tall phone, the whole height is used (the virtual screen is
+  made taller, `vh` > 1920), so the field is about 20% bigger each way than in the Party view.
+- **The stage spread edge to edge** (`drawWideStage`): the stage's sky lines up with the field's, and either side has
+  the stage's big drifting scenery, stars and weather. The left is mirrored, a little further along in time, so it
+  doesn't copy the field. A boss turns the screen's edges red. The field's edges glow in the stage's colour
+  (`drawFieldEdges`).
+- **A scoreboard instead of the little arenas** (game.js `drawBoard`): one row each, best first (🥇🥈🥉, face and hat,
+  name, hearts, ⭐ knockouts, score). Your row is yellow; the one you're aiming at is red with 🎯. Click a row to aim at
+  them, or to watch them once you're out. Attacks fly to their row. On a phone the others are big chips under the
+  field, with the button row (emotes, view, sound, leave) drawn under them in place of the page's round buttons.
+- **Live scores**: the scoreboard and your **#rank** go by the scores right now (`liveScore`: your arena's, the others'
+  from their pictures 8 times a second). The server's list of players only catches up now and then.
+
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
   lightning, sweat rain, petals, space dust, solar flares, sunlight under the sea, snow and the northern lights), a stage card in its colour and a sweep of light when it

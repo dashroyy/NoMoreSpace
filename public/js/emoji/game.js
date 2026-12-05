@@ -3,7 +3,7 @@
 /* global EmojiRules */
 import { store, socket, send, serverNow, player, smoothMini, saved } from './net.js';
 import * as S from './sound.js';
-import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, sticker, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
+import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, drawWideStage, drawFieldEdges, panel, emo, sticker, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
 import * as Book from './book.js';
 
 const R = EmojiRules;
@@ -84,6 +84,9 @@ let lastT = 0;
 let lastTick = -1;
 let watching = null; // when you are out (or only watching): whose arena fills the middle
 let applied = ''; // the server phase we have already applied to the arena
+// 📺 the Big view (V, or the 📺 button): the normal game look, your arena big and the others as a scoreboard; the
+// Party view (the default) shows everybody's arena around yours. Remembered on the device.
+let bigView = saved.get('view') === 'big';
 let onExit = () => {};
 
 export function initGame({ el, exit }) {
@@ -95,6 +98,12 @@ export function initGame({ el, exit }) {
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('keydown', onKey);
+  document.body.classList.toggle('big-view', bigView);
+  const vb = document.querySelector('#view');
+  if (vb) {
+    vb.textContent = bigView ? '👥' : '📺';
+    vb.addEventListener('click', toggleView);
+  }
 
   socket.on('incoming', ({ kind, n, dur, from }) => {
     if (arena && arena.alive) arena.applyAttack(kind, n, from, dur);
@@ -138,7 +147,18 @@ function resize() {
   canvas.height = Math.round(h * dpr);
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
-  L = layout(w, h);
+  L = layout(w, h, bigView);
+}
+
+export function toggleView() {
+  bigView = !bigView;
+  saved.set('view', bigView ? 'big' : 'party');
+  document.body.classList.toggle('big-view', bigView);
+  resize();
+  S.sfx('click');
+  const b = document.querySelector('#view');
+  if (b) b.textContent = bigView ? '👥' : '📺';
+  if (arena) fx.float(bigView ? '📺 BIG VIEW' : '👥 PARTY VIEW', FIELD.w / 2, FIELD.h * 0.4, { color: '#ffe14d', size: 40, life: 1.2 });
 }
 
 // ---------------------------------------------------------------------------
@@ -302,6 +322,7 @@ function onKey(e) {
   if (e.code === 'KeyZ') wantStrike = true; // (a strike only: it never fires your power-up)
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF') wantSpecial = true;
   if (e.code === 'KeyX') wantBomb = true;
+  if (e.code === 'KeyV') toggleView();
   const card = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].indexOf(e.code);
   if (card >= 0) wantPick = card % 3;
   const slot = SHOP_KEYS.indexOf(e.code);
@@ -1158,7 +1179,9 @@ function draw(t) {
   hits = [];
   tiles = new Map();
   const mood = a?.boss ? 'boss' : st.phase === 'break' ? 'break' : st.round >= 3 ? 'aub' : 'normal';
-  backdrop(ctx, L, t, mood);
+  const look = a?.plan?.look;
+  if (L.big) drawWideStage(ctx, k, L, a, a ? a.round : st.round, look, t);
+  else backdrop(ctx, L, t, mood);
 
   // ---- the middle: your arena (or the one you are watching) ----
   const A = L.arena;
@@ -1309,6 +1332,7 @@ function draw(t) {
     text(ctx, `😵 OUT${me?.place ? ' · #' + me.place : ''} · ${a.score.toLocaleString('en-US')}`, FIELD.w / 2, 64, 30, { color: '#ffb0c0' });
   }
   ctx.restore();
+  if (L.big) drawFieldEdges(ctx, L, a ? a.round : st.round, look, t);
   if (!out || !watchTarget()) tiles.set(store.me, { x: A.x, y: A.y, w: A.w, h: A.h });
 
   // ---- the sides ----
@@ -1533,7 +1557,7 @@ function lootPos() {
 // your arena; it slides in from the right and back out again
 function lootCard() {
   const M = L.minis;
-  const r = L.portrait ? { x: (L.vw - 640) / 2, y: M.y + 4, w: 640, h: 226 } : { x: M.x, y: M.y + M.h - 226, w: M.w, h: 226 };
+  const r = L.portrait ? { x: (L.vw - 640) / 2, y: L.big ? L.vh - 226 - 8 : M.y + 4, w: 640, h: 226 } : { x: M.x, y: M.y + M.h - 226, w: M.w, h: 226 };
   const inF = Math.min(1, loot.t / 0.3);
   const outF = Math.min(1, Math.max(0, (loot.t - LOOT_END) / 0.35));
   const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
@@ -1717,7 +1741,10 @@ let stickerLook = 0; // seconds until the next look for new stickers
 const stickerEnd = (c) => STK_SLAP + (c.ids.length - 1) * STK_GAP + STK_HOLD;
 function stickerCard(c) {
   const M = L.minis;
-  const r = L.portrait ? { x: (L.vw - 640) / 2, y: M.y + 240, w: 640, h: STK_H } : { x: M.x, y: M.y + M.h - 226 - 16 - STK_H, w: M.w, h: STK_H };
+  // (on a phone: under the loot box's card; in the Big view at the bottom, or over the top bar while a loot box's
+  // card has the bottom, so neither covers your shop)
+  const py = L.big ? (loot ? L.hud.y : L.vh - 8 - STK_H) : Math.min(M.y + 240, L.vh - 8 - STK_H);
+  const r = L.portrait ? { x: (L.vw - 640) / 2, y: py, w: 640, h: STK_H } : { x: M.x, y: M.y + M.h - 226 - 16 - STK_H, w: M.w, h: STK_H };
   const inF = Math.min(1, c.t / 0.28);
   const outF = Math.min(1, Math.max(0, (c.t - stickerEnd(c)) / 0.35));
   const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
@@ -1904,8 +1931,14 @@ function watchTarget() {
   return best;
 }
 
+// a player's score right now (the server's list only catches up now and then; their pictures come 8 times a second)
+function liveScore(p) {
+  if (p.id === store.me && arena) return arena.score;
+  return store.minis.get(p.id)?.sc ?? p.score ?? 0;
+}
+
 function rankOf(id) {
-  const ranked = [...store.state.players].sort((x, y) => y.score - x.score);
+  const ranked = [...store.state.players].sort((x, y) => liveScore(y) - liveScore(x));
   return ranked.findIndex((p) => p.id === id) + 1;
 }
 
@@ -2331,6 +2364,7 @@ function drawMeter(k, a, cx, cy, t, q = 1, column = false) {
 // The right panel: who you are aiming at, and everybody else's arena
 // ---------------------------------------------------------------------------
 function drawSide(t, k) {
+  if (L.big) return drawBoard(t, k);
   const st = store.state;
   const M = L.minis;
   const you = st.you || {};
@@ -2374,6 +2408,142 @@ function drawSide(t, k) {
   if (feedH) drawFeed(M.x, M.y + M.h - feedH + 10, M.w, feedH - 10, k);
 }
 
+// 📺 (the Big view) everybody else as a scoreboard instead of their arenas: who is ahead, their hearts, who you are
+// aiming at. Click a row to aim at them (or, once you are out, to watch them). A phone gets a strip of chips.
+function drawBoard(t, k) {
+  const st = store.state;
+  const M = L.minis;
+  const you = st.you || {};
+  const me = player(store.me);
+  let y = M.y;
+  // the target modes, as in the Party view
+  if (!you.spectator && me) {
+    const bh = L.portrait ? 66 : 78;
+    const bw = (M.w - 3 * 10) / 4;
+    TARGETS.forEach((tg, i) => {
+      const bx = M.x + i * (bw + 10);
+      const on = me.targetMode === tg.mode && !me.target;
+      panel(ctx, bx, y, bw, bh, { r: 16, fill: on ? 'rgba(255,77,109,0.45)' : 'rgba(20,10,48,0.72)', line: on ? '#ff4d6d' : 'rgba(255,255,255,0.14)', glow: on ? 'rgba(255,77,109,0.5)' : null });
+      if (L.portrait) {
+        emo(ctx, k, tg.icon, bx + 34, y + bh / 2, 30);
+        text(ctx, tg.name, bx + 58, y + bh / 2 + 1, 20, { align: 'left', color: on ? '#fff' : '#c9bfff' });
+      } else {
+        emo(ctx, k, tg.icon, bx + bw / 2, y + 30, 34);
+        text(ctx, tg.name, bx + bw / 2, y + 62, 17, { color: on ? '#fff' : '#c9bfff', weight: 800 });
+      }
+      hits.push({ x: bx, y, w: bw, h: bh, fn: () => setTarget({ mode: tg.mode }) });
+    });
+    y += bh + 12;
+  }
+  const target = currentTarget(me);
+  const ranked = [...st.players].sort((p, q) => liveScore(q) - liveScore(p));
+  const pick = (p) => () => {
+    if (p.id === store.me) return;
+    if (arena?.alive && !you.spectator) setTarget({ target: me?.target === p.id ? null : p.id });
+    else watching = p.id;
+  };
+  if (L.portrait) {
+    // a phone: a chip for everybody else (face, place, score, hearts), as big as the room allows, then the buttons
+    const BH = 84;
+    drawButtons(M.x, M.y + M.h - BH, M.w, k, BH);
+    const others = ranked.filter((p) => p.id !== store.me);
+    const room = M.y + M.h - BH - 10 - y;
+    let best = null;
+    for (const cols of [3, 4, 6]) {
+      const rows = Math.max(1, Math.ceil(others.length / cols));
+      const cw = (M.w - (cols - 1) * 8) / cols;
+      const ch = Math.min(130, (room - (rows - 1) * 8) / rows);
+      const size = Math.min(cw / 1.9, ch);
+      if (!best || size > best.size) best = { cols, cw, ch, size };
+    }
+    const { cols, cw, ch } = best;
+    others.forEach((p, i) => {
+      const rect = { x: M.x + (i % cols) * (cw + 8), y: y + Math.floor(i / cols) * (ch + 8), w: cw, h: ch };
+      chip(k, rect, p, ranked.indexOf(p) + 1, target === p.id, t);
+      tiles.set(p.id, rect);
+      hits.push({ ...rect, fn: pick(p) });
+    });
+    return;
+  }
+  // a big screen: one row each, best first (you in yellow)
+  const feedH = 236;
+  const rowH = Math.min(84, (M.y + M.h - feedH - y - 24) / Math.max(1, ranked.length) - 6);
+  panel(ctx, M.x, y, M.w, ranked.length * (rowH + 6) + 14, { r: 20 });
+  y += 10;
+  ranked.forEach((p, i) => {
+    const rect = { x: M.x + 8, y, w: M.w - 16, h: rowH };
+    row(k, rect, p, i + 1, target === p.id, p.id === store.me, t);
+    if (p.id !== store.me) {
+      tiles.set(p.id, rect);
+      hits.push({ ...rect, fn: pick(p) });
+    }
+    y += rowH + 6;
+  });
+  drawFeed(M.x, M.y + M.h - feedH + 10, M.w, feedH - 10, k);
+}
+
+// one player's row on the scoreboard: place, face (with hat), name, hearts, score
+function row(k, r, p, place, aimed, mine, t) {
+  const snap = store.minis.get(p.id);
+  const alive = p.alive && (!snap || snap.al);
+  const hover = !mine && pointer.vx >= r.x && pointer.vx <= r.x + r.w && pointer.vy >= r.y && pointer.vy <= r.y + r.h;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(r.x, r.y, r.w, r.h, 14);
+  ctx.fillStyle = mine ? 'rgba(255,225,77,0.2)' : aimed ? 'rgba(255,77,109,0.22)' : hover ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.05)';
+  ctx.fill();
+  if (aimed || mine) {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = aimed ? '#ff4d6d' : '#ffe14d';
+    ctx.stroke();
+  }
+  ctx.restore();
+  const cy = r.y + r.h / 2;
+  const z = Math.max(0.8, Math.min(1.35, r.h / 62)); // (everything grows with the row)
+  const medal = ['🥇', '🥈', '🥉'][place - 1];
+  if (medal) emo(ctx, k, medal, r.x + 28, cy, 30 * z);
+  else text(ctx, String(place), r.x + 28, cy + 1, 24 * z, { color: '#c9bfff' });
+  const hero = R.HEROES[p.hero] || R.HEROES.classic;
+  const face = !alive ? '😵' : snap?.asc ? '🗿' : hero.icon;
+  const fx0 = r.x + 56 + 22 * z;
+  emo(ctx, k, face, fx0, cy + 2, r.h * 0.7, { alpha: alive ? 1 : 0.55 });
+  if (p.hat && R.HATS[p.hat] && alive) emo(ctx, k, R.HATS[p.hat].icon, fx0, cy - r.h * 0.3, r.h * 0.38, { rot: -0.15 });
+  const nx = fx0 + r.h * 0.4 + 6;
+  const sw = 150 * z; // (room for the score)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(nx, r.y, r.x + r.w - sw - nx, r.h);
+  ctx.clip();
+  text(ctx, p.name, nx + 2, cy - (alive && snap ? 9 * z : 0), 22 * z, { align: 'left', color: mine ? '#ffe14d' : alive ? '#fff' : '#8f86b5' });
+  const hs = 19 * z;
+  const nh = Math.min(snap?.mh || 0, 6);
+  if (alive && snap) for (let i = 0; i < nh; i++) emo(ctx, k, i < snap.h ? '❤️' : '🖤', nx + 10 + i * hs, cy + 14 * z, 15 * z, { alpha: i < snap.h ? 1 : 0.4 });
+  for (let i = 0; i < Math.min(p.badges || 0, 4); i++) emo(ctx, k, '⭐', nx + 10 + nh * hs + 8 + i * 17 * z, cy + 14 * z, 14 * z);
+  ctx.restore();
+  text(ctx, liveScore(p).toLocaleString('en-US'), r.x + r.w - 14, cy + 1, 26 * z, { align: 'right', color: mine ? '#ffe14d' : alive ? '#ffd36b' : '#8f86b5' });
+  if (aimed) emo(ctx, k, '🎯', r.x + r.w - sw, cy, 26 * z, { rot: Math.sin(t * 4) * 0.15 });
+}
+
+// (a phone, in the Big view) one player's chip: face, score, hearts
+function chip(k, r, p, place, aimed, t) {
+  const snap = store.minis.get(p.id);
+  const alive = p.alive && (!snap || snap.al);
+  const z = Math.max(0.7, Math.min(1.5, r.h / 90)); // (everything grows with the chip)
+  panel(ctx, r.x, r.y, r.w, r.h, { r: 16, fill: aimed ? 'rgba(255,77,109,0.35)' : 'rgba(20,10,48,0.72)', line: aimed ? '#ff4d6d' : 'rgba(255,255,255,0.14)' });
+  const hero = R.HEROES[p.hero] || R.HEROES.classic;
+  const fx0 = r.x + 14 + r.h * 0.3;
+  emo(ctx, k, !alive ? '😵' : snap?.asc ? '🗿' : hero.icon, fx0, r.y + r.h * 0.42, r.h * 0.52, { alpha: alive ? 1 : 0.55 });
+  if (p.hat && R.HATS[p.hat] && alive) emo(ctx, k, R.HATS[p.hat].icon, fx0, r.y + r.h * 0.14, r.h * 0.28, { rot: -0.15 });
+  if (alive && snap) text(ctx, `❤️${snap.h}`, fx0, r.y + r.h - 16 * z, 20 * z, { color: '#ff9ab0' });
+  else if (!alive) text(ctx, 'OUT', fx0, r.y + r.h - 16 * z, 18 * z, { color: '#8f86b5' });
+  const medal = ['🥇', '🥈', '🥉'][place - 1];
+  if (medal) emo(ctx, k, medal, r.x + r.w - 22 * z, r.y + 24 * z, 30 * z);
+  else text(ctx, `#${place}`, r.x + r.w - 10, r.y + 22 * z, 24 * z, { align: 'right', color: '#c9bfff' });
+  const sc = liveScore(p);
+  text(ctx, sc >= 100000 ? `${Math.floor(sc / 1000)}k` : sc.toLocaleString('en-US'), r.x + r.w - 10, r.y + r.h - 24 * z, 30 * z, { align: 'right', color: alive ? '#ffd36b' : '#8f86b5' });
+  if (aimed) emo(ctx, k, '🎯', r.x + r.w * 0.5, r.y + 24 * z, 26 * z, { rot: Math.sin(t * 4) * 0.15 });
+}
+
 // whom your attacks would go to right now (a guess for the modes that the server decides)
 function currentTarget(me) {
   if (!me) return null;
@@ -2401,23 +2571,28 @@ function fitGrid(n, w, h) {
 }
 
 const EMOTES = ['😂', '😱', '😡', '🥳', '😈', '💩'];
-function drawFeed(x, y, w, h, k) {
-  const st = store.state;
-  // a row of buttons first: emotes, sound, leave
-  const n = EMOTES.length + 2;
+// the row of buttons: emotes, the view, sound, leave (over the kill feed; at the bottom of a phone in the Big view)
+function drawButtons(x, y, w, k, bh) {
+  const n = EMOTES.length + 3;
   const bw = (w - (n - 1) * 8) / n;
   const items = [
     ...EMOTES.map((e) => ({ icon: e, fn: () => send('emote', { emote: e }).catch(() => {}) })),
+    { icon: bigView ? '👥' : '📺', fn: toggleView },
     { icon: S.isMuted() ? '🔇' : '🔊', fn: () => S.setMuted(!S.isMuted()) },
     { icon: '🚪', fn: () => confirm('Leave this match?') && leaveGame() },
   ];
   items.forEach((it, i) => {
     const bx = x + i * (bw + 8);
-    const hover = pointer.vx >= bx && pointer.vx <= bx + bw && pointer.vy >= y && pointer.vy <= y + 56;
-    panel(ctx, bx, y, bw, 56, { r: 14, fill: hover ? 'rgba(255,255,255,0.18)' : 'rgba(20,10,48,0.72)' });
-    emo(ctx, k, it.icon, bx + bw / 2, y + 28, hover ? 38 : 32);
-    hits.push({ x: bx, y, w: bw, h: 56, fn: it.fn });
+    const hover = pointer.vx >= bx && pointer.vx <= bx + bw && pointer.vy >= y && pointer.vy <= y + bh;
+    panel(ctx, bx, y, bw, bh, { r: 14, fill: hover ? 'rgba(255,255,255,0.18)' : 'rgba(20,10,48,0.72)' });
+    emo(ctx, k, it.icon, bx + bw / 2, y + bh / 2, (hover ? 38 : 32) * Math.min(1.4, bh / 56));
+    hits.push({ x: bx, y, w: bw, h: bh, fn: it.fn });
   });
+}
+
+function drawFeed(x, y, w, h, k) {
+  const st = store.state;
+  drawButtons(x, y, w, k, 56);
   y += 66;
   h -= 66;
   panel(ctx, x, y, w, h, { r: 16 });

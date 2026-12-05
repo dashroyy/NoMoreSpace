@@ -581,7 +581,7 @@ function howTo() {
     <p class="hint">🎲 Every game is different: new stage order, new surprises, new boss twists.</p>
     <p class="hint">🕹️ <b>Classic</b>: the simple game. Everybody is Smiley 😀 with one gun: catch 🆙 to power it up, a hit knocks it down (catch it again!). Every button is a 💣. No cards, no shop.</p>
     <p class="hint">💀 <b>Nightmare</b>: Classic as a bullet hell, for experts. Only the glowing dot on Smiley can be hit. ${'❤️'.repeat(R.NIGHTMARE.hearts)} and no healing: beat a boss without a scratch to get one back. Brush past bullets ✨ to earn 💣.</p>
-    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Z strike (rings and parries) · Shift special · X smart bomb · Tab target<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
+    <p class="hint">⌨️ 1 2 3 pick upgrades · Q W E R T Y buy · Space power-up · Z strike (rings and parries) · Shift special · X smart bomb · Tab target · V 📺 Big view<br>Or click somebody's arena to aim at them. Each ⭐ knockout makes your attacks bigger.</p>
   </div>`;
   const close = () => (m.hidden = true);
   $('.x', m).addEventListener('click', close);

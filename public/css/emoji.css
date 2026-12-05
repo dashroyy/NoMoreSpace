@@ -1035,6 +1035,10 @@ body[data-screen='game'] .mute {
   body[data-screen='game'] .game-buttons {
     display: flex;
   }
+  /* (the Big view draws its own row of buttons under the field) */
+  body.big-view[data-screen='game'] .game-buttons {
+    display: none;
+  }
 }
 
 /* this match's twist (lobby), your best score (home and results) */

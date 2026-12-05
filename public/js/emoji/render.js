@@ -232,13 +232,40 @@ export function panel(ctx, x, y, w, h, { r = 22, fill = 'rgba(20,10,48,0.72)', l
 // ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
-export function layout(w, h) {
+// `big`: the Big view, the normal game look: your arena as big as the screen allows, the stage's scenery right
+// across the screen, and the other players as a scoreboard (no little arenas)
+export function layout(w, h, big = false) {
   const portrait = h > w * 1.1;
   const vw = portrait ? 1080 : 1920;
   const vh = portrait ? 1920 : 1080;
   const scale = Math.min(w / vw, h / vh);
   const ox = (w - vw * scale) / 2;
   const oy = (h - vh * scale) / 2;
+  if (portrait && big) {
+    // a phone held upright: the field as wide as it will go, and a tall phone's whole height used (the screen is
+    // made taller to fit it); under the field a strip for the others and the buttons
+    const bvh = Math.max(vh, Math.round((h / w) * vw));
+    const bscale = Math.min(w / vw, h / bvh);
+    const s = Math.min(1040 / AREA.w, (bvh - 146 - 330) / AREA.h);
+    const aw = AREA.w * s;
+    const bottom = 146 + AREA.h * s;
+    return {
+      portrait, big, vw, vh: bvh, scale: bscale, ox: (w - vw * bscale) / 2, oy: (h - bvh * bscale) / 2,
+      arena: { x: (vw - aw) / 2, y: 146, s, w: aw, h: AREA.h * s },
+      hud: { x: 20, y: 10, w: vw - 40, h: 130 },
+      minis: { x: 20, y: bottom + 12, w: vw - 40, h: bvh - bottom - 24, cols: 6 },
+    };
+  }
+  if (big) {
+    const s = 1064 / AREA.h;
+    const aw = AREA.w * s;
+    return {
+      portrait, big, vw, vh, scale, ox, oy,
+      arena: { x: (vw - aw) / 2, y: 8, s, w: aw, h: AREA.h * s },
+      hud: { x: 40, y: 8, w: (vw - aw) / 2 - 80, h: 1064 },
+      minis: { x: (vw + aw) / 2 + 40, y: 8, w: (vw - aw) / 2 - 80, h: 1064, cols: 3 },
+    };
+  }
   if (portrait) {
     const s = Math.min(1000 / AREA.w, 1330 / AREA.h);
     const aw = AREA.w * s;
@@ -637,6 +664,112 @@ function drawAmbient(ctx, k, th, t, speed) {
 }
 const DECOR = Array.from({ length: 7 }, (_, i) => ({ x: ((i * 0.37 + 0.11) % 1) * FIELD.w, y: ((i * 0.61 + 0.2) % 1) * FIELD.h * 1.4, size: 110 + ((i * 53) % 90), z: 0.25 + ((i * 0.29) % 0.5), rot: ((i * 1.7) % 1) - 0.5 }));
 const easeOutBack = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
+
+// ---------------------------------------------------------------------------
+// The Big view: the stage goes right across the screen. The sky is the arena's own (lined up with it, so the field
+// doesn't look like a box), and either side has the stage's scenery and weather as if the world went on: big faint
+// trees, mountains, planets drifting past at their own speed, the same stars and snow and bubbles.
+// ---------------------------------------------------------------------------
+const SIDE_DECOR = Array.from({ length: 5 }, (_, i) => ({ x: 60 + ((i * 0.43 + 0.17) % 1) * 420, y: ((i * 0.57 + 0.1) % 1) * 1500, size: 170 + ((i * 61) % 120), z: 0.3 + ((i * 0.31) % 0.5), rot: ((i * 1.3) % 1) - 0.5 }));
+export function drawWideStage(ctx, k, L, a, round, look, t) {
+  const A = L.arena;
+  const th = themeFor(round, look);
+  const bossy = a && (a.boss || a.phase === 'boss');
+  const x0 = -L.ox / L.scale;
+  const y0 = -L.oy / L.scale;
+  const W = L.vw + (2 * L.ox) / L.scale;
+  const H = L.vh + (2 * L.oy) / L.scale;
+  // the sky, lined up with the arena's
+  const g = ctx.createLinearGradient(0, A.y, 0, A.y + FIELD.h * A.s);
+  g.addColorStop(0, th.top);
+  g.addColorStop(1, th.bottom);
+  ctx.fillStyle = g;
+  ctx.fillRect(x0, y0, W, H);
+  const speed = (a && a.phase === 'break' ? 20 : bossy ? 260 : 120) * 0.6;
+  const sides = L.portrait
+    ? [{ x: x0, y: y0, w: W, h: A.y - y0, flip: false, dt: 11 }, { x: x0, y: A.y + A.h, w: W, h: y0 + H - A.y - A.h, flip: true, dt: 29 }]
+    : [{ x: x0, y: y0, w: A.x - x0, h: H, flip: true, dt: 37 }, { x: A.x + A.w, y: y0, w: x0 + W - A.x - A.w, h: H, flip: false, dt: 71 }];
+  for (const sd of sides) {
+    if (sd.w <= 0 || sd.h <= 0) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sd.x, sd.y, sd.w, sd.h);
+    ctx.clip();
+    // big scenery drifting down, slower than the field's (it is further away)
+    th.decor.forEach((ic, i) => {
+      for (const d of SIDE_DECOR.filter((_, j) => j % th.decor.length === i)) {
+        const span = sd.h + 600;
+        const y = sd.y - 300 + ((d.y + t * speed * d.z * 0.3) % span);
+        const x = sd.flip ? sd.x + sd.w - d.x : sd.x + d.x;
+        emo(ctx, k, ic, x, y, d.size, { alpha: 0.16 + d.z * 0.18, rot: d.rot + Math.sin(t * 0.25 + d.x) * 0.08 });
+      }
+    });
+    // the stars and the weather, as on the field (drawn as a stretch of field running on from the arena's edge,
+    // mirrored on the left, a little further along in time so it doesn't copy the field)
+    const tt = t + sd.dt;
+    const ox = L.portrait ? A.x : sd.flip ? sd.x + sd.w : sd.x;
+    ctx.translate(ox, sd.y);
+    ctx.scale(sd.flip ? -A.s : A.s, A.s);
+    const hF = sd.h / A.s + 40; // (the side's height, in the field's units)
+    ctx.fillStyle = '#fff';
+    for (let rep = L.portrait ? -1 : 0; rep * FIELD.w * A.s < sd.w + FIELD.w * A.s; rep++) {
+      for (const s of FIELD_STARS) {
+        const y = (((s.y / FIELD.h) * hF + tt * speed * s.z) % hF) - 20;
+        ctx.globalAlpha = 0.15 + s.z * 0.4;
+        ctx.fillRect(s.x + rep * FIELD.w, y, 1.2 + s.z * 1.6, 2 + s.z * (bossy ? 10 : 4));
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (!L.portrait) ctx.translate(0, (A.y - sd.y) / A.s); // (the weather lines up with the field's)
+    drawAmbient(ctx, k, th, tt, speed);
+    ctx.restore();
+  }
+  // the stage's glow low down, the whole width; a boss turns the edges red
+  const tg = ctx.createRadialGradient(L.vw / 2, A.y + FIELD.h * A.s * 1.1, 0, L.vw / 2, A.y + FIELD.h * A.s * 1.1, L.vw * 0.6);
+  tg.addColorStop(0, `rgba(${th.glow},0.2)`);
+  tg.addColorStop(1, `rgba(${th.glow},0)`);
+  ctx.fillStyle = tg;
+  ctx.fillRect(x0, y0, W, H);
+  if (bossy) {
+    const vg = ctx.createRadialGradient(L.vw / 2, L.vh / 2, L.vh * 0.35, L.vw / 2, L.vh / 2, L.vw * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(140,0,40,${0.35 + Math.sin(t * 3) * 0.12})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(x0, y0, W, H);
+  }
+  // the sides a touch darker, so the panels on them read easily and the field stands out
+  ctx.fillStyle = 'rgba(8,3,26,0.28)';
+  for (const sd of sides) ctx.fillRect(sd.x, sd.y, sd.w, sd.h);
+}
+
+// (the Big view) the field's edges: two glowing rails in the stage's colour, so you can see where it ends
+export function drawFieldEdges(ctx, L, round, look, t) {
+  const A = L.arena;
+  const th = themeFor(round, look);
+  const fh = FIELD.h * A.s;
+  ctx.save();
+  for (const x of [A.x, A.x + A.w]) {
+    const g = ctx.createLinearGradient(x - 26, 0, x + 26, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.5, 'rgba(0,0,0,0.35)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 26, A.y, 52, A.h);
+    const lg = ctx.createLinearGradient(0, A.y, 0, A.y + fh);
+    lg.addColorStop(0, 'rgba(255,255,255,0)');
+    lg.addColorStop(0.15, th.accent);
+    lg.addColorStop(0.85, th.accent);
+    lg.addColorStop(1, 'rgba(255,255,255,0.2)');
+    ctx.globalAlpha = 0.55 + Math.sin(t * 2) * 0.1;
+    ctx.shadowColor = th.accent;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = lg;
+    ctx.fillRect(x - 2, A.y, 4, A.h);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
 const GEM_COLORS = { gem: '#5ee6ff', gem5: '#b98bff' };
 
 // fx: the renderer's own particles, floating texts and flashes (see Fx below)

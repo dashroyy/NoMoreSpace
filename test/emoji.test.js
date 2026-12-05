@@ -3137,3 +3137,47 @@ test('📒 the Sticker Book: goals to play for, a career that adds up as you pla
   assert.ok(order, 'the wiki lists the bosses');
   assert.deepStrictEqual(order[1].split(',').map(Number).sort((x, y) => x - y), R.ROUNDS.map((_, i) => i));
 });
+
+test('📺 the Big view: the normal game look, your field as big as the screen allows, the scenery edge to edge, a scoreboard', async () => {
+  globalThis.EmojiRules = R;
+  const { layout } = await import(require('url').pathToFileURL(path.join(ROOT, 'public/js/emoji/render.js')).href);
+  const inside = (L, r) => r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= L.vw + 0.5 && r.y + r.h <= L.vh + 0.5;
+  // a big screen: the field taller than in the Party view, still on the screen, the panels either side of it
+  for (const [w, h] of [[1920, 1080], [1600, 900], [1440, 1080], [2560, 1080]]) {
+    const party = layout(w, h);
+    const big = layout(w, h, true);
+    assert.ok(big.big && !party.big);
+    assert.strictEqual(party.arena.s, 1010 / R.AREA.h, 'the Party view is as it was');
+    assert.ok(big.arena.s > party.arena.s, `${w}x${h}: a bigger field`);
+    for (const r of [big.arena, big.hud, big.minis]) assert.ok(inside(big, r), `${w}x${h}: on the screen`);
+    assert.ok(big.hud.x + big.hud.w <= big.arena.x && big.minis.x >= big.arena.x + big.arena.w, 'the panels beside the field');
+  }
+  // a phone held upright: the field as wide as it goes (20% bigger on today's tall phones), a strip for the others
+  for (const [w, h] of [[360, 640], [412, 860], [390, 844], [430, 932]]) {
+    const party = layout(w, h);
+    const big = layout(w, h, true);
+    assert.ok(big.portrait && big.arena.s > party.arena.s, `${w}x${h}: a bigger field`);
+    assert.ok(big.arena.w <= big.vw, 'no wider than the screen');
+    assert.ok(Math.abs(big.vw * big.scale - w) < 1 && big.vh * big.scale <= h + 1, `${w}x${h}: fits the phone`);
+    for (const r of [big.arena, big.hud, big.minis]) assert.ok(inside(big, r), `${w}x${h}: on the screen`);
+    assert.ok(big.minis.y >= big.arena.y + big.arena.h && big.minis.h >= 280, `${w}x${h}: room under the field for the others`);
+    if (h / w > 1.9) assert.ok(big.arena.s >= party.arena.s * 1.19 && big.vh > 1920, `${w}x${h}: a tall phone's height used`);
+  }
+  // the switch: V or the 📺 button, remembered on the device; the scoreboard and the scenery are drawn in it
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'public/emoji.html'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'public/css/emoji.css'), 'utf8');
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  assert.match(game, /let bigView = saved\.get\('view'\) === 'big'/);
+  assert.match(game, /e\.code === 'KeyV'\) toggleView\(\)/);
+  assert.match(game, /L = layout\(w, h, bigView\)/);
+  assert.match(game, /if \(L\.big\) return drawBoard\(t, k\)/);
+  assert.match(game, /if \(L\.big\) drawWideStage\(/);
+  assert.match(game, /function liveScore\(p\)/, 'the scoreboard and your rank go by the scores right now');
+  assert.match(render, /export function drawWideStage\(/);
+  assert.match(render, /export function drawFieldEdges\(/);
+  assert.match(html, /id="view"/);
+  assert.match(css, /body\.big-view\[data-screen='game'\] \.game-buttons/);
+  assert.match(main, /V 📺 Big view/);
+});
