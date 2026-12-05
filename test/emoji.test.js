@@ -3334,6 +3334,40 @@ test('🖥️ Big Screen: Party on a widescreen field, more of everything, the s
   }
   const spread = Array.from({ length: 200 }, () => n.nearX(50));
   assert.ok(Math.min(...spread) < 120 && Math.max(...spread) > R.FIELD.w - 120, '(on the usual field, anywhere, as before)');
+  // ...and so do the gift boxes, and the hands and gifts of a surprise
+  b.player.x = 120;
+  b.pickups = [];
+  b.boxT = 0;
+  b.spawnExtras(0.01);
+  b.runHappening('gifts');
+  b.runHappening('hands');
+  const boxes = b.pickups.filter((k) => k.kind === 'box');
+  const hands = b.pickups.filter((k) => k.kind === 'hand');
+  assert.ok(boxes.length === 4 && hands.length >= 6, `a box, three gifts and the hands (${boxes.length}, ${hands.length})`);
+  assert.ok(b.pickups.every((k) => Math.abs(k.x - 120) <= R.FIELD.w), 'all within reach of you');
+  assert.strictEqual(n.nearC(), R.FIELD.w / 2, '(the usual field: round the middle, as before)');
+  // more of the enemies that fill the field, but no more of the ones that come for you: wherever they start, they all
+  // end up where you are
+  const most = (wide) => {
+    const q = new R.Arena({ hero: 'knight', wide, random: seeded(33) });
+    const qp = R.planRound(3, 0, 0, 2);
+    q.startRound(0, 2, { ...qp, spawns: { ghost: [0.2, 3, 2], poo: [0.2, 3, 1] }, boss: { ...qp.boss, mods: [] } });
+    q.enemies = [];
+    q.happenings = [];
+    const top = { ghost: 0, poo: 0 };
+    for (let i = 0; i < 60 * 8; i++) {
+      q.player.inv = 1e9;
+      q.update(1 / 60, { x: q.F.w / 2, y: q.F.h * 0.85 });
+      q.drain();
+      for (const kind in top) top[kind] = Math.max(top[kind], q.enemies.filter((e) => e.kind === kind && !e.sent).length);
+    }
+    return top;
+  };
+  const mw = most(true);
+  const mn = most(false);
+  assert.ok(mw.poo > mn.poo, `more poos (${mw.poo} vs ${mn.poo})`);
+  assert.ok(mw.ghost <= Math.round(3 * R.WIDE.hunt) && R.WIDE.hunt < R.WIDE.spawn, `not more ghosts than that (${mw.ghost} vs ${mn.ghost})`);
+  assert.ok(['ghost', 'aub', 'bee', 'butterfly'].every((kind) => R.HUNTERS.has(kind)) && !R.HUNTERS.has('poo') && !R.HUNTERS.has('germ'));
   // poos wander and butterflies swoop in no faster than on the usual field (they used to cross the wide one in the same
   // time, so twice as fast), and the usual field's butterflies still come in from its edges
   const quickest = (wide, kind) => {
@@ -3382,6 +3416,16 @@ test('🖥️ Big Screen: Party on a widescreen field, more of everything, the s
     if (fin.boss && !fin.boss.entering) far = Math.max(far, Math.abs(fin.boss.x - fin.player.x));
   }
   assert.ok(far > 300 && far < R.FIELD.w * 1.4, `it stays near you (at most ${Math.round(far)} px away)`);
+  // ...and, as you can't keep under it as much on the wide field, it has a little less health (the other bosses don't)
+  const bossHp = (wide, stage) => {
+    const q = new R.Arena({ hero: 'knight', wide, random: seeded(9) });
+    const qp = R.planRound(3, stage, stage, stage);
+    q.startRound(stage, stage, { ...qp, boss: { ...qp.boss, mods: [] } });
+    q.startBoss();
+    return q.boss.maxHp;
+  };
+  assert.ok(R.WIDE.finalHp < 1 && Math.abs(bossHp(true, 5) - bossHp(false, 5) * R.WIDE.finalHp) <= 1, `the Aubergine: ${bossHp(true, 5)} vs ${bossHp(false, 5)}`);
+  assert.strictEqual(bossHp(true, 4), bossHp(false, 4), '(another boss: as tough as on the usual field)');
   // the break's cards are bigger (there is the room), and still on the field
   b.cards = [{ kind: 'weapon', id: 'beam' }, { kind: 'weapon', id: 'zap' }, { kind: 'weapon', id: 'heart' }];
   b.phase = 'break';

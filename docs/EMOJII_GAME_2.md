@@ -456,27 +456,34 @@ bosses), on a field nearly three times as wide.
 - **The field** (rules.js `WIDE_FIELD`: 1744 × 860, the normal one is 640 × 860; `arena.F` / `arena.A` are the field
   and area each arena uses, `arena.wf` how much wider). Everything that spreads across the screen spreads across this
   one: `many(n)` doubles the crowd (`WIDE.spawn`), `fill(n)` scales rows of rain, meteors and coins to the width, and
-  `rowXs(n, gap)` centres rows (rockslides, invaders, gifts). Bosses sway further, as fast across the screen as usual
+  `rowXs(n, gap, cx)` centres rows (rockslides, invaders). The enemies that come for you (`HUNTERS`: ghosts,
+  aubergines, bees, butterflies, UFOs, snowmen) are not doubled (`WIDE.hunt`): wherever they start, they all end up
+  where you are. Bosses sway further, as fast across the screen as usual
   (`WIDE.sway`, `WIDE.swayRate`), and hop sideways (`WIDE.hop`). The shop is a centred bay of wider slots
   (`WIDE.shopW`) and you can fly down beside it. The break's cards are 35% bigger (`WIDE.cards`).
-- **Things meant for you stay within reach** (`nearX`: within a normal field's width of you): high-five hands, the
-  Smiley's High Five Frenzy, shrines. **Nothing moves faster for the wider field**: poos wander to a spot near where
+- **Things meant for you stay within reach** (`nearX`: within a normal field's width of you, `nearC` its middle):
+  high-five hands, the Smiley's High Five Frenzy, shrines, gift boxes, and the hands and gifts of a surprise. **Nothing moves faster for the wider field**: poos wander to a spot near where
   they are (`roamX`; they used to cross the whole width in the same time, twice as fast), and a butterfly squadron
   swoops in from the sky as far from its formation as on the normal field (it came from the far edge, twice as fast).
   The Sweaty Aubergine comes back your way once it is more than `WIDE.leash` normal fields away.
-- **A heart more** to start with (`WIDE.hearts`).
+- **A heart more** to start with (`WIDE.hearts`), and **the Sweaty Aubergine has 85% of its health**
+  (`WIDE.finalHp`): your gun fires straight up, and on the wide field you can't keep under it as much.
 - **The screen** (render.js `layout(w, h, big, wide)`, `useField(true)`): the field fills the window edge to edge;
   no frame, no stage around it. The HUD floats on glass panels over the field (game.js `drawHudWide`): the stage and
   clock top middle; your score, multiplier, rank and kit top left; hearts, coins and level bottom left; power-up,
   special and streak/bombs bottom right (hidden once you are out). Top right (`drawBoardWide`): the buttons, whom you
-  aim at, a slim scoreboard of eight (you always on it) and the latest knockouts. The boss bar is centred under the
+  aim at, a slim scoreboard of eight (you always on it) and the latest knockouts; it fades right down while the boss,
+  or you, are behind it (`boardAlpha`). The boss bar is centred under the
   stage pill. Loot and sticker cards pop up at the right. On a phone held upright it falls back to the 📺 Big view
   layout. The 📺 view switch is hidden in this mode.
 - **Robots** play it the same (brain.js reads `a.F`). Snapshots carry more enemies (`many(26)`, the server allows 160).
 - **Balance** (robot runs, Full, 160 games each): at first 2.6 of 8 robots ascended, against 5.1 in Party. Most of it
   was the quirks above (the speeding poos alone knocked out 6% in the Warm-up); then the extra heart. Now 4.1 against
-  5.2, with rounds 1-5 the same as Party; the final boss is still a little harder (robots bump into the Aubergine
-  more). Tried and dropped: fewer enemies (1.4-1.6×: no better once the quirks were fixed), forming a boss's
+  5.2, with rounds 1-5 the same as Party. The final boss was still harder: robots ran from its chasing aubergines
+  across the wide field, away from under it, so its fight lasted longer and more ran out of time. With 85% of its
+  health it lasts as long as in Party: now Full 4.9 against 5.2, Quick 5.4 against 5.4. Not doubling the hunters
+  took about a fifth off the hits in their waves. Tried and dropped: fencing the Aubergine's dashes into the middle
+  of the screen (robots ended up further from it), and earlier: fewer enemies (1.4-1.6×: no better once the quirks were fixed), forming a boss's
   butterflies up around the boss (they dived on you from straight overhead: twice the knockouts), the Aubergine
   coming back across the sky rather than at you (no change). `sim_bal.js` takes the mode `wide` and other knobs as
   `wide~spawn:2,hearts:1` (any `R.WIDE` key).

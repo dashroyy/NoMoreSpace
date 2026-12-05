@@ -2900,6 +2900,26 @@ function drawHudWide(t, k) {
 // (🖥️ Big Screen) everybody else, top right: the buttons, whom you aim at, then a slim scoreboard (the best seven,
 // and you); under it, knockouts from the last few seconds
 const BOARD_ROWS = 8;
+// (it lies over the field, so it fades right down while the boss, or you, are behind it: last frame's box)
+const boardBox = { x: 0, y: 0, w: 0, h: 0 };
+let boardFade = 1;
+let boardT = 0;
+function boardAlpha(t) {
+  const dt = Math.min(0.1, Math.max(0, t - boardT));
+  boardT = t;
+  const A = L.arena;
+  const B = boardBox;
+  const behind = (fx, fy, r) => {
+    const cx = A.x + fx * A.s;
+    const cy = A.y + fy * A.s;
+    const cr = r * A.s;
+    return cx + cr > B.x && cx - cr < B.x + B.w && cy + cr > B.y && cy - cr < B.y + B.h;
+  };
+  const a = arena;
+  const under = !!a && a.alive && ((a.boss && a.boss.hp > 0 && behind(a.boss.x, a.boss.y, (a.boss.def?.size || 150) * 0.42)) || behind(a.player.x, a.player.y, 34));
+  boardFade += ((under ? 0.18 : 1) - boardFade) * Math.min(1, dt * 9);
+  return boardFade;
+}
 function drawBoardWide(t, k) {
   const st = store.state;
   const A = L.arena;
@@ -2908,6 +2928,8 @@ function drawBoardWide(t, k) {
   const w = 400;
   const x = A.x + A.w - 14 - w;
   let y = A.y + 10;
+  const fade = boardAlpha(t);
+  ctx.globalAlpha = fade;
   drawButtons(x, y, w, k, 46);
   y += 56;
   if (!you.spectator && me) {
@@ -2948,6 +2970,7 @@ function drawBoardWide(t, k) {
   }
   // (the rest, out of sight: their attacks still fly in from the edge of the board)
   for (const p of ranked) if (!tiles.has(p.id) && p.id !== store.me) tiles.set(p.id, { x, y: y - rowH, w, h: rowH });
+  Object.assign(boardBox, { x, y: A.y + 10, w, h: y - A.y - 10 });
   // knockouts, fading after a few seconds
   const now = serverNow();
   const recent = (st.feed || []).filter((f) => f.t && now - f.t < 8000).slice(-3).reverse();
@@ -2955,8 +2978,7 @@ function drawBoardWide(t, k) {
   recent.forEach((f) => {
     const from = player(f.from);
     const to = player(f.to);
-    const fade = Math.min(1, (8000 - (now - f.t)) / 1500);
-    ctx.globalAlpha = fade;
+    ctx.globalAlpha = fade * Math.min(1, (8000 - (now - f.t)) / 1500);
     panel(ctx, x, y, w, 40, { r: 14, fill: GLASS });
     if (f.kind === 'ko') {
       if (from) text(ctx, from.name, x + 16, y + 21, 18, { align: 'left', color: from.id === store.me ? '#ffe14d' : '#fff' });
@@ -2967,9 +2989,9 @@ function drawBoardWide(t, k) {
       emo(ctx, k, '🏆', x + w / 2, y + 20, 22);
       text(ctx, 'boss down', x + w - 16, y + 21, 16, { align: 'right', color: '#7dffb0', weight: 700 });
     }
-    ctx.globalAlpha = 1;
     y += 46;
   });
+  ctx.globalAlpha = 1;
 }
 
 export function leaveGame() {

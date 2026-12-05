@@ -25,14 +25,20 @@
   const WIDE_AREA = { w: WIDE_FIELD.w, h: WIDE_FIELD.h + DOCK_H };
   const WIDE = {
     spawn: 2, // enemies on screen at once (and in a group), times this
+    hunt: 1, // ...but the ones that come for you (HUNTERS), only this many times: wherever they start, they all end up
+    // where you are, so twice as many of them was twice the danger (robot runs: about a fifth fewer hits in their waves)
     hearts: 1, // hearts more to start with (robot runs: even with the field's quirks fixed, many fewer won than in Party)
     shopW: 150, // each shop item's width (the shop is centred in the strip)
     sway: 420, // how far a swaying boss strays from the middle, at most
     swayRate: 1.75, // ...and it sways this much slower (as quick across the screen as on the normal field)
     hop: 400, // how far a hopping boss hops, at most
     leash: 0.6, // the Sweaty Aubergine turns back your way once it is this many normal fields' widths from you
+    finalHp: 0.85, // ...and has this much of its health (you can't keep under it as much: robot runs, its fight lasted
+    // as long as in Party, and as many won it)
     cards: 1.35, // the break's upgrade cards, this much bigger
   };
+  // enemies that come for you (chase you, dive or aim at you), rather than fill the field
+  const HUNTERS = new Set(['ghost', 'aub', 'bee', 'butterfly', 'ufo', 'snowman']);
   const PLAYER ={ r: 14, size: 58, hearts: 4, maxHearts: 8 };
   const DOCK_LIMIT = 5; // seconds you can stay docked before being pushed back out
   const BUY_HOLD = 0.2; // seconds to hover over a shop item to buy it (quick, so it works mid-fight)
@@ -1017,8 +1023,13 @@
     // normal field's width of you, so it is as easy to reach as usual
     nearX(m = 50) {
       if (!this.wide) return this.rand(m, this.F.w - m);
-      const c = clamp(this.player.x, FIELD.w / 2, this.F.w - FIELD.w / 2);
+      const c = this.nearC();
       return this.rand(c - FIELD.w / 2 + m, c + FIELD.w / 2 - m);
+    }
+
+    // the middle of that stretch (the middle of the field, on the normal one)
+    nearC() {
+      return this.wide ? clamp(this.player.x, FIELD.w / 2, this.F.w - FIELD.w / 2) : this.F.w / 2;
     }
 
     // where a wanderer (a poo) heads next; on 🖥️ Big Screen, somewhere not much more than half a normal field's width
@@ -1028,9 +1039,9 @@
       return this.rand(Math.max(m, x - FIELD.w * 0.6), Math.min(this.F.w - m, x + FIELD.w * 0.6));
     }
 
-    // n places in a row across the middle of the field, `gap` apart
-    rowXs(n, gap) {
-      const x0 = this.F.w / 2 - ((n - 1) * gap) / 2;
+    // n places in a row across the middle of the field (or round `cx`), `gap` apart
+    rowXs(n, gap, cx = this.F.w / 2) {
+      const x0 = cx - ((n - 1) * gap) / 2;
       return Array.from({ length: n }, (_, i) => x0 + i * gap);
     }
 
@@ -1244,7 +1255,7 @@
       const bossTier = this.classic ? Math.min(this.tier, CLASSIC.tierMax) : this.tier;
       const hp = this.classic
         ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05) * (this.nightmare && def.final ? NIGHTMARE.finalHp : 1))
-        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.2 : 1));
+        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.2 : 1) * (this.wide && def.final ? WIDE.finalHp : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: this.F.w / 2, y: -def.size, tx: this.F.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
@@ -2186,8 +2197,10 @@
     spawner(dt) {
       const spawns = (this.plan && this.plan.spawns) || ROUNDS[this.round].spawns;
       for (const [kind, [every, max0, group0]] of Object.entries(spawns)) {
-        const max = this.many(max0); // (🖥️ Big Screen: more of them at once, to fill the width)
-        const group = this.many(group0);
+        // (🖥️ Big Screen: more of them at once, to fill the width; not more of the ones that come for you)
+        const k = !this.wide ? 1 : HUNTERS.has(kind) ? WIDE.hunt : WIDE.spawn;
+        const max = Math.round(max0 * k);
+        const group = Math.max(1, Math.round(group0 * k));
         this.spawnT[kind] = (this.spawnT[kind] ?? every * this.rand(0.3, 1)) - dt;
         if (this.spawnT[kind] > 0) continue;
         this.spawnT[kind] = every * this.rand(0.8, 1.2);
@@ -2224,7 +2237,7 @@
       this.boxT -= dt * (1 + (this.passives.luck || 0) * 0.25) * (this.mutator === 'gifts' ? 3 : 1);
       if (this.boxT <= 0) {
         this.boxT = this.rand(15, 21);
-        this.pickups.push({ id: this.nextId++, kind: 'box', x: this.rand(60, this.F.w - 60), y: -20, vx: 0, vy: 70, t: 0, life: 14 });
+        this.pickups.push({ id: this.nextId++, kind: 'box', x: this.nearX(60), y: -20, vx: 0, vy: 70, t: 0, life: 14 });
       }
     }
 
@@ -2232,9 +2245,9 @@
     runHappening(id) {
       const p = this.player;
       if (id === 'storm') for (let i = 0; i < this.fill(18); i++) this.spawn('germ', { x: this.rand(30, this.F.w - 30), y: -20 - i * 28 });
-      else if (id === 'hands') for (let i = 0; i < this.many(6); i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.rand(60, this.F.w - 60), y: this.rand(220, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 7 });
+      else if (id === 'hands') for (let i = 0; i < 6; i++) this.pickups.push({ id: this.nextId++, kind: 'hand', x: this.nearX(60), y: this.rand(220, this.F.h - 80), vx: 0, vy: 0, t: 0, life: 7 });
       else if (id === 'coins') for (let i = 0; i < this.fill(20); i++) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: this.rand(30, this.F.w - 30), y: -20 - this.rand(0, 200), vx: 0, vy: 140, t: 0, life: 12 });
-      else if (id === 'gifts') for (const x of this.rowXs(3, 200 * this.wf)) this.pickups.push({ id: this.nextId++, kind: 'box', x, y: -20, vx: 0, vy: 70, t: 0, life: 14 });
+      else if (id === 'gifts') for (const x of this.rowXs(3, 200, this.nearC())) this.pickups.push({ id: this.nextId++, kind: 'box', x, y: -20, vx: 0, vy: 70, t: 0, life: 14 });
       else if (id === 'golden') this.goldenUntil = this.t + 8;
       else if (id === 'squadron') {
         this.spawnFormation(5);
@@ -4732,7 +4745,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
+    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
