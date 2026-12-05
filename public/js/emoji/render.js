@@ -264,6 +264,7 @@ export const THEMES = [
   { top: '#03050c', bottom: '#151a2e', glow: '160,180,255', accent: '#b9c4ff', decor: ['🌑', '🪐', '☄️', '🌕'], ambient: 'dust' }, // Asteroid Belt
   { top: '#3d1200', bottom: '#7a3a00', glow: '255,200,80', accent: '#ffc23c', decor: ['☀️', '🔥', '🌋', '☄️'], ambient: 'embers', flash: 'flare' }, // Solar Storm
   { top: '#0b6a86', bottom: '#041a33', glow: '90,230,255', accent: '#4fe3d0', decor: ['🐠', '🐚', '🐟', '🪸'], ambient: 'sea' }, // Deep Dive
+  { top: '#0d1f4a', bottom: '#6a93c4', glow: '200,235,255', accent: '#bfe6ff', decor: ['🌲', '🏔️', '🎄', '🌲'], ambient: 'snow' }, // Snow Day
 ];
 const hash = (i) => {
   const x = Math.sin(i * 12.9898) * 43758.5453;
@@ -362,10 +363,78 @@ function drawBeats(ctx, a, t) {
 }
 
 // the stage's weather: drawn from the time alone (no state), so it costs nothing to keep
+// 🌨️ how hard the wind blows right now, and how far it has blown the snow so far (kept between frames)
+const WIND = { now: 0, pos: 0, last: 0 };
+function blow(a, t) {
+  const dt = Math.min(0.1, Math.max(0, t - WIND.last));
+  WIND.last = t;
+  WIND.now += ((a.wind || 0) - WIND.now) * Math.min(1, dt * 6);
+  WIND.pos += WIND.now * dt * 420;
+}
+
 function drawAmbient(ctx, k, th, t, speed) {
   const kind = th.ambient;
   if (!kind) return;
   ctx.save();
+  if (kind === 'snow') {
+    // a frosty night: the northern lights rippling across the top, snow falling (blown sideways in a blizzard) and
+    // drifts of snow along the bottom
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const rgb = ['90,255,170', '120,200,255', '255,120,220'][i];
+      const y0 = 60 + i * 46;
+      ctx.beginPath();
+      for (let x = -20; x <= FIELD.w + 20; x += 20) {
+        const y = y0 + Math.sin(x * 0.012 + t * (0.35 + i * 0.12) + i * 2) * 28 + Math.sin(x * 0.031 - t * 0.5) * 10;
+        if (x === -20) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      for (let x = FIELD.w + 20; x >= -20; x -= 20) {
+        const y = y0 + 70 + Math.sin(x * 0.012 + t * (0.35 + i * 0.12) + i * 2) * 28 + Math.sin(x * 0.02 + t * 0.4) * 16;
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, y0 - 30, 0, y0 + 110);
+      const al = 0.1 + 0.05 * Math.sin(t * 0.8 + i * 1.7);
+      g.addColorStop(0, `rgba(${rgb},0)`);
+      g.addColorStop(0.35, `rgba(${rgb},${al})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // snowflakes: three layers, the near ones bigger and quicker
+    const lean = WIND.now * 0.9;
+    for (let i = 0; i < 54; i++) {
+      const layer = i % 3;
+      const fall = 30 + layer * 26 + hash(i + 80) * 20;
+      const y = (hash(i + 81) * FIELD.h + t * fall) % (FIELD.h + 20) - 10;
+      const x = (((hash(i + 82) * FIELD.w + Math.sin(t * 0.9 + i) * 16 + WIND.pos * (0.6 + layer * 0.4)) % FIELD.w) + FIELD.w) % FIELD.w;
+      const r = 1.2 + layer * 1.1 + hash(i + 83);
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + layer * 0.2})`;
+      if (Math.abs(lean) > 0.15) {
+        // (in a blizzard they streak along)
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = r;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - lean * (12 + layer * 10), y - 3);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // drifts along the bottom
+    ctx.fillStyle = 'rgba(235,245,255,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(0, FIELD.h);
+    for (let x = 0; x <= FIELD.w; x += 16) ctx.lineTo(x, FIELD.h - 22 - Math.sin(x * 0.02 + 1.3) * 10 - Math.sin(x * 0.051) * 6);
+    ctx.lineTo(FIELD.w, FIELD.h);
+    ctx.closePath();
+    ctx.fill();
+  }
   if (kind === 'bubbles') {
     for (let i = 0; i < 16; i++) {
       const y = FIELD.h - ((hash(i) * FIELD.h + t * (30 + hash(i + 9) * 30)) % (FIELD.h + 40));
@@ -555,7 +624,7 @@ function hueShift(c, deg) {
   hueCache.set(key, out);
   return out;
 }
-const WEATHERS = [[null, 'sparkles', 'petals'], ['bubbles', 'bubbles', 'drops'], ['scan', 'dust', 'sparkles'], ['sparkles', 'petals', 'bubbles'], ['embers', 'dust', 'drops'], ['drops', 'sparkles', 'bubbles'], ['petals', 'sparkles', 'bubbles'], ['dust', 'sparkles', 'embers'], ['embers', 'dust', 'sparkles'], ['sea']];
+const WEATHERS = [[null, 'sparkles', 'petals'], ['bubbles', 'bubbles', 'drops'], ['scan', 'dust', 'sparkles'], ['sparkles', 'petals', 'bubbles'], ['embers', 'dust', 'drops'], ['drops', 'sparkles', 'bubbles'], ['petals', 'sparkles', 'bubbles'], ['dust', 'sparkles', 'embers'], ['embers', 'dust', 'sparkles'], ['sea'], ['snow']];
 const lookCache = new Map();
 export function themeFor(round, look) {
   const th = THEMES[round] || THEMES[0];
@@ -625,6 +694,7 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.fillRect(s.x, y, 1.2 + s.z * 1.6, 2 + s.z * (bossy ? 10 : 4) + warp * 90 * s.z);
   }
   ctx.globalAlpha = 1;
+  blow(a, t);
   drawAmbient(ctx, k, th, t, speed);
   // the theme's glow, low down
   const tg = ctx.createRadialGradient(FIELD.w / 2, FIELD.h * 1.1, 0, FIELD.w / 2, FIELD.h * 1.1, FIELD.h * 0.8);
@@ -744,6 +814,66 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.restore();
     }
     if (e.kind === 'aub') sx = Math.cos(e.ang || 0) < 0 ? -1 : 1;
+    if (e.kind === 'snowman') {
+      // ⛄ it leans back to throw, then follows through
+      const wind = e.stage === 'stand' ? Math.max(0, 0.4 - e.lobT) / 0.4 : 0;
+      rot = -wind * 0.32 + Math.sin(t * 2 + e.id) * 0.04;
+      sy = 1 + Math.sin(t * 3 + e.id) * 0.03;
+    }
+    if (e.kind === 'flake') rot = e.rot || 0;
+    if (e.kind === 'penguin') {
+      if (e.stage === 'aim' || e.stage === 'slide') {
+        // 🟡 its lane, right across the screen, chevrons running the way it will slide
+        const h = e.r + 16;
+        const f = e.stage === 'aim' ? 1 - Math.max(0, e.aimT) / R.PENGUIN.warn : 1;
+        ctx.save();
+        const x0 = e.dir > 0 ? e.x : 0;
+        const x1 = e.dir > 0 ? FIELD.w : e.x;
+        ctx.fillStyle = `rgba(${WARN_RGB},${e.stage === 'slide' ? 0.08 : 0.08 + 0.14 * f})`;
+        ctx.fillRect(x0, e.y - h, x1 - x0, h * 2);
+        if (e.stage === 'aim') {
+          ctx.strokeStyle = `rgba(${WARN_RGB},${0.55 + 0.4 * Math.abs(Math.sin(t * 18))})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([14, 10]);
+          ctx.lineDashOffset = -t * 160 * e.dir;
+          for (const yy of [e.y - h, e.y + h]) {
+            ctx.beginPath();
+            ctx.moveTo(x0, yy);
+            ctx.lineTo(x1, yy);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+          ctx.fillStyle = `rgba(${WARN_RGB},${0.5 + 0.4 * f})`;
+          for (let i = 0; i < 5; i++) {
+            const cx = e.x + e.dir * (70 + ((i * 110 + t * 260) % 550));
+            if (cx < -20 || cx > FIELD.w + 20) continue;
+            ctx.beginPath();
+            ctx.moveTo(cx + e.dir * 14, e.y);
+            ctx.lineTo(cx - e.dir * 6, e.y - 14);
+            ctx.lineTo(cx - e.dir * 6, e.y + 14);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      if (e.stage === 'slide') {
+        // on its belly, head first, kicking up snow
+        rot = (e.dir > 0 ? 1 : -1) * Math.PI / 2;
+        ctx.save();
+        ctx.fillStyle = 'rgba(240,250,255,0.55)';
+        for (let i = 0; i < 6; i++) {
+          const d = 18 + i * 12 + ((t * 300 + i * 37) % 12);
+          ctx.beginPath();
+          ctx.arc(e.x - e.dir * d, e.y + 6 + Math.sin(t * 40 + i) * 4, 6 - i * 0.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (e.stage === 'aim') {
+        rot = Math.sin(t * 36) * 0.08;
+        sy = 1 - 0.08 * Math.abs(Math.sin(t * 9));
+      } else rot = Math.sin(t * 14 + e.id) * 0.16; // (a waddle)
+    }
     if (e.kind === 'puffer') {
       // 🐡 swells as it puffs up, shivering; 🟡 a yellow ring closes in on it: when it touches, it bursts
       const g = e.r / (e.r0 || e.r);
@@ -828,8 +958,21 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
       ctx.fill();
       ctx.restore();
     }
+    if (e.kind === 'flake') {
+      // ❄️ it doesn't hurt (no red outline): it only chills you; a soft icy glow instead
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const hg = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, size * 0.75);
+      hg.addColorStop(0, 'rgba(190,235,255,0.35)');
+      hg.addColorStop(1, 'rgba(190,235,255,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, size * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     // 🔴 touching it hurts: a red outline, breathing
-    emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy, ring: DANGER, ringA: 0.75 + 0.25 * Math.sin(t * 6 + e.id) });
+    emo(ctx, k, def.icon, e.x, e.y, size, { rot, sx, sy, ring: e.kind === 'flake' ? null : DANGER, ringA: 0.75 + 0.25 * Math.sin(t * 6 + e.id) });
     if (e.elite) emo(ctx, k, '👑', e.x, e.y - size * 0.55, size * 0.38, { rot: Math.sin(t * 4 + e.id) * 0.15 });
     if (e.minion) emo(ctx, k, '💦', e.x + size * 0.38 * sx, e.y - size * 0.3 + ((t * 40 + e.id * 7) % 18), 20, { alpha: 0.9 });
     if (e.flash > 0) {
@@ -1268,8 +1411,58 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
   // enemy fire: hot glowing orbs (or a thrown pie, balloon, ball of yarn...). 🔴 Every one wears the red outline;
   // its own colour (frost blue, splitting orange...) is inside
   for (const f of a.foes) {
+    if (f.lob) {
+      drawLob(ctx, f, t);
+      continue;
+    }
     if (f.pink) {
       drawPink(ctx, k, a, f, t);
+      continue;
+    }
+    if (f.shard) {
+      // an icy shard from a splat, point first (🔴 outlined)
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(Math.atan2(f.vy, f.vx));
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.fillStyle = '#dff6ff';
+      ctx.strokeStyle = DANGER;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    if (f.roll) {
+      // an avalanche's snowball, rolling and growing (🔴 outlined)
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.fillStyle = 'rgba(0,20,60,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(0, f.r * 0.9, f.r * 0.9, f.r * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.rotate(f.y / Math.max(8, f.r));
+      const g = ctx.createRadialGradient(-f.r * 0.35, -f.r * 0.35, 1, 0, 0, f.r);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(1, '#bcd8f0');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = `rgba(${DANGER_RGB},${0.8 + 0.2 * Math.sin(t * 8)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(150,185,220,0.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.r * 0.55, 0.3, 1.9);
+      ctx.stroke();
+      ctx.restore();
       continue;
     }
     // (Nightmare) 🟡 a bloom bullet that has stopped flashes yellow: it is about to fire at you
@@ -1361,9 +1554,32 @@ export function drawArena(ctx, k, a, fx, t, opts = {}) {
     ctx.drawImage(o, f.x - ow / 2, f.y - ow / 2, ow, ow);
   }
 
+  // ---- ☃️🛷 friendly snowballs and presents, and the sleigh ----
+  for (const L of a.lobs || []) drawFriendlyLob(ctx, k, L, t);
+  if (a.sleigh) drawSleigh(ctx, k, a.sleigh, t);
+
   // ---- you ----
   const onCards = a.phase === 'break' && a.cards;
   if (a.alive && !onCards) drawPlayer(ctx, k, a, t);
+  if (a.alive && !onCards && a.relics && a.relics.buddy) {
+    // ☃️ the Snow Buddy, riding along beside you
+    const at = a.buddySpot();
+    const throwing = (a.buddyT ?? 1) > R.BUDDY.every - 0.2;
+    emo(ctx, k, '☃️', at.x, at.y + Math.sin(t * 5) * 3, 34, { rot: throwing ? -0.3 : Math.sin(t * 3) * 0.08 });
+  }
+  if (a.alive && a.effects && a.effects.chill && !(a.relics && a.relics.skates)) {
+    // ❄️ chilled: frost round you, and a snowflake circling
+    const p = a.player;
+    ctx.save();
+    ctx.strokeStyle = `rgba(190,235,255,${0.35 + 0.25 * Math.sin(t * 10)})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    emo(ctx, k, '❄️', p.x + Math.cos(t * 4) * 34, p.y + Math.sin(t * 4) * 34, 18);
+  }
 
   // ---- ⚡ the timing game's beat rings ----
   if (a.beats && a.beats.length && a.alive) drawBeats(ctx, a, t);
@@ -1838,6 +2054,72 @@ function drawBeams(ctx, k, a, t) {
         }
       }
       ctx.restore();
+    } else if (bm.kind === 'avalanche') {
+      if (live) continue;
+      // 🟡 snowballs are about to roll down here: a bouncing yellow arrow at the top, a glow down the column
+      const f = bm.t / bm.warn;
+      ctx.save();
+      for (const x of bm.xs) {
+        // (below the boss's health bar, where you can see it)
+        const g = ctx.createLinearGradient(0, 80, 0, 380);
+        g.addColorStop(0, `rgba(${WARN_RGB},${0.25 * f})`);
+        g.addColorStop(1, `rgba(${WARN_RGB},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 20, 80, 40, 300);
+        const y = 100 + Math.abs(Math.sin(t * 12)) * 10;
+        ctx.fillStyle = `rgba(${WARN_RGB},${0.65 + 0.35 * Math.abs(Math.sin(t * 20))})`;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 30);
+        ctx.lineTo(x + 17, y + 10);
+        ctx.lineTo(x + 7, y + 10);
+        ctx.lineTo(x + 7, y - 6);
+        ctx.lineTo(x - 7, y - 6);
+        ctx.lineTo(x - 7, y + 10);
+        ctx.lineTo(x - 17, y + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (bm.kind === 'gust') {
+      // 🌨️ a blizzard: 🟡 first, big yellow arrows down the side it will blow from; then streaks of wind across
+      ctx.save();
+      if (!live) {
+        const f = bm.t / bm.warn;
+        const x = bm.dir > 0 ? 34 : FIELD.w - 34;
+        ctx.fillStyle = `rgba(${WARN_RGB},${0.12 * f})`;
+        ctx.fillRect(bm.dir > 0 ? 0 : FIELD.w - 90, 0, 90, FIELD.h);
+        ctx.fillStyle = `rgba(${WARN_RGB},${0.55 + 0.4 * Math.abs(Math.sin(t * 14))})`;
+        for (let i = 0; i < 6; i++) {
+          const y = 90 + i * 140;
+          const cx = x + bm.dir * (((t * 90) % 30) - 15);
+          ctx.beginPath();
+          ctx.moveTo(cx + bm.dir * 26, y);
+          ctx.lineTo(cx - bm.dir * 12, y - 26);
+          ctx.lineTo(cx - bm.dir * 12, y - 10);
+          ctx.lineTo(cx - bm.dir * 30, y - 10);
+          ctx.lineTo(cx - bm.dir * 30, y + 10);
+          ctx.lineTo(cx - bm.dir * 12, y + 10);
+          ctx.lineTo(cx - bm.dir * 12, y + 26);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        const w = Math.abs(WIND.now);
+        ctx.strokeStyle = `rgba(235,248,255,${0.28 * w})`;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 22; i++) {
+          const y = hash(i + 120) * FIELD.h;
+          const len = 60 + hash(i + 121) * 110;
+          const sp = 900 + hash(i + 122) * 500;
+          const x = bm.dir > 0 ? ((hash(i + 123) * (FIELD.w + 300) + t * sp) % (FIELD.w + 300)) - 150 : FIELD.w + 150 - ((hash(i + 123) * (FIELD.w + 300) + t * sp) % (FIELD.w + 300));
+          ctx.lineWidth = 2 + hash(i + 124) * 3;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(x - bm.dir * len * 0.5, y + 6, x - bm.dir * len, y + Math.sin(t * 3 + i) * 8);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
     } else if (bm.kind === 'rise') {
       if (live) continue;
       // 🟡 bubbles are about to come up here: a bouncing yellow arrow at the bottom, a glow up the column
@@ -1905,6 +2187,114 @@ function drawBeams(ctx, k, a, t) {
   }
   const b = a.boss;
   if (b && b.lunge) drawLunge(ctx, b, t);
+}
+
+// ⛄ a lobbed snowball: 🟡 a yellow circle closing in where it will land (it hurts only there, when it lands), its
+// shadow sliding across the ground, and the snowball itself high up in the air (no red outline: up there it can't
+// touch you)
+function drawLob(ctx, f, t) {
+  const L = f.lob;
+  const u = Math.min(1, L.t / L.dur);
+  const rad = R.SNOW.splat + (f.big ? 8 : 0);
+  ctx.save();
+  ctx.fillStyle = `rgba(${WARN_RGB},${0.08 + 0.2 * u})`;
+  ctx.beginPath();
+  ctx.arc(L.x1, L.y1, rad, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${WARN_RGB},${0.6 + 0.35 * Math.abs(Math.sin(t * (10 + u * 20)))})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(L.x1, L.y1, rad, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.arc(L.x1, L.y1, rad + (1 - u) * 46, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // the shadow on the ground, growing darker as it comes down
+  ctx.fillStyle = `rgba(0,20,60,${0.12 + 0.25 * u})`;
+  ctx.beginPath();
+  ctx.ellipse(f.x, f.y, f.r * (0.6 + 0.4 * u), f.r * (0.25 + 0.15 * u), 0, 0, Math.PI * 2);
+  ctx.fill();
+  // the snowball, up in the air
+  const hgt = Math.sin(u * Math.PI) * (f.big ? 150 : 120);
+  const r = f.r * (1 + hgt / 260);
+  const y = f.y - hgt;
+  const g = ctx.createRadialGradient(f.x - r * 0.35, y - r * 0.35, 1, f.x, y, r);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(1, '#b8d4ee');
+  ctx.fillStyle = g;
+  ctx.strokeStyle = 'rgba(120,160,200,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(f.x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ☃️🛷 one of yours: a snowball (white, a cyan rim) or a present (pink, a white ribbon), arcing onto its target
+function drawFriendlyLob(ctx, k, L, t) {
+  const u = Math.min(1, L.t / L.dur);
+  const hgt = Math.sin(u * Math.PI) * (L.kind === 'gift' ? 40 : 90);
+  const y = L.y - hgt;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,20,60,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(L.x, L.y, 10, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (L.kind === 'gift') {
+    ctx.translate(L.x, y);
+    ctx.rotate(u * 5);
+    ctx.fillStyle = '#ff6bd6';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    rrect(ctx, -11, -11, 22, 22, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-2, -11, 4, 22);
+    ctx.fillRect(-11, -2, 22, 4);
+  } else {
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#5ee6ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(L.x, y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// 🛷 the Sleigh Ride: a sleigh and two reindeer flying across the top, a trail of gold sparkles behind
+function drawSleigh(ctx, k, sl, t) {
+  const x = sl.x;
+  const y = sl.y + Math.sin(t * 5) * 6;
+  const fl = sl.dir > 0 ? -1 : 1; // (the emoji face left; turn them round to fly right)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 14; i++) {
+    const d = 30 + i * 16;
+    const a = 0.5 * (1 - i / 14);
+    ctx.fillStyle = `rgba(255,215,90,${a * (0.6 + 0.4 * Math.sin(t * 20 + i))})`;
+    ctx.beginPath();
+    ctx.arc(x - sl.dir * d, y + 8 + Math.sin(t * 6 + i * 0.7) * 6, 3 - i * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,240,200,0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x + sl.dir * 18, y);
+  ctx.lineTo(x + sl.dir * 92, y - 2 + Math.sin(t * 8) * 3);
+  ctx.stroke();
+  ctx.restore();
+  emo(ctx, k, '🦌', x + sl.dir * 92, y - 6 + Math.sin(t * 8) * 4, 40, { sx: fl });
+  emo(ctx, k, '🦌', x + sl.dir * 56, y - 4 + Math.sin(t * 8 + 1) * 4, 40, { sx: fl });
+  emo(ctx, k, '🛷', x, y, 50, { sx: fl, rot: Math.sin(t * 5) * 0.05 });
 }
 
 // 🦈 a lunge: first a wide yellow lane from the shark to where it will land (and a target closing in there); then

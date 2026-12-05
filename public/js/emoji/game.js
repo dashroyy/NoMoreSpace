@@ -29,6 +29,9 @@ const BURST_COLORS = {
   puffer: ['#ffd28a', '#ffe9b0', '#ffffff'],
   squid: ['#ff7ad9', '#c9a0ff', '#ffffff'],
   snake: ['#7ee06b', '#c8ff9a', '#ffe15a'],
+  snowman: ['#ffffff', '#cfe8ff', '#ff8a3c'],
+  penguin: ['#2b2f45', '#ffffff', '#ffb52e'],
+  flake: ['#e6faff', '#9fe8ff', '#ffffff'],
   boss: ['#ff5ab4', '#ffe14d', '#ffffff', '#5ee6ff'],
   you: ['#ffe14d', '#ff9f1c', '#ffffff'],
   loot: ['#b46bff', '#4da6ff', '#ffc83d', '#ffffff'],
@@ -689,6 +692,40 @@ function handle(e) {
       }
       rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r, life: 0.3, max: 0.3, color: '160,220,255', fill: true });
       break;
+    case 'splat':
+      // ⛄ a snowball lands: a white burst, a puff of powder and a ring where it hit
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r + 26, life: 0.3, max: 0.3, color: '235,248,255', fill: true });
+      fx.burst(e.x, e.y, 16, ['#ffffff', '#e6f4ff', '#bcd8f0'], { speed: 300, size: 7, life: 0.5 });
+      fx.smoke(e.x, e.y, 5, { color: '240,248,255', size: 20, life: 0.6, speed: 50, alpha: 0.45 });
+      fx.shake = Math.max(fx.shake, 3);
+      break;
+    case 'poof': {
+      // ☃️🛷 one of yours lands: a snowy puff (or a burst of present paper and gold)
+      const gift = e.kind === 'gift';
+      rings.push({ x: e.x, y: e.y, r0: 10, r1: e.r, life: 0.28, max: 0.28, color: gift ? '255,107,214' : '94,230,255' });
+      fx.burst(e.x, e.y, gift ? 14 : 9, gift ? ['#ff6bd6', '#ffffff', '#ffd23f'] : ['#ffffff', '#e6faff', '#5ee6ff'], { speed: gift ? 320 : 240, size: 6, life: 0.45 });
+      if (gift) fx.confetti(e.x, e.y, 10, ['#ff6bd6', '#ffffff', '#ffd23f', '#5ee6ff'], { speed: 320, life: 1 });
+      else fx.smoke(e.x, e.y, 3, { color: '240,250,255', size: 14, life: 0.45, speed: 40, alpha: 0.4 });
+      break;
+    }
+    case 'chill':
+      // ❄️ a snowflake melts on you (⛸️ Ice Skates: it just bounces off)
+      fx.burst(e.x, e.y, 8, ['#e6faff', '#9fe8ff', '#ffffff'], { speed: 200, size: 5, life: 0.45, emoji: e.skates ? null : '❄️' });
+      if (!e.skates) fx.float('❄️ BRRR', a.player.x, a.player.y - 64, { color: '#bfeaff', size: 24, life: 0.8 });
+      break;
+    case 'bell':
+      // 🔔 the Jingle Bell: a golden ring, and the bullets it caught turn into coins
+      rings.push({ x: e.x, y: e.y, r0: 20, r1: e.r, life: 0.5, max: 0.5, color: '255,215,90', fill: true });
+      fx.flare(e.x, e.y, 150, '255,225,120', { life: 0.25 });
+      fx.float(e.n ? `🔔 +${Math.min(12, e.n)} 🪙` : '🔔', e.x, e.y - 80, { color: '#ffd23f', size: 30, life: 1.1 });
+      break;
+    case 'bossStomp':
+      // 🦣 the mammoth lands a stomp: the screen shakes and snow flies up round its feet
+      fx.shake = Math.max(fx.shake, 7);
+      fx.smoke(e.x, e.y, 6, { color: '235,245,255', size: 26, life: 0.7, speed: 90, alpha: 0.45 });
+      fx.burst(e.x, e.y, 10, ['#ffffff', '#dceeff'], { speed: 260, size: 6, life: 0.5 });
+      S.sfx('stompThud', e.x);
+      break;
     case 'pufferPop':
       // 🐡 a puffer bursts: a pop of water and spines
       rings.push({ x: e.x, y: e.y, r0: 16, r1: 120, life: 0.35, max: 0.35, color: '255,190,40' });
@@ -1100,6 +1137,7 @@ function hitIcon(by, a) {
   if (by === 'boss') return R.BOSSES[a.boss?.id || R.ROUNDS[a.round].boss]?.icon || '💥';
   if (by === 'laser') return '🔆';
   if (by === 'bolt') return '⚡';
+  if (by === 'snowball') return '⛄';
   if (by === 'bullet') return a.boss?.def.sweat ? '💦' : '🔴';
   return '💥';
 }

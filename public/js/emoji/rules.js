@@ -44,9 +44,18 @@
     puffer: { icon: '🐡', desc: 'Puffs up when you come close (a yellow ring), then bursts into spines: pop it first', hp: 4, r: 22, size: 54, pts: 25, xp: 2 },
     squid: { icon: '🦑', desc: 'Swims in spurts; now and then a yellow ring grows round it, then it gives off a shock', hp: 5, r: 21, size: 54, pts: 30, xp: 3 },
     snake: { icon: '🐍', desc: 'A sea serpent in seven pieces: break one in the middle and it swims on as two', hp: 3, r: 17, size: 46, pts: 15, xp: 1 },
+    // the snow (Snow Day): a snowman that lobs snowballs, a penguin that belly-slides across, snowflakes that chill
+    snowman: { icon: '⛄', desc: 'Stops and lobs snowballs at you: a yellow circle shows where each one lands', hp: 5, r: 22, size: 56, pts: 30, xp: 3 },
+    penguin: { icon: '🐧', desc: 'Waddles in from the side, shows a yellow lane, then belly-slides across it', hp: 3, r: 17, size: 44, pts: 20, xp: 2 },
+    flake: { icon: '❄️', desc: "Drifts down. It doesn't hurt, but touching one chills you (slower for a moment)", hp: 1, r: 15, size: 38, pts: 5, xp: 1 },
   };
   // 🦑 a squid's shock: how long its yellow ring grows first, and how far the shock reaches
   const SQUID = { warn: 0.8, reach: 92 };
+  // ⛄ a lobbed snowball: how long it flies, how far its splat reaches, its icy shards; ❄️ a chill; 🌨️ a blizzard
+  // (how far it blows you off your pointer, and how fast the bullets drift with it)
+  const SNOW = { lob: 0.95, splat: 40, shards: 6, shardSpd: 150, shardLife: 1.2, chill: 1.6, chillMax: 3, gustPush: 110, gustDrift: 80 };
+  // 🐧 a penguin: how long its yellow lane shows, and how fast it slides
+  const PENGUIN = { warn: 0.75, speed: 600 };
   const ENEMY_KINDS = Object.keys(ENEMIES);
 
   const BOSSES = {
@@ -63,6 +72,8 @@
     watcher: { color: '#ffe14d', icon: '👁️', desc: 'Stares lasers at you (a yellow line shows where first), cries rings of tears and drops mines', name: 'THE WATCHER', hp: 400, r: 60, size: 150, move: 'hop', attacks: [['laser', 3.4, { n: 1 }], ['ring', 2.4, { n: 10, spd: 200, icon: '💧' }], ['summon', 7, { kind: 'mine', n: 2 }]], rage: [['laser', 3.2, { n: 3, spread: 0.34 }]] },
     // the deep: a shark that lunges (a yellow line first), spits teeth and sends bubbles up from below
     shark: { color: '#5ec8ff', icon: '🦈', desc: 'Lunges at you (a yellow line shows where), spits teeth, and sends bubbles up from below (yellow arrows first)', name: 'THE FIN-ISHER', hp: 330, r: 62, size: 165, move: 'sway', attacks: [['aimed', 1.8, { n: 3, spd: 320, icon: '🦷' }], ['rise', 3.4, { n: 7, spd: 230 }], ['summon', 7.5, { kind: 'puffer', n: 2 }]], rage: [['lunge', 4.4, { warn: 0.8 }]] },
+    // the snow: a mammoth that stomps about, lobs snowballs, rolls avalanches and, once angry, blows a blizzard
+    mammoth: { color: '#bfe6ff', icon: '🦣', desc: 'Lobs snowballs (yellow circles show where), rolls avalanches down (yellow arrows first) and, when angry, blows a blizzard that pushes you sideways', name: 'THE WOOLLY BULLY', hp: 440, r: 64, size: 170, move: 'hop', attacks: [['aimed', 2, { n: 3, spd: 310, icon: '🧊' }], ['lob', 3, { n: 3 }], ['avalanche', 4.6, { n: 6, spd: 190 }]], rage: [['gust', 7, { dur: 2.6 }], ['summon', 8, { kind: 'penguin', n: 2 }]] },
     dragoon: { color: '#ff7a1c', icon: '🐉', desc: 'Sweeps fire across the sky and calls down meteors', name: 'DRAGOON', hp: 560, r: 64, size: 170, move: 'sway', attacks: [['sweep', 4, { n: 16, spd: 290, icon: '🔥', arc: 1.6 }], ['rain', 2.8, { n: 7, spd: 300, icon: '☄️', r: 13 }], ['aimed', 2.2, { n: 4, spd: 340, icon: '🔥' }]], rage: [['spiral', 0.2, { arms: 2, spd: 240, icon: '🔥', r: 11 }]] },
   };
 
@@ -80,6 +91,8 @@
     { name: 'Solar Storm', music: 'rock', tier: 6, boss: 'dragoon', wave: 38, spawns: { poo: [1.7, 7, 1], germ: [0.8, 99, 4], butterfly: [6, 12, 6], mine: [4.2, 5, 1], rock: [4.4, 5, 1], bee: [6, 4, 2], ghost: [3.2, 5, 1] } },
     // the deep (Party only: it turns up in the shuffled middle of a game)
     { name: 'Deep Dive', music: 'sea', tier: 3, boss: 'shark', wave: 36, spawns: { puffer: [3, 5, 1], squid: [4.4, 3, 1], snake: [9, 7, 1], germ: [1.1, 99, 3] } },
+    // the snow (Party only, in the shuffled middle too)
+    { name: 'Snow Day', music: 'snow', tier: 3, boss: 'mammoth', wave: 36, spawns: { snowman: [3.1, 4, 1], penguin: [2.5, 4, 1], flake: [0.95, 99, 3], germ: [1, 99, 3] } },
   ];
 
   // How hard a round is: Quick and Full go by which round it is (as they always have); Extended keeps climbing, one
@@ -117,7 +130,7 @@
   }
 
   // Warm-up always opens and the Sweaty Aubergine always closes; the stages in between are drawn and shuffled
-  const MIDDLE = [1, 2, 3, 4, 6, 7, 8, 9];
+  const MIDDLE = [1, 2, 3, 4, 6, 7, 8, 9, 10];
   function stageOrder(seed, count) {
     const r = rng32(mix(seed, 7));
     const mid = [...MIDDLE];
@@ -130,9 +143,9 @@
 
   // what each stage always brings, the usual rates (seconds between, most at once, group), and how far into a
   // game an enemy can turn up uninvited
-  const ROSTERS = { 0: ['poo', 'germ'], 1: ['poo', 'bomb', 'ghost'], 2: ['invader', 'germ'], 3: ['aub', 'ghost', 'poo'], 4: ['germ', 'invader', 'bomb'], 5: ['poo', 'ghost', 'bee'], 6: ['butterfly', 'germ'], 7: ['rock', 'mine'], 8: ['rock', 'butterfly', 'bomb'], 9: ['puffer', 'squid', 'snake'] };
-  const SPAWN_BASE = { poo: [2, 6, 1], germ: [1.3, 99, 2], ghost: [4, 4, 1], bomb: [6, 2, 1], butterfly: [6, 10, 5], invader: [5.5, 10, 5], bee: [8, 3, 1], rock: [3.8, 5, 1], mine: [5, 4, 1], ufo: [9, 1, 1], aub: [14, 1, 1], puffer: [3.6, 5, 1], squid: [4.8, 3, 1], snake: [10, 7, 1] };
-  const ENEMY_MIN_TIER = { poo: 0, germ: 0, ghost: 1, bomb: 1, butterfly: 1, invader: 2, bee: 2, rock: 2, mine: 3, ufo: 3, aub: 4, puffer: 1, squid: 2, snake: 3 };
+  const ROSTERS = { 0: ['poo', 'germ'], 1: ['poo', 'bomb', 'ghost'], 2: ['invader', 'germ'], 3: ['aub', 'ghost', 'poo'], 4: ['germ', 'invader', 'bomb'], 5: ['poo', 'ghost', 'bee'], 6: ['butterfly', 'germ'], 7: ['rock', 'mine'], 8: ['rock', 'butterfly', 'bomb'], 9: ['puffer', 'squid', 'snake'], 10: ['snowman', 'penguin', 'flake'] };
+  const SPAWN_BASE = { poo: [2, 6, 1], germ: [1.3, 99, 2], ghost: [4, 4, 1], bomb: [6, 2, 1], butterfly: [6, 10, 5], invader: [5.5, 10, 5], bee: [8, 3, 1], rock: [3.8, 5, 1], mine: [5, 4, 1], ufo: [9, 1, 1], aub: [14, 1, 1], puffer: [3.6, 5, 1], squid: [4.8, 3, 1], snake: [10, 7, 1], snowman: [3.8, 4, 1], penguin: [3.2, 3, 1], flake: [1.2, 99, 3] };
+  const ENEMY_MIN_TIER = { poo: 0, germ: 0, ghost: 1, bomb: 1, butterfly: 1, invader: 2, bee: 2, rock: 2, mine: 3, ufo: 3, aub: 4, puffer: 1, squid: 2, snake: 3, snowman: 2, penguin: 1, flake: 1 };
 
   // surprise events in the middle of a wave
   const EVENTS = {
@@ -147,6 +160,8 @@
     rockslide: { icon: '🌑', name: 'ROCK SLIDE', desc: 'Big rocks tumble in', min: 2 },
     invaders: { icon: '👾', name: 'INVADERS!', desc: 'Two rows of invaders march in', min: 2 },
     blackout: { icon: '🔦', name: 'LIGHTS OUT', desc: 'For a few seconds you can only see near yourself', min: 4 },
+    // (`stage`: a surprise only that stage has)
+    blizzard: { icon: '🌨️', name: 'BLIZZARD', desc: 'The wind blows you (and the bullets) sideways for a while', min: 0, stage: 10 },
     shrine: { icon: '⛩️', name: 'SHRINE', desc: 'A shrine appears: hover over it to pay coins for a blessing (a relic, gifts, a heal... or nothing)', good: true, min: 1 },
   };
 
@@ -178,6 +193,7 @@
     aubergine: { icons: ['💦', '💧'], alt: [['sweep', 3.8, { n: 14, spd: 280, icon: '💦', arc: 1.6 }], ['laser', 4.2, { n: 2, spread: 0.5 }]] },
     bugzilla: { icons: ['🌸', '🌼', '🐞'], alt: [['rain', 3, { n: 6, spd: 260, icon: '🌸' }], ['aimed', 2, { n: 4, spd: 320, icon: '🐞' }]] },
     watcher: { icons: ['💧'], alt: [['spiral', 0.2, { arms: 3, spd: 200, icon: '💧' }], ['spread', 1.8, { n: 7, spd: 240, icon: '💧' }]] },
+    mammoth: { icons: ['🧊'], alt: [['rain', 3, { n: 7, spd: 260, icon: '🧊', r: 11 }], ['ring', 2.6, { n: 12, spd: 180, icon: '🧊' }]] },
     dragoon: { icons: ['🔥', '☄️'], alt: [['ring', 2.4, { n: 14, spd: 220, icon: '🔥' }], ['laser', 3.6, { n: 1, w: 40 }]] },
   };
 
@@ -238,7 +254,7 @@
     const wave = base.wave + Math.floor(r() * 7) - 3;
     // surprise events, spread through the wave
     const nEv = tier === 0 ? 1 : tier < 4 ? 2 : 3;
-    const evPool = Object.keys(EVENTS).filter((id) => EVENTS[id].min <= tier);
+    const evPool = Object.keys(EVENTS).filter((id) => EVENTS[id].min <= tier && (EVENTS[id].stage == null || EVENTS[id].stage === stage));
     const happenings = [];
     for (let i = 0; i < nEv && evPool.length; i++) {
       const id = evPool.splice(Math.floor(r() * evPool.length), 1)[0];
@@ -568,9 +584,20 @@
     tooth: { icon: '🦷', name: 'Shark Tooth', rarity: 'rare', desc: '+15% damage for every heart you are missing' },
     ice: { icon: '🧊', name: 'Ice Cube', rarity: 'rare', desc: 'Every 15th kill freezes everything near it for 2 s' },
     guitar: { icon: '🎸', name: 'Power Chord', rarity: 'legendary', desc: 'Every 6 s a power chord rings out: bullets near you vanish, enemies near you get hit' },
+    // the snow's treasure
+    scarf: { icon: '🧣', name: 'Woolly Scarf', rarity: 'common', desc: 'A free shield at the start of every round' },
+    stocking: { icon: '🧦', name: 'Stocking', rarity: 'common', desc: 'A lucky box spins for you at the start of every round' },
+    skates: { icon: '⛸️', name: 'Ice Skates', rarity: 'common', desc: 'You move faster, and nothing can slow you down' },
+    bell: { icon: '🔔', name: 'Jingle Bell', rarity: 'rare', desc: 'Every 20th kill rings it: the bullets near you turn into coins' },
+    buddy: { icon: '☃️', name: 'Snow Buddy', rarity: 'rare', desc: 'A little snowman rides with you and lobs snowballs at enemies' },
+    sleigh: { icon: '🛷', name: 'Sleigh Ride', rarity: 'legendary', desc: 'Every 8 s a sleigh flies over, dropping presents on the enemies below' },
   };
   // 🎸 the Power Chord: how often, how far, how hard
   const CHORD = { every: 6, r: 150, dmg: 8 };
+  // ☃️ the Snow Buddy, 🛷 the Sleigh Ride and 🔔 the Jingle Bell
+  const BUDDY = { every: 1.4, dmg: 5, r: 52, fly: 0.6 };
+  const SLEIGH = { every: 8, cross: 2.4, drops: 5, dmg: 9, r: 64, fly: 0.55, y: 122 };
+  const BELL = { every: 20, r: 150 };
   const RELIC_IDS = Object.keys(RELICS);
 
   // Deals 😈: now and then the break offers a deal in place of a card. Something big, at a price.
@@ -602,7 +629,7 @@
 
   // which weapon a bullet belongs to, and every place damage can come from (for the run summary)
   const SHOT_SRC = { beam: 'beam', mega: 'beam', star: 'spread', heart: 'hearts', option: 'wingmen', rocket: 'rockets', spark: 'rockets', bat: 'special', arrow: 'special', pellet: 'blaster', moon: 'moon', corn: 'popcorn', bit: 'popcorn' };
-  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm', 'perfect', 'chord', 'hedgehog'];
+  const DMG_SOURCES = [...WEAPON_IDS, 'special', 'bomb', 'power', 'volcano', 'storm', 'perfect', 'chord', 'hedgehog', 'buddy', 'sleigh'];
 
   // ⚡ PERFECT! The timing game (Party), after the closing circles of rhythm games and the pink parries of
   // run-and-gun cartoons. Beat rings turn up on the boss and on tough enemies, numbered, each with a circle closing in
@@ -836,6 +863,11 @@
       this.grazeBank = 0; // (Nightmare) grazes towards the next bomb
       this.flawless = 0; // (Nightmare) bosses beaten without being hit
       this.bossHit = false; // (Nightmare) hit during this boss fight?
+      // the snow
+      this.lobs = []; // ☃️🛷 friendly snowballs and presents in the air: { x0, y0, x1, y1, x, y, t, dur, r, dmg, src, kind }
+      this.sleigh = null; // 🛷 the Sleigh Ride flying over: { t, dir, x, y, next }
+      this.wind = 0; // 🌨️ how hard a blizzard blows right now (-1 left .. 1 right)
+      this.windOff = 0; // ...and how far it blows you off your pointer (px)
     }
 
     emit(e) {
@@ -882,6 +914,19 @@
       if (this.relics.piggy) {
         this.coins += 6;
         this.emit({ type: 'text', text: '🐷 +6 🪙', x: this.player.x, y: this.player.y - 50, color: '#ffd23f' });
+      }
+      this.lobs = [];
+      this.sleigh = null;
+      this.wind = 0;
+      this.windOff = 0;
+      if (this.relics.scarf && this.shield < 1) {
+        this.shield = 1;
+        this.emit({ type: 'text', text: '🧣 +🛡️', x: this.player.x, y: this.player.y - 74, color: '#9be7ff' });
+      }
+      if (this.relics.stocking) {
+        // a lucky box spins for you, out of the stocking
+        this.emit({ type: 'text', text: '🧦 🎁', x: this.player.x, y: this.player.y - 96, color: '#ff8fb1' });
+        this.openBox({ x: this.player.x, y: this.player.y });
       }
       this.checkSynergies();
       this.emit({ type: 'sfx', name: 'level' });
@@ -950,6 +995,10 @@
       this.enemies = [];
       this.foes = [];
       this.beams = [];
+      this.wind = 0;
+      this.windOff = 0;
+      this.lobs = [];
+      this.sleigh = null;
       this.warpT = 0;
       this.incoming = [];
       this.phase = 'break';
@@ -1768,6 +1817,9 @@
       this.updateCards(dt);
       if (this.relics.storm) this.stormTick(dt);
       if (this.relics.guitar) this.chordTick(dt);
+      if (this.relics.buddy) this.buddyTick(dt);
+      if (this.relics.sleigh) this.sleighTick(dt);
+      if (this.lobs.length) this.updateLobs(dt);
       // the no-hit clock runs while you fight
       if (this.phase === 'wave' || this.phase === 'boss') {
         const before = this.noHitMult();
@@ -1810,10 +1862,14 @@
         p.ty = Math.min(p.ty, FIELD.h - PLAYER.r - 4);
       }
       // (a Rainbow Rush makes you quick)
-      const base = this.effects.unicorn ? 0.3 : this.effects.slow ? 0.9 : 0.45 - (this.passives.zoom || 0) * 0.06 - (this.relics.boots ? 0.08 : 0);
+      // (❄️ chilled: a bit slower; 🐢 slowed: a lot; ⛸️ Ice Skates: neither, and quicker)
+      const cold = this.relics.skates ? 0 : this.effects.slow ? 0.9 : this.effects.chill ? 0.72 : 0;
+      const base = this.effects.unicorn ? 0.3 : cold || 0.45 - (this.passives.zoom || 0) * 0.06 - (this.relics.boots ? 0.08 : 0) - (this.relics.skates ? 0.06 : 0);
       const k = 1 - Math.pow(base, dt * 60);
       const ox = p.x;
-      p.x += (p.tx - p.x) * k;
+      // (🌨️ a blizzard blows you a way off your pointer: lean into it)
+      const tx = this.windOff ? clamp(p.tx + this.windOff, PLAYER.r, FIELD.w - PLAYER.r) : p.tx;
+      p.x += (tx - p.x) * k;
       if (this.tractorPull) {
         // caught in a tractor beam: it hauls you up, and you cannot pull back down (slide sideways out of the light)
         p.y = Math.max(PLAYER.r, p.y - 210 * dt);
@@ -1908,6 +1964,10 @@
       else if (id === 'invaders') {
         for (const row of [150, 230]) for (let i = 0; i < 6; i++) this.spawn('invader', { x: 90 + i * 92, y: -30, row });
       } else if (id === 'blackout') this.effects.fog = Math.max(this.effects.fog || 0, 5);
+      else if (id === 'blizzard') {
+        this.gust(4, 1.2);
+        setTimeoutLike(this, 6.5, () => this.phase === 'wave' && this.gust(3.5, 1.2));
+      }
       else if (id === 'shrine') {
         // a shrine settles somewhere you can reach; it costs more in later rounds
         this.pickups.push({ id: this.nextId++, kind: 'shrine', cost: 10 + this.tier * 3, x: this.rand(110, FIELD.w - 110), y: this.rand(330, 520), vx: 0, vy: 0, t: 0, life: 16, hold: 0 });
@@ -1946,7 +2006,7 @@
       };
       // now and then a golden elite: tougher, bigger, and it drops a lot more
       const golden = this.goldenUntil > this.t;
-      if (!o.sent && !o.minion && !o.body && kind !== 'bomb' && kind !== 'germ' && kind !== 'snake' && (this.tier >= 1 || golden) && this.random() < (golden ? 0.35 : 0.025 + spT * 0.012)) {
+      if (!o.sent && !o.minion && !o.body && kind !== 'bomb' && kind !== 'germ' && kind !== 'snake' && kind !== 'flake' && (this.tier >= 1 || golden) && this.random() < (golden ? 0.35 : 0.025 + spT * 0.012)) {
         e.elite = true;
         e.hp *= 3;
         e.r = Math.round(e.r * 1.25);
@@ -2037,6 +2097,26 @@
         e.wob = this.rand(0, 6);
         e.dir = this.random() < 0.5 ? -1 : 1;
         e.ang = Math.PI / 2;
+      }
+      if (kind === 'snowman') {
+        // slides down to a spot near the top, then stands there lobbing snowballs
+        e.stage = 'in';
+        e.stopY = this.rand(80, 290);
+        e.lobT = this.rand(0.8, 1.6);
+      }
+      if (kind === 'penguin') {
+        // (always from one side or the other, at about the height you are at)
+        e.dir = this.random() < 0.5 ? 1 : -1;
+        e.x = e.dir > 0 ? -30 : FIELD.w + 30;
+        e.y = clamp(this.player.y + this.rand(-35, 35), 120, FIELD.h - 50);
+        e.stage = 'in';
+        e.aimT = 0;
+      }
+      if (kind === 'flake') {
+        e.vy = this.rand(55, 85) + spT * 5;
+        e.wob = this.rand(0, 6);
+        e.spin = this.rand(-1.5, 1.5);
+        e.rot = 0;
       }
       if (o.minion) e.minion = true;
       this.enemies.push(e);
@@ -2654,6 +2734,7 @@
         this.emit({ type: 'erupt', x: e.x, y: e.y });
       }
       if (this.relics.ice && this.kills % 15 === 0) this.freezeAt(e.x, e.y, 170, 2);
+      if (this.relics.bell && this.kills % BELL.every === 0) this.ringBell();
       if (e.elite && !this.classic && this.brng() < 0.25) this.pickups.push({ id: this.nextId++, kind: 'clock', x: e.x, y: e.y, vx: 0, vy: -80, t: 0, life: 10 });
       if (this.relics.bone && this.random() < 0.01) this.pickups.push({ id: this.nextId++, kind: 'heart', x: e.x, y: e.y, vx: 0, vy: -60, t: 0, life: 10 });
       this.burst(e, 14);
@@ -2846,6 +2927,17 @@
           case 'snake':
             this.moveSnake(e, dt);
             break;
+          case 'snowman':
+            this.moveSnowman(e, dt);
+            break;
+          case 'penguin':
+            this.movePenguin(e, dt);
+            break;
+          case 'flake':
+            e.y += e.vy * dt;
+            e.x += Math.sin(e.t * 1.1 + e.wob) * 48 * dt + this.wind * 60 * dt;
+            e.rot += e.spin * dt;
+            break;
           case 'mine':
             e.y += e.vy * dt;
             e.x += Math.sin(e.t * 1.5 + e.wob) * 22 * dt;
@@ -2909,6 +3001,11 @@
           default:
             break;
         }
+        // ❄️ a snowflake doesn't hurt: it chills you and melts
+        if (e.kind === 'flake') {
+          if (this.alive && !this.docked && Math.hypot(e.x - p.x, e.y - p.y) < this.reachOf(e.r)) this.chillBy(e);
+          continue;
+        }
         // touching an enemy hurts (a fizzing bomb does not; its blast and its fire do)
         const reach = e.kind === 'bomb' ? (e.stage === 'boom' ? 82 : e.stage === 'fire' ? 44 : -999) : e.r;
         if (reach > 0 && Math.hypot(e.x - p.x, e.y - p.y) < this.reachOf(reach)) this.hurtPlayer(e.kind);
@@ -2942,6 +3039,200 @@
       e.gone = true;
       this.emit({ type: 'pufferPop', x: e.x, y: e.y });
       this.emit({ type: 'sfx', name: 'pufferPop', x: e.x });
+    }
+
+    // ⛄ slides down to its spot, then lobs a snowball at you every few seconds (a yellow circle shows where it will
+    // land: be somewhere else by then); after a while it slides off the bottom
+    moveSnowman(e, dt) {
+      if (e.stage === 'in') {
+        e.y = Math.min(e.stopY, e.y + 130 * dt);
+        if (e.y >= e.stopY) e.stage = 'stand';
+        return;
+      }
+      if (e.stage === 'leave') {
+        e.y += 150 * dt;
+        return;
+      }
+      e.lobT -= dt;
+      if (e.lobT <= 0) {
+        e.lobT = this.rand(2.1, 2.9) - Math.min(this.tier, 6) * 0.1;
+        // two at a time: one where you are, one a little ahead of you (the way you are heading; or just beside you)
+        const p = this.player;
+        let lx = clamp(p.tx - p.x, -120, 120) * 0.8;
+        let ly = clamp(p.ty - p.y, -120, 120) * 0.8;
+        if (Math.hypot(lx, ly) < 60) {
+          const a = this.rand(0, Math.PI * 2);
+          lx = Math.cos(a) * 85;
+          ly = Math.sin(a) * 85;
+        }
+        this.lob(e.x, e.y - e.r * 0.4, p.x, p.y);
+        setTimeoutLike(this, 0.18, () => e.hp > 0 && this.lob(e.x, e.y - e.r * 0.4, p.x + lx, p.y + ly));
+      }
+      if (e.t > 15) e.stage = 'leave';
+    }
+
+    // 🐧 waddles in from the side, shows a yellow lane right across the screen, then belly-slides along it and away
+    movePenguin(e, dt) {
+      if (e.stage === 'in') {
+        e.x += e.dir * 95 * dt;
+        if ((e.dir > 0 && e.x >= 36) || (e.dir < 0 && e.x <= FIELD.w - 36)) {
+          e.stage = 'aim';
+          e.aimT = PENGUIN.warn;
+          this.emit({ type: 'sfx', name: 'squawk', x: e.x });
+        }
+      } else if (e.stage === 'aim') {
+        e.aimT -= dt;
+        if (e.aimT <= 0) {
+          e.stage = 'slide';
+          this.emit({ type: 'sfx', name: 'slide', x: e.x });
+        }
+      } else {
+        e.x += e.dir * (PENGUIN.speed + Math.min(this.tier, 6) * 15) * dt;
+        if (e.x < -60 || e.x > FIELD.w + 60) e.gone = true;
+      }
+    }
+
+    // ❄️ a snowflake melts on you: you are chilled (a bit slower) for a moment (⛸️ Ice Skates: not at all)
+    chillBy(e) {
+      e.gone = true;
+      this.emit({ type: 'chill', x: e.x, y: e.y, skates: !!this.relics.skates });
+      if (this.relics.skates || this.unstoppable()) return;
+      this.effects.chill = Math.min(SNOW.chillMax, (this.effects.chill || 0) + SNOW.chill);
+      this.emit({ type: 'sfx', name: 'chill', x: e.x });
+    }
+
+    // ⛄ throws a snowball in a high arc: it sails over everything, then lands right where you were
+    lob(x0, y0, x1, y1, o = {}) {
+      x1 = clamp(x1, 20, FIELD.w - 20);
+      y1 = clamp(y1, 60, FIELD.h - 20);
+      this.foes.push({ x: x0, y: y0, vx: 0, vy: 0, r: o.big ? 16 : 12, life: 9, big: !!o.big, lob: { t: 0, dur: o.dur || SNOW.lob, x0, y0, x1, y1 } });
+      this.emit({ type: 'sfx', name: 'lobThrow', x: x0, quiet: true });
+    }
+
+    // ...and splats: it hurts right there, and bursts into icy shards
+    splat(f) {
+      f.life = 0;
+      const p = this.player;
+      const rad = f.big ? SNOW.splat + 8 : SNOW.splat;
+      if (Math.hypot(f.x - p.x, f.y - p.y) < this.reachOf(rad)) this.hurtPlayer('snowball');
+      const n = f.big ? SNOW.shards + 2 : SNOW.shards;
+      const off = this.rand(0, Math.PI);
+      for (let i = 0; i < n; i++) {
+        const a = off + (i / n) * Math.PI * 2;
+        this.foes.push({ x: f.x, y: f.y, vx: Math.cos(a) * SNOW.shardSpd, vy: Math.sin(a) * SNOW.shardSpd, r: 6, life: SNOW.shardLife, shard: true });
+      }
+      this.emit({ type: 'splat', x: f.x, y: f.y, r: rad });
+      this.emit({ type: 'sfx', name: 'splat', x: f.x });
+    }
+
+    // ☃️ the Snow Buddy rides beside you (on the inside, near a wall)
+    buddySpot() {
+      const p = this.player;
+      return { x: p.x + (p.x > FIELD.w - 70 ? -36 : 36), y: p.y + 8 };
+    }
+
+    // ☃️ ...and lobs a snowball at the nearest enemy (or the boss) now and then
+    buddyTick(dt) {
+      if (this.phase !== 'wave' && this.phase !== 'boss') return;
+      this.buddyT = (this.buddyT ?? BUDDY.every) - dt;
+      if (this.buddyT > 0) return;
+      const at = this.buddySpot();
+      let best = null;
+      let bd = 460;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.y < 10 || e.kind === 'flake') continue;
+        const d = Math.hypot(e.x - at.x, e.y - at.y);
+        if (d < bd) {
+          bd = d;
+          best = e;
+        }
+      }
+      const tgt = best || (this.boss && !this.boss.entering ? this.boss : null);
+      if (!tgt) {
+        this.buddyT = 0.3;
+        return;
+      }
+      this.buddyT = BUDDY.every;
+      this.friendlyLob(at.x, at.y - 14, tgt.x, tgt.y, { fly: BUDDY.fly, r: BUDDY.r, dmg: BUDDY.dmg, src: 'buddy', kind: 'snow' });
+      this.emit({ type: 'sfx', name: 'lobThrow', x: at.x, quiet: true });
+    }
+
+    // 🛷 the Sleigh Ride: every few seconds a sleigh flies across the top, dropping presents on whatever is below
+    sleighTick(dt) {
+      if (this.phase !== 'wave' && this.phase !== 'boss') return;
+      const s = this.sleigh;
+      if (!s) {
+        this.sleighT = (this.sleighT ?? SLEIGH.every / 2) - dt;
+        if (this.sleighT > 0) return;
+        this.sleighT = SLEIGH.every;
+        const dir = this.random() < 0.5 ? 1 : -1;
+        this.sleigh = { t: 0, dir, x: dir > 0 ? -90 : FIELD.w + 90, y: SLEIGH.y, next: 0 };
+        this.emit({ type: 'sfx', name: 'sleigh' });
+        return;
+      }
+      s.t += dt;
+      const u = s.t / SLEIGH.cross;
+      s.x = s.dir > 0 ? -90 + (FIELD.w + 180) * u : FIELD.w + 90 - (FIELD.w + 180) * u;
+      // a present every so often while it is over the field: onto the enemy nearest below it (the boss if it is
+      // there), or just down onto the field
+      while (s.next < SLEIGH.drops && u >= 0.14 + s.next * 0.17) {
+        s.next += 1;
+        let tgt = null;
+        let bd = 170;
+        for (const e of this.enemies) {
+          if (e.hp <= 0 || e.y < 30 || e.kind === 'flake') continue;
+          const d = Math.abs(e.x - s.x) + Math.max(0, e.y - 600) * 0.3;
+          if (d < bd) {
+            bd = d;
+            tgt = e;
+          }
+        }
+        const b = this.boss && !this.boss.entering ? this.boss : null;
+        if (b && Math.abs(b.x - s.x) < b.r + 60 && (!tgt || this.random() < 0.6)) tgt = b;
+        const tx = tgt ? tgt.x : clamp(s.x, 30, FIELD.w - 30);
+        const ty = tgt ? tgt.y : this.rand(250, 560);
+        this.friendlyLob(s.x, s.y + 16, tx, ty, { fly: SLEIGH.fly, r: SLEIGH.r, dmg: SLEIGH.dmg, src: 'sleigh', kind: 'gift' });
+      }
+      if (u >= 1) this.sleigh = null;
+    }
+
+    friendlyLob(x0, y0, x1, y1, o) {
+      this.lobs.push({ x0, y0, x1, y1, x: x0, y: y0, t: 0, dur: o.fly, r: o.r, dmg: o.dmg, src: o.src, kind: o.kind });
+    }
+
+    // a friendly snowball or present lands: a puff, and everything there takes a hit
+    updateLobs(dt) {
+      for (const L of this.lobs) {
+        L.t += dt;
+        const u = Math.min(1, L.t / L.dur);
+        L.x = L.x0 + (L.x1 - L.x0) * u;
+        L.y = L.y0 + (L.y1 - L.y0) * u;
+        if (u < 1) continue;
+        L.done = true;
+        const was = this.src;
+        this.src = L.src;
+        for (const e of this.enemies) if (e.hp > 0 && Math.hypot(e.x - L.x, e.y - L.y) < L.r + e.r) this.damage(e, L.dmg * this.might(), true);
+        const b = this.boss;
+        if (b && !b.entering && Math.hypot(b.x - L.x, b.y - L.y) < L.r + b.r) this.hurtBoss(L.dmg * this.might());
+        this.src = was;
+        this.emit({ type: 'poof', x: L.x, y: L.y, r: L.r, kind: L.kind });
+        this.emit({ type: 'sfx', name: L.kind === 'gift' ? 'giftPop' : 'poof', x: L.x, quiet: true });
+      }
+      this.lobs = this.lobs.filter((L) => !L.done);
+    }
+
+    // 🔔 the Jingle Bell rings: the bullets near you turn into coins
+    ringBell() {
+      const p = this.player;
+      let n = 0;
+      this.foes = this.foes.filter((f) => {
+        if (Math.hypot(f.x - p.x, f.y - p.y) > BELL.r) return true;
+        n += 1;
+        if (n <= 12) this.pickups.push({ id: this.nextId++, kind: 'coin', value: 1, x: f.x, y: f.y, vx: this.rand(-40, 40), vy: -70, t: 0, life: 8 });
+        return false;
+      });
+      this.emit({ type: 'bell', x: p.x, y: p.y, r: BELL.r, n });
+      this.emit({ type: 'sfx', name: 'bell', x: p.x });
     }
 
     // 🦑 swims in spurts (a push, then a glide); every few seconds it stops, a yellow ring grows round it, and it
@@ -3194,6 +3485,10 @@
         }
         const h = b.hop;
         h.u = Math.min(1, h.u + dt / h.dur);
+        if (h.u >= 1 && !h.landed) {
+          h.landed = true;
+          if (b.id === 'mammoth') this.emit({ type: 'bossStomp', x: b.x, y: b.y + b.r * 0.8 });
+        }
         const e = h.u * h.u * (3 - 2 * h.u);
         b.x = h.x0 + (h.x1 - h.x0) * e;
         b.y = h.y0 + (h.y1 - h.y0) * e - Math.sin(h.u * Math.PI) * 28;
@@ -3532,6 +3827,28 @@
           xs.push(clamp(x, 16, FIELD.w - 16));
         }
         this.beams.push({ kind: 'rise', xs, spd: o.spd, warn: o.warn || 0.75, dur: 0.05, t: 0, x0: b.x, y0: b.y, pinkP });
+      } else if (kind === 'lob') {
+        // big snowballs lobbed at you and around you (a yellow circle where each lands)
+        for (let i = 0; i < o.n; i++) {
+          const a = this.rand(0, Math.PI * 2);
+          const d = i === 0 ? 0 : this.rand(70, 120);
+          setTimeoutLike(this, i * 0.16, () => this.boss === b && this.lob(b.x, b.y - b.r * 0.3, p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, { big: true, dur: 1.2 }));
+        }
+      } else if (kind === 'avalanche') {
+        // snowballs roll down from the top, growing as they go: yellow arrows at the top first (with a gap to slip through)
+        const gap = this.rand(80, FIELD.w - 80);
+        const xs = [];
+        for (let i = 0; i < o.n; i++) {
+          let x = this.rand(24, FIELD.w - 24);
+          if (Math.abs(x - gap) < 75) x = gap + (x < gap ? -75 : 75);
+          xs.push(clamp(x, 18, FIELD.w - 18));
+        }
+        this.beams.push({ kind: 'avalanche', xs, spd: o.spd, warn: o.warn || 0.85, dur: 0.05, t: 0, x0: b.x, y0: b.y, pinkP });
+        this.emit({ type: 'sfx', name: 'rumble', x: b.x });
+      } else if (kind === 'gust') {
+        // a blizzard: it trumpets, yellow arrows show which way the wind will blow, then it blows
+        if (!this.beams.some((bm) => bm.kind === 'gust')) this.gust(o.dur || 2.6, 0.9);
+        this.emit({ type: 'sfx', name: 'voice_mammoth', x: b.x });
       } else if (kind === 'summon' && o.kind === 'butterfly') {
         this.spawnFormation(o.n);
       } else if (kind === 'summon') {
@@ -3545,12 +3862,37 @@
       if (kind !== 'spiral') this.emit({ type: 'sfx', name: 'bossfire', quiet: true, x: b.x });
     }
 
+    // 🌨️ a gust of wind (the mammoth's blizzard, or Snow Day's surprise one)
+    gust(dur, warn) {
+      const dir = this.random() < 0.5 ? 1 : -1;
+      this.beams.push({ kind: 'gust', dir, warn, dur, t: 0, x0: dir > 0 ? 0 : FIELD.w, y0: 0 });
+      this.emit({ type: 'sfx', name: 'gustWarn' });
+    }
+
     updateBeams(dt) {
       const p = this.player;
       this.tractorPull = false;
+      let wind = 0;
       for (const bm of this.beams) {
         bm.t += dt;
         const live = bm.t >= bm.warn && bm.t < bm.warn + bm.dur;
+        if (bm.kind === 'gust') {
+          if (!bm.fired && bm.t >= bm.warn) {
+            bm.fired = true;
+            this.emit({ type: 'sfx', name: 'gust' });
+          }
+          // (it rises and dies away smoothly: never a jolt)
+          if (live) wind += bm.dir * clamp(Math.min((bm.t - bm.warn) / 0.45, (bm.warn + bm.dur - bm.t) / 0.45), 0, 1);
+          continue;
+        }
+        if (bm.kind === 'avalanche') {
+          if (!bm.fired && bm.t >= bm.warn) {
+            bm.fired = true;
+            for (const x of bm.xs) this.foes.push({ x, y: -14, vx: 0, vy: bm.spd * this.rand(0.85, 1.15), r: 11, life: 7, roll: true, pink: !!bm.pinkP && this.brng() < bm.pinkP });
+            this.emit({ type: 'sfx', name: 'avalanche' });
+          }
+          continue;
+        }
         if (bm.kind === 'laser') {
           if (!bm.fired && bm.t >= bm.warn) {
             bm.fired = true;
@@ -3597,6 +3939,8 @@
         }
       }
       this.beams = this.beams.filter((bm) => bm.t < bm.warn + bm.dur);
+      this.wind = clamp(wind, -1, 1);
+      this.windOff = this.wind * SNOW.gustPush;
       if (this.boss) this.boss.hold = this.beams.some((bm) => bm.kind === 'tractor');
     }
 
@@ -3631,11 +3975,23 @@
         }
         if (f.frozen > 0) f.frozen -= dt; // (❄️ frozen in the air)
         else {
+          if (f.lob) {
+            // ⛄ a snowball in the air: it flies over everything to where it will land
+            const L = f.lob;
+            L.t += dt * fs;
+            const u = Math.min(1, L.t / L.dur);
+            f.x = L.x0 + (L.x1 - L.x0) * u;
+            f.y = L.y0 + (L.y1 - L.y0) * u;
+            if (u >= 1) this.splat(f);
+            continue;
+          }
           if (f.bubble) f.vx = Math.sin(this.t * 3 + f.wob) * 45; // (a bubble wobbles as it rises)
-          f.x += f.vx * dt * fs;
+          if (f.roll) f.r = Math.min(24, f.r + dt * 8); // (an avalanche's snowball grows as it rolls)
+          f.x += (f.vx + this.wind * SNOW.gustDrift) * dt * fs;
           f.y += f.vy * dt * fs;
           f.life -= dt;
         }
+        if (f.lob) continue; // (a snowball in the air goes right over your head)
         if (f.split && f.life > 0 && (f.age = (f.age || 0) + dt) >= f.split) {
           // an Explosive boss's shot bursts into three
           f.life = 0;
@@ -3701,7 +4057,7 @@
         e.x = clamp(e.x + (e.x - p.x) * push, 20, FIELD.w - 20);
         e.y = clamp(e.y + (e.y - p.y) * push, -20, FIELD.h - 20);
         if (e.from) e.from = { x: e.x, y: e.y };
-        if (e.kind === 'bee' && e.stage === 'dive') e.gone = true;
+        if ((e.kind === 'bee' && e.stage === 'dive') || (e.kind === 'penguin' && e.stage === 'slide')) e.gone = true;
       }
       // a laser about to fire right at you is called off too
       this.beams = this.beams.filter((bm) => bm.kind !== 'laser' || bm.t >= bm.warn + 0.05);
@@ -4079,7 +4435,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, SQUID, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, SQUID, SNOW, PENGUIN, BUDDY, SLEIGH, BELL, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

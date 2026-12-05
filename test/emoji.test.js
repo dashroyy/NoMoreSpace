@@ -21,14 +21,14 @@ function seeded(a) {
   };
 }
 
-test('the cast: twelve heroes with specials, ten bosses (Meownicide first, the sweaty aubergine last), ten rounds', () => {
+test('the cast: twelve heroes with specials, eleven bosses (Meownicide first, the sweaty aubergine last), eleven rounds', () => {
   assert.strictEqual(R.HERO_IDS.length, 12);
   for (const id of R.HERO_IDS) {
     const h = R.HEROES[id];
     assert.ok(R.WEAPONS[h.weapon], id);
     assert.ok(h.special && h.special.cd > 0, id);
   }
-  assert.strictEqual(R.ROUNDS.length, 10);
+  assert.strictEqual(R.ROUNDS.length, 11);
   assert.strictEqual(R.ROUNDS[0].boss, 'meownicide');
   assert.strictEqual(R.BOSSES.meownicide.name, 'MEOWNICIDE');
   for (const r of R.ROUNDS) assert.ok(R.BOSSES[r.boss], r.name);
@@ -617,7 +617,7 @@ test('procedural games: a seed decides the stage order and every round; the same
       assert.strictEqual(plan.boss.id, R.ROUNDS[stage].boss);
       for (const m of plan.boss.mods) assert.ok(R.BOSS_MODS[m], m);
       assert.ok(!(plan.boss.mods.includes('giant') && plan.boss.mods.includes('tiny')));
-      for (const [kind, every] of plan.boss.attacks) assert.ok(['spread', 'ring', 'aimed', 'spiral', 'rain', 'summon', 'bombs', 'laser', 'tractor', 'sweep', 'rise', 'lunge'].includes(kind) && every > 0, kind);
+      for (const [kind, every] of plan.boss.attacks) assert.ok(['spread', 'ring', 'aimed', 'spiral', 'rain', 'summon', 'bombs', 'laser', 'tractor', 'sweep', 'rise', 'lunge', 'lob', 'avalanche', 'gust'].includes(kind) && every > 0, kind);
       if (i === 0) assert.ok(plan.boss.mods.every((m) => R.BOSS_MODS[m].gentle), 'the warm-up boss gets a gentle twist at most');
       if (R.BOSSES[plan.boss.id].final) assert.ok(plan.boss.mods.length >= 2, 'the final boss always has twists');
     });
@@ -2143,7 +2143,8 @@ test('danger colours: whatever can hurt you wears the red outline, warnings are 
   assert.ok(render.includes('function ringSprite') && render.includes("export const DANGER = '#ff2e3e'") && render.includes("export const WARN = '#ffbe28'"));
   // 🔴 on every enemy, every emoji bullet, the boss and a bomb's fire, and round every orb bullet
   for (const [what, re] of [
-    ['enemies', /emo\(ctx, k, def\.icon, e\.x, e\.y, size, \{ rot, sx, sy, ring: DANGER/],
+    // (all but a ❄️ snowflake, which doesn't hurt: it only chills you)
+    ['enemies', /emo\(ctx, k, def\.icon, e\.x, e\.y, size, \{ rot, sx, sy, ring: e\.kind === 'flake' \? null : DANGER/],
     ['emoji bullets', /emo\(ctx, k, f\.icon, f\.x, f\.y, 30, \{[^}]*ring: DANGER/],
     ['the boss', /emo\(ctx, k, def\.icon, b\.x \+ shake, b\.y, size, \{[^}]*ring: DANGER/],
     ['fire', /emo\(ctx, k, '🔥'[^\n]*ring: DANGER/],
@@ -2864,4 +2865,177 @@ test('🌊 the deep\'s treasure: seven new relics, and the alarm clock that free
   a.boss.entering = false;
   a.bossDown();
   assert.strictEqual(a.hearts, 4);
+});
+
+test('❄️ Snow Day: a snowball hurts only where it lands, a penguin slides along its lane, a snowflake only chills, the mammoth', () => {
+  // it is in Party's shuffled middle (Classic and Nightmare keep their fixed stages)
+  assert.strictEqual(R.ROUNDS[10].boss, 'mammoth');
+  let met = 0;
+  for (let seed = 1; seed <= 60; seed++) if (R.stageOrder(seed, 9).includes(10)) met++;
+  assert.ok(met > 30, `Snow Day turns up (${met} of 60 long games)`);
+  // its blizzard is a surprise only Snow Day has
+  let storms = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    if (R.planRound(seed, 2, 10, 2).happenings.some((h) => h.id === 'blizzard')) storms++;
+    assert.ok(!R.planRound(seed, 2, 4, 2).happenings.some((h) => h.id === 'blizzard'));
+  }
+  assert.ok(storms > 10, `blizzards: ${storms}`);
+  const fresh = () => {
+    const a = new R.Arena({ random: seeded(23), hero: 'knight' });
+    a.startRound(10, 3);
+    a.spawner = () => {};
+    a.spawnExtras = () => {};
+    a.enemies = [];
+    a.weapons = {};
+    return a;
+  };
+  // ⛄ a snowman lobs a snowball at where you are: it flies over everything (it can't hurt you in the air)...
+  let a = fresh();
+  let p = a.player;
+  const sm = a.spawn('snowman', { x: p.x, y: 100 });
+  sm.y = sm.stopY = 100;
+  sm.stage = 'stand';
+  sm.lobT = 0.01;
+  a.update(1 / 60, { x: p.x, y: p.y });
+  const ball = a.foes.find((f) => f.lob);
+  assert.ok(ball, 'a snowball');
+  assert.ok(Math.abs(ball.lob.x1 - p.x) < 1 && Math.abs(ball.lob.y1 - p.y) < 1, 'aimed at where you were');
+  // ...stand in its yellow circle and the splat hurts; step out and only the shards are left to dodge
+  const hearts = a.hearts;
+  for (let i = 0; i < 80 && a.foes.some((f) => f.lob); i++) a.update(1 / 60, { x: p.x, y: p.y });
+  assert.ok(a.hearts < hearts, 'stayed in the circle: hit');
+  a = fresh();
+  p = a.player;
+  a.lob(p.x, 80, p.x, p.y);
+  const x0 = p.x;
+  let shards = 0;
+  for (let i = 0; i < 80; i++) {
+    a.update(1 / 60, { x: x0 + 140, y: p.y });
+    shards = Math.max(shards, a.foes.filter((f) => f.shard).length);
+  }
+  assert.strictEqual(a.hearts, hearts, 'stepped out: no harm');
+  assert.strictEqual(shards, R.SNOW.shards, 'it burst into icy shards');
+  // 🐧 a penguin comes from the side at your height, shows its lane, then slides across: in the lane, you're hit
+  a = fresh();
+  p = a.player;
+  const pg = a.spawn('penguin');
+  assert.ok(pg.x < 0 || pg.x > R.FIELD.w, 'from the side');
+  assert.ok(Math.abs(pg.y - p.y) <= 50, 'about your height');
+  pg.y = p.y;
+  const stages = [];
+  for (let i = 0; i < 180 && !pg.gone; i++) {
+    a.update(1 / 60, { x: p.x, y: p.y });
+    pg.y = p.y;
+    if (stages[stages.length - 1] !== pg.stage) stages.push(pg.stage);
+  }
+  assert.deepStrictEqual(stages.slice(0, 3), ['in', 'aim', 'slide']);
+  assert.ok(a.hearts < hearts, 'in its lane: hit');
+  // ❄️ a snowflake doesn't hurt: it chills you (a bit slower), and Ice Skates shrug it off
+  a = fresh();
+  p = a.player;
+  a.spawn('flake', { x: p.x, y: p.y });
+  a.update(1 / 60, { x: p.x, y: p.y });
+  assert.strictEqual(a.hearts, hearts);
+  assert.ok(a.effects.chill > 0, 'chilled');
+  assert.ok(!a.enemies.some((e) => e.kind === 'flake'), 'it melted');
+  const speed = (arena) => {
+    arena.player.x = arena.player.tx = 100;
+    arena.update(1 / 60, { x: 500, y: arena.player.y });
+    return arena.player.x - 100;
+  };
+  const cold = speed(a);
+  const warm = speed(fresh());
+  assert.ok(cold < warm, `slower when chilled (${cold.toFixed(1)} vs ${warm.toFixed(1)})`);
+  a = fresh();
+  a.gainRelic('skates');
+  a.spawn('flake', { x: a.player.x, y: a.player.y });
+  a.update(1 / 60, { x: a.player.x, y: a.player.y });
+  assert.ok(!a.effects.chill, 'skates: not chilled');
+  a.effects.slow = 3;
+  assert.ok(speed(a) > warm, 'skates: not slowed by a 🐢 either, and quicker');
+  // 🦣 the mammoth: lobs, avalanches (yellow arrows, then snowballs that grow as they roll), a blizzard when angry
+  a = fresh();
+  a.startBoss();
+  assert.strictEqual(a.boss.id, 'mammoth');
+  a.boss.entering = false;
+  a.boss.hp = a.boss.maxHp * 0.3;
+  a.hurtBoss(1);
+  const seen = new Set();
+  let blown = 0;
+  let grew = 0;
+  a.hurtPlayer = () => {};
+  for (let i = 0; i < 60 * 25; i++) {
+    a.update(1 / 60, { x: 320, y: 700 });
+    for (const bm of a.beams) seen.add(bm.kind);
+    for (const f of a.foes) {
+      if (f.lob) seen.add('lob');
+      if (f.roll) grew = Math.max(grew, f.r);
+    }
+    blown = Math.max(blown, Math.abs(a.windOff));
+  }
+  for (const k of ['lob', 'avalanche', 'gust']) assert.ok(seen.has(k), k);
+  assert.ok(grew > 16, `avalanche snowballs grow (${grew.toFixed(1)})`);
+  assert.ok(blown > 100 && blown <= R.SNOW.gustPush, `the blizzard blows you up to ${blown.toFixed(0)} px off your pointer`);
+  // the wind blows you sideways, smoothly (never a jump), and a robot leans into it
+  a = fresh();
+  a.gust(2, 0.2);
+  const xs = [];
+  for (let i = 0; i < 90; i++) {
+    a.update(1 / 60, { x: 320, y: 600 });
+    xs.push(a.player.x);
+  }
+  const jump = Math.max(...xs.slice(1).map((x, i) => Math.abs(x - xs[i])));
+  assert.ok(Math.abs(xs[xs.length - 1] - 320) > 60, 'blown off the pointer');
+  assert.ok(jump < 12, `smoothly (${jump.toFixed(1)} px a frame at most)`);
+  const brain = newBrain(1, seeded(3));
+  a.windOff = 100;
+  brain.think = 1;
+  brain.goal = { x: 320, y: 600 };
+  assert.ok(botInput(a, brain, 1 / 60).x < 230, 'a robot leans into the wind');
+});
+
+test('❄️ the snow\'s treasure: a scarf, a stocking, ice skates, a jingle bell, a snow buddy and a sleigh ride', () => {
+  const fresh = (relics) => {
+    const a = new R.Arena({ random: seeded(37), hero: 'knight' });
+    for (const id of relics) a.gainRelic(id);
+    a.startRound(10, 3);
+    a.spawner = () => {};
+    a.spawnExtras = () => {};
+    a.enemies = [];
+    return a;
+  };
+  for (const id of ['scarf', 'stocking', 'skates', 'bell', 'buddy', 'sleigh']) assert.ok(R.RELICS[id] && R.RELICS[id].desc, id);
+  assert.strictEqual(R.RELIC_IDS.length, 30);
+  // 🧣 a shield every round; 🧦 a lucky box spins for you every round
+  let a = fresh(['scarf', 'stocking']);
+  assert.strictEqual(a.shield, 1);
+  assert.ok(a.spin, 'a box spins');
+  // 🔔 every 20th kill: the bullets near you turn into coins
+  a = fresh(['bell']);
+  const p = a.player;
+  for (let i = 0; i < 5; i++) a.foes.push({ x: p.x + 40, y: p.y - 30 - i * 12, vx: 0, vy: 0, r: 7, life: 5 });
+  a.foes.push({ x: p.x, y: p.y - 400, vx: 0, vy: 0, r: 7, life: 5 });
+  a.kills = 19;
+  const coins = a.pickups.filter((k) => k.kind === 'coin').length;
+  a.kill(a.spawn('poo', { x: 60, y: 60 }));
+  assert.strictEqual(a.foes.length, 1, 'only the far one is left');
+  assert.ok(a.pickups.filter((k) => k.kind === 'coin').length >= coins + 5);
+  // ☃️ a buddy lobs snowballs at the nearest enemy; 🛷 a sleigh flies over dropping presents
+  a = fresh(['buddy', 'sleigh']);
+  a.weapons = {};
+  const dummy = () => {
+    const e = a.spawn('poo', { x: 320, y: 300 });
+    e.hp = e.maxHp = 9999;
+    e.from = e.to = { x: 320, y: 300 };
+    return e;
+  };
+  dummy();
+  let flew = false;
+  for (let i = 0; i < 60 * 12; i++) {
+    a.update(1 / 60, { x: 320, y: 700 });
+    if (a.sleigh) flew = true;
+  }
+  assert.ok(flew, 'the sleigh came by');
+  assert.ok(a.dmg.buddy > 0 && a.dmg.sleigh > 0, JSON.stringify(a.dmg));
+  assert.ok(R.DMG_SOURCES.includes('buddy') && R.DMG_SOURCES.includes('sleigh'));
 });

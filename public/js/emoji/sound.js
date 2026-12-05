@@ -179,6 +179,27 @@ function noise(dur, v = 0.4, lp = 1200, delay = 0, type = 'lowpass') {
   s.stop(t + dur + 0.02);
 }
 
+// a gust of noise through a band-pass that sweeps (a whoosh, a howl of wind, a slide on snow)
+function sweep(dur, v, f0, f1, q = 1.2, delay = 0) {
+  const t = ac.currentTime + delay;
+  const s = ac.createBufferSource();
+  const f = ac.createBiquadFilter();
+  const g = ac.createGain();
+  f.type = 'bandpass';
+  f.Q.value = q;
+  f.frequency.setValueAtTime(f0, t);
+  f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(v, t + Math.min(0.25, dur * 0.3));
+  g.gain.setValueAtTime(v, t + dur * 0.6);
+  g.gain.linearRampToValueAtTime(0.0001, t + dur);
+  s.buffer = noiseBuf;
+  s.loop = true;
+  s.connect(f).connect(g).connect(dest || sfxBus);
+  s.start(t, Math.random() * 0.9);
+  s.stop(t + dur + 0.02);
+}
+
 function playBuf(k, v = 0.9) {
   if (!buffers[k]) return false;
   const s = ac.createBufferSource();
@@ -609,12 +630,96 @@ const SFX = {
   bubbles: () => {
     for (let i = 0; i < 6; i++) tone(r(280, 480), r(900, 1500), 0.08, 'sine', 0.09, i * 0.06);
   },
+  // ---- the snow ----
+  // ⛄ a snowball thrown high: a quick rising whoosh
+  lobThrow: () => {
+    sweep(0.22, 0.09, 700, 2600, 1.5);
+    tone(260, 620, 0.14, 'triangle', 0.04);
+  },
+  // ⛄ ...and landing: a crunchy splat of packed snow
+  splat: () => {
+    noise(0.05, 0.22, 5200, 0, 'highpass');
+    noise(0.16, 0.34, 1900);
+    tone(170, 60, 0.14, 'sine', 0.26);
+  },
+  // 🐧 a penguin honks (twice)...
+  squawk: () => {
+    tone(820, 560, 0.08, 'square', 0.06);
+    tone(860, 600, 0.09, 'square', 0.06, 0.11);
+    tone(410, 280, 0.17, 'sawtooth', 0.03);
+  },
+  // 🐧 ...and belly-slides: a long shhhh on the snow
+  slide: () => {
+    sweep(0.65, 0.13, 3800, 1400, 0.9);
+    tone(300, 200, 0.12, 'triangle', 0.05);
+  },
+  // ❄️ chilled: two icy tinkles and a shiver
+  chill: () => {
+    tone(2637, 2600, 0.22, 'sine', 0.05);
+    tone(3520, 3490, 0.25, 'sine', 0.04, 0.05);
+    noise(0.18, 0.05, 6500, 0, 'highpass');
+  },
+  // 🦣 an avalanche about to come: a deep rumble... then the roll of it
+  rumble: () => {
+    noise(0.9, 0.3, 220);
+    tone(52, 40, 0.9, 'sine', 0.22);
+  },
+  avalanche: () => {
+    noise(1.1, 0.32, 600);
+    noise(0.4, 0.14, 2400, 0.05);
+    tone(70, 38, 0.8, 'sine', 0.3);
+  },
+  // 🌨️ the wind getting up (the warning), then the blizzard howling
+  gustWarn: () => sweep(0.95, 0.22, 380, 1300, 2),
+  gust: () => {
+    sweep(2.6, 0.2, 1100, 420, 1.6);
+    sweep(2.4, 0.08, 2600, 1500, 3, 0.15);
+    tone(230, 205, 2.2, 'sine', 0.025);
+  },
+  // 🦣 the mammoth trumpets: a brassy blare that rises and bends
+  voice_mammoth: () => {
+    tone(196, 294, 0.42, 'sawtooth', 0.17);
+    tone(198, 296, 0.42, 'square', 0.06);
+    tone(294, 262, 0.62, 'sawtooth', 0.15, 0.36);
+    tone(296, 264, 0.62, 'square', 0.05, 0.36);
+    noise(0.4, 0.1, 1500, 0.05);
+  },
+  // 🦣 landing a stomp: a heavy thud through the snow
+  stompThud: () => {
+    tone(84, 34, 0.32, 'sine', 0.42);
+    noise(0.16, 0.24, 700);
+  },
+  // 🛷 the Sleigh Ride: a shake of sleigh bells as it flies over
+  sleigh: () => {
+    for (let i = 0; i < 12; i++) {
+      noise(0.05, 0.09, 6500, i * 0.085, 'highpass');
+      tone(r(2900, 3500), r(2800, 3300), 0.07, 'sine', 0.035, i * 0.085 + 0.01);
+    }
+  },
+  // 🎁 a present lands: a pop and a sparkle
+  giftPop: () => {
+    tone(620, 1240, 0.08, 'triangle', 0.1);
+    noise(0.08, 0.14, 3200);
+    tone(2093, 2093, 0.12, 'sine', 0.04, 0.05);
+  },
+  // ☃️ a buddy's snowball lands: a soft puff
+  poof: () => {
+    noise(0.1, 0.16, 1700);
+    tone(300, 140, 0.08, 'sine', 0.1);
+  },
+  // 🔔 the Jingle Bell: a bright, ringing ding
+  bell: () => {
+    tone(1568, 1560, 0.9, 'sine', 0.12);
+    tone(3136, 3120, 0.5, 'sine', 0.05);
+    tone(2093, 2090, 0.7, 'triangle', 0.04, 0.01);
+    for (let i = 0; i < 4; i++) noise(0.04, 0.06, 7000, 0.05 + i * 0.07, 'highpass');
+  },
 };
 // the big ones ring out in the hall, and the music ducks under them
-const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon', 'voice_shark', 'powerChord', 'freeze']);
+const BIG = new Set(['parry', 'super', 'superReady', 'fullCombo', 'thunder', 'bigwin', 'grow', 'lootEpic', 'lootLegend', 'scopeFire', 'moonFire', 'moonBoom', 'noonDraw', 'moonrise', 'chest', 'relic', 'pact', 'boom', 'bossdown', 'smartbomb', 'roar', 'laserfire', 'wavecannon', 'ko', 'chime', 'warning', 'rocketboom', 'voice_meownicide', 'voice_megabomb', 'voice_clown', 'voice_mothership', 'voice_octo', 'voice_bugzilla', 'voice_watcher', 'voice_dragoon', 'voice_shark', 'powerChord', 'freeze', 'voice_mammoth', 'gust', 'bell', 'avalanche']);
 // (the music dips under the sounds that matter, so they cut through)
-const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6, super: 0.5, parry: 0.25, fullCombo: 0.3, powerChord: 0.2, freeze: 0.25, lunge: 0.2, voice_shark: 0.3 };
-const GAP = { puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
+const DUCK = { thunder: 0.55, boom: 0.35, bossdown: 0.6, smartbomb: 0.75, hurt: 0.4, laserfire: 0.3, ko: 0.6, super: 0.5, parry: 0.25, fullCombo: 0.3, powerChord: 0.2, freeze: 0.25, lunge: 0.2, voice_shark: 0.3, voice_mammoth: 0.3, gust: 0.15, avalanche: 0.2 };
+const GAP = { lobThrow: 0.08, splat: 0.06, squawk: 0.18, slide: 0.15, chill: 0.1, rumble: 0.3, avalanche: 0.3, gustWarn: 0.5, gust: 0.8, stompThud: 0.2, sleigh: 1, giftPop: 0.05, poof: 0.05, bell: 0.3, puff: 0.1, pufferPop: 0.06, squidCharge: 0.12, squidZap: 0.08, spines: 0.1, bubbles: 0.15, lunge: 0.2, beatMiss: 0.05, reel: 0.03, lootTick: 0.025, corn: 0.05, noonShot: 0.04, blaster: 0.1, scopeFire: 0.08, moonBoom: 0.1, stomp: 0.1, graze: 0.05, option: 0.12, rocket: 0.15, rocketboom: 0.06, minepop: 0.08, laserwarn: 0.1, laserfire: 0.08, twinkle: 0.12, boing: 0.12, crit: 0.06, pew: 0.07, zap: 0.08, kill: 0.04, hit: 0.05, gem: 0.03, coin: 0.05, bossfire: 0.12 };
 
 // x: where it happened in the arena (0..640), so it comes from the left or the right; chain: the streak (kills)
 export function sfx(name, x = null, chain = 0) {

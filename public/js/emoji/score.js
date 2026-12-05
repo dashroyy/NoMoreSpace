@@ -30,6 +30,8 @@ const STYLES = {
   rock: { bpm: 150, scale: 'minor', prog: [0, 6, 5, 6], drums: 'rock', bass: 'octave', bassEvery: 1, lead: 'dist' },
   // the deep: slow, swaying dub, the drop on the third beat, a round sub bass and soft bell-like notes
   sea: { bpm: 94, scale: 'dorian', prog: [0, 3, 5, 3], drums: 'dub', bass: 'sub', bassEvery: 2, lead: 'sine', swing: 0.1, echo: true },
+  // the snow: a bouncy winter tune, sleigh bells on every eighth, a music-box lead ringing out
+  snow: { bpm: 128, scale: 'major', prog: [0, 5, 3, 4], drums: 'jingle', bass: 'sub', bassEvery: 2, lead: 'sine', bells: true, swing: 0.08 },
   boss: { bpm: 132, scale: 'minor', prog: [0, 0, 5, 6], drums: 'four', bass: 'saw', bassEvery: 1, lead: 'saw' },
   final: { bpm: 140, scale: 'phrygian', prog: [0, 1, 0, 6], drums: 'four', bass: 'wobble', bassEvery: 1, lead: 'saw' },
   break: { bpm: 86, scale: 'major', prog: [0, 3, 5, 4], drums: 'soft', bass: 'sub', bassEvery: 4, lead: 'triangle', chill: true },
@@ -55,6 +57,7 @@ const BOSS_STYLES = {
   watcher: { bpm: 120, scale: 'phrygian', prog: [0, 1, 0, 5], drums: 'sparse', bass: 'sub', lead: 'saw' },
   dragoon: { bpm: 158, scale: 'harmonic', prog: [0, 5, 6, 4], drums: 'rock', bass: 'octave', lead: 'dist' },
   shark: { bpm: 172, scale: 'surf', prog: [0, 1, 0, 6], drums: 'rock', bass: 'octave', lead: 'dist' }, // (fast twangy surf rock)
+  mammoth: { bpm: 92, scale: 'harmonic', prog: [0, 5, 4, 0], drums: 'stomp', bass: 'octave', lead: 'dist', bells: true }, // (a heavy stomp, with sleigh bells)
 };
 const DRUMS = {
   none: { kick: '', snare: '', hat: '' },
@@ -68,9 +71,11 @@ const DRUMS = {
   rock: { kick: 'x.x.....x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', crash: true },
   oompah: { kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' },
   dub: { kick: '........x.......', snare: '........x.......', hat: '..o...o...o...o.' }, // (a one-drop: everything lands on three)
+  jingle: { kick: 'x.......x.......', snare: '....x.......x...', hat: '' }, // (the sleigh bells play the hats)
+  stomp: { kick: 'x...x...x...x...', snare: '........x.......', hat: '..x...x...x...x.', crash: true }, // (big, slow, heavy feet)
 };
 // a key for every stage (MIDI note of the root, low): it climbs as the game goes on
-const KEYS = [48, 50, 52, 53, 55, 51, 49, 46, 54, 47];
+const KEYS = [48, 50, 52, 53, 55, 51, 49, 46, 54, 47, 53];
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -182,6 +187,8 @@ export function createScore(ac, out) {
     noise(t, 1.2, 0.16 * v, 'highpass', 5000);
     noise(t, 1.2, 0.05 * v, 'highpass', 5000, verbSend);
   };
+  // sleigh bells: a shake of tiny high jingles
+  const jingle = (t, v = 1) => [0, 0.016, 0.031].forEach((d, j) => noise(t + d, 0.05, 0.08 * v, 'bandpass', 5600 + j * 900));
   const tom = (t, f, v = 1) => osc('sine', f, t, 0.18, 0.5 * v, bus, { to: f * 0.6 });
   function bass(t, m, dur, v) {
     const kind = st.style.bass;
@@ -371,6 +378,8 @@ export function createScore(ac, out) {
     const hv = layer(0.28) || (s.drums === 'soft' ? 0.6 : 0);
     if (dr.hat[i] !== '.' && dr.hat[i] && hv) hat(t, (dr.hat[i] === 'o' ? 0.5 : 1) * hv);
     if (st.intensity > 0.8 && i % 2 === 1 && s.drums !== 'soft' && s.drums !== 'break') hat(t, 0.35);
+    // (winter: sleigh bells on every eighth, a little louder on the beat)
+    if (s.bells && i % 2 === 0) jingle(t, (i % 4 === 0 ? 1 : 0.6) * (0.5 + 0.5 * (layer(0.15) || 0.4)));
     // the low heartbeat when you are on your last heart
     if (st.danger && (i === 0 || i === 3)) osc('sine', 70, t, 0.18, i ? 0.5 : 0.8, out, { to: 45 });
     // chords: a pad every bar

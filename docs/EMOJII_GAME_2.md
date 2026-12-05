@@ -62,7 +62,7 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - The server picks a **seed** for every match (`engine.start`); from it, the same everywhere (clients, server,
   robots), `rules.js` generates:
   - the **stage order** (`stageOrder`): Warm-up first, the Sweaty Aubergine last, the stages in between drawn and
-    shuffled (Quick 1 of 8, Full 4 of 8, Extended 7 of 8; Deep Dive is one of the eight, Party only);
+    shuffled (Quick 1 of 9, Full 4 of 9, Extended 7 of 9; Deep Dive and Snow Day are two of the nine, Party only);
   - every round's **plan** (`planRound`): its enemy mix and spawn rates (the stage's own enemies plus more as the
     game goes on), its length, 1-3 **surprise events** (`EVENTS`: Germ Storm, Meteor Shower, Golden Hour, Coin Rain,
     Lights Out...), the **boss's version** for this game (attacks re-tuned and re-skinned, often one swapped, and
@@ -231,8 +231,41 @@ A tenth stage (`ROUNDS[9]`), in Party's shuffled middle only (Classic and Nightm
 - **Balance**: for a player with no upgrades at the same point in a game, about as dangerous as Stinky Skies or
   Butterfly Swarm; in 4 × 8 full Party games of 8 robots, 5.1 robots reach the end, as before it.
 
+## ❄️ Snow Day: a winter stage (Party)
+An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Dive.
+- **The look**: a frosty night, the northern lights rippling across the top, snow falling in three layers (blown into
+  streaks in a blizzard), drifts along the bottom; pine trees, mountains and a Christmas tree as scenery.
+- **⛄ Snowman** (`moveSnowman`, `SNOW`): slides down to a spot near the top and lobs **snowballs** two at a time,
+  one at you and one a little ahead of you (`lob`). A snowball sails high over everything (it can't hurt you in the
+  air: no red outline), its shadow sliding along the ground, while a **yellow circle** closes in where it will land.
+  Be somewhere else: the splat hurts inside the circle, then it bursts into 6 icy shards. After 15 s it slides away.
+- **🐧 Penguin** (`movePenguin`, `PENGUIN`): waddles in from the side at about your height, honks, shows a **yellow
+  lane** right across the screen (chevrons pointing the way) for 0.75 s, then belly-slides along it, head first.
+- **❄️ Snowflake** (`flake`): drifts down, spinning. It **doesn't hurt** (no red outline, an icy glow instead):
+  touching one chills you, a bit slower for a moment (`chillBy`, `effects.chill`). Never a golden elite.
+- **🦣 THE WOOLLY BULLY** (`mammoth`): stomps from spot to spot (the screen shakes when it lands), throws 🧊, lobs
+  big snowballs at you and around you, and starts **avalanches** (`avalanche`: yellow arrows at the top show the
+  columns, with a gap to slip through, then snowballs roll down growing as they go). Once angry it trumpets a
+  **blizzard** (`gust`): big yellow arrows down one side for 0.9 s, then for 2.6 s the wind blows you up to 110 px off
+  your pointer (lean into it) and every bullet drifts with it; it also calls penguins.
+- **🌨️ Blizzard** (`EVENTS.blizzard`, `stage: 10`): a surprise only Snow Day has: two long gusts in a row.
+- **The snow's treasure** (6 relics): 🧣 Woolly Scarf (a free shield every round), 🧦 Stocking (a lucky box spins for
+  you every round), ⛸️ Ice Skates (faster, and nothing slows you: no chill, no 🐢, no frosty shots), 🔔 Jingle Bell
+  (every 20th kill, the bullets near you turn into coins), ☃️ Snow Buddy (a little snowman rides beside you and lobs a
+  snowball at the nearest enemy every 1.4 s, `BUDDY`), 🛷 Sleigh Ride (legendary: every 8 s a sleigh and two reindeer
+  fly across, dropping 5 presents on the enemies below, `SLEIGH`). The run summary counts ☃️ and 🛷 damage.
+- **Sound and music**: a bouncy winter tune (`snow`: major key, sleigh bells on every eighth, a music-box lead) and
+  the mammoth's slow heavy stomp (`stomp` drums, harmonic minor, sleigh bells still jingling). Snowballs whoosh up and
+  land in a crunchy splat, penguins honk twice and slide with a long shhh, a chill tinkles, the wind rises then howls,
+  avalanches rumble, the mammoth trumpets, its stomps thud, the sleigh jingles past, presents pop.
+- **Robots** keep out of the landing circles (reacting late, as a person does), off a penguin's lane and out of the
+  avalanche columns, steer round snowflakes, and lean into the wind.
+- **Balance**: a wave of Snow Day hits a robot with no upgrades about 3.7 times (Deep Dive 4.5, Stinky Skies 4.8);
+  robots dodge the landing circles better than people will. The mammoth takes about as long as the shark (35 s vs
+  37 s in the boss bench). In 4 × 8 full Party games of 8 robots, 5.2 reach the end (5.1 before).
+
 ## Treasure, deals and combos (the roguelite layer)
-- **Relics** (`RELICS`, 24): treasures that last the whole game, in three rarities (common blue, rare purple,
+- **Relics** (`RELICS`, 30): treasures that last the whole game, in three rarities (common blue, rare purple,
   legendary gold). Every boss but the last drops a **chest** 🧰 (rarer ones later in the game) that floats down and
   waits: fly into it (or the break opens it) and pick 1 of 3 relics, one as rare as the chest, none rarer. For
   example 🍀 double crits, 🧸 shrug off 1 hit in 7, 🌋 kills erupt, 🏓 a third of incoming sabotage bounces on to
@@ -349,14 +382,14 @@ A tenth stage (`ROUNDS[9]`), in Party's shuffled middle only (Classic and Nightm
 
 ## Look per stage
 - Every stage has its own sky, scenery, accent colour and weather (bubbles, a CRT scanline, sparkles, embers and
-  lightning, sweat rain, petals, space dust, solar flares, sunlight under the sea), a stage card in its colour and a sweep of light when it
+  lightning, sweat rain, petals, space dust, solar flares, sunlight under the sea, snow and the northern lights), a stage card in its colour and a sweep of light when it
   starts. Every boss has its own colour (aura of rays, health bar), an arcade "IS APPROACHING FAST!" entrance and
   a voice. Lasers and tractor beams are drawn; your face has a jet flame; enemy bullets leave trails.
 
 ## Music
-- Every stage has its own style (pop, funk, chiptune, dark, breakbeat, space, rock, dub) and every boss its own theme
+- Every stage has its own style (pop, funk, chiptune, dark, breakbeat, space, rock, dub, a winter tune with sleigh bells) and every boss its own theme
   (circus for Bonkers, a chiptune march for Bugzilla, eerie for the Watcher, distorted rock for Dragoon, surf rock
-  for the shark...), with
+  for the shark, a slow heavy stomp with sleigh bells for the mammoth...), with
   swing, drum fills, a harmony line at high intensity, reverb, ducking under explosions, a slow-down in Time Warp.
   Sounds are panned to where they happen and kills climb the scale as your streak grows.
 - Menus play the original game's tune. In a match a live band (`public/js/emoji/score.js`, Web Audio synths on a

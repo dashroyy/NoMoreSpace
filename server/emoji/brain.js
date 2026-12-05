@@ -21,6 +21,14 @@ function danger(a, x, y, ahead) {
   let d = 0;
   // where each bullet will be over the next moment (sampled), not just where it is now
   for (const f of a.foes) {
+    if (f.lob) {
+      // ⛄ a snowball in the air: keep out of the yellow circle where it lands (the sooner it lands, the more it matters)
+      const L = f.lob;
+      const dist = Math.hypot(L.x1 - x, L.y1 - y);
+      const reach = R.SNOW.splat + 30;
+      if (dist < reach) d += (reach - dist) * (L.t > L.dur * 0.5 ? 6 : 1.5);
+      continue;
+    }
     for (const k of [0, 0.5, 1]) {
       const fx = f.x + f.vx * ahead * k;
       const fy = f.y + f.vy * ahead * k;
@@ -34,8 +42,15 @@ function danger(a, x, y, ahead) {
     // (a squid's yellow ring: get out of it before the shock; a puffing puffer: back off before the spines)
     const ring = (e.kind === 'squid' && e.stage === 'charge' && !(e.frozen > 0)) || (e.kind === 'puffer' && e.stage === 'puff');
     if (ring) reach = e.kind === 'squid' ? R.SQUID.reach + 40 : e.r + 110;
+    if (e.kind === 'flake') reach = e.r + 22; // (❄️ only chills: not worth much of a detour)
     const dist = Math.hypot(e.x - x, e.y - y);
-    if (dist < reach) d += (reach - dist) * (e.kind === 'bomb' || ring ? 4 : 2.5);
+    if (dist < reach) d += (reach - dist) * (e.kind === 'bomb' || ring ? 4 : e.kind === 'flake' ? 1 : 2.5);
+    // 🐧 a penguin's yellow lane: get off its row before it slides
+    if (e.kind === 'penguin' && (e.stage === 'aim' || e.stage === 'slide') && !(e.frozen > 0)) {
+      const off = Math.abs(y - e.y);
+      const ahead = e.dir * (x - e.x) > -e.r;
+      if (ahead && off < e.r + 36) d += (e.r + 36 - off) * (e.stage === 'slide' ? 12 : 7);
+    }
   }
   if (a.boss) {
     const dist = Math.hypot(a.boss.x - x, a.boss.y - y);
@@ -63,6 +78,12 @@ function danger(a, x, y, ahead) {
     } else if (bm.kind === 'tractor') {
       const depth = y - bm.y0;
       if (depth > 0 && Math.abs(x - bm.x0) < 70 + depth * 0.32) d += 260;
+    } else if (bm.kind === 'avalanche' && !bm.fired) {
+      // snowballs about to roll down from the yellow arrows: keep out of their columns near the top
+      for (const bx of bm.xs) {
+        const off = Math.abs(x - bx);
+        if (off < 42 && y < R.FIELD.h * 0.45) d += (42 - off) * 6;
+      }
     } else if (bm.kind === 'rise' && !bm.fired) {
       // bubbles about to rise from the yellow arrows: keep out of their columns near the bottom
       for (const bx of bm.xs) {
@@ -78,8 +99,14 @@ function danger(a, x, y, ahead) {
   return d;
 }
 
-// The robot's hand on the mouse this frame.
+// The robot's hand on the mouse this frame (leaning into a 🌨️ blizzard, a good robot almost exactly).
 function botInput(a, brain, dt) {
+  const input = steer(a, brain, dt);
+  if (a.windOff && input.x != null) input.x -= a.windOff * (0.4 + brain.skill * 0.6);
+  return input;
+}
+
+function steer(a, brain, dt) {
   const p = a.player;
   const input = { x: brain.goal.x, y: brain.goal.y };
   if (a.power) input.fire = brain.random() < dt * 0.8; // uses a power-up soon after picking it up
