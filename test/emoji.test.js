@@ -405,8 +405,9 @@ test('Extended: nine rounds, the three arcade stages in between, the Aubergine s
   assert.strictEqual(LENGTHS.extended.length, 9);
   assert.strictEqual(LENGTHS.extended.at(-1), 5, 'the Sweaty Aubergine is the final boss');
   for (const i of [6, 7, 8]) assert.ok(LENGTHS.extended.includes(i));
-  // Quick and Full go by the round (as before); Extended climbs one step per round
-  assert.deepStrictEqual([0, 1, 2].map((i) => R.tierFor(LENGTHS.quick, i)), [0, 2, 5]);
+  // Quick jumps ahead (its last round well short of the top: two rounds of upgrades is not five; robots beat its
+  // final boss about as often as Full's), Full goes by the round, Extended climbs one step per round
+  assert.deepStrictEqual([0, 1, 2].map((i) => R.tierFor(LENGTHS.quick, i)), [0, 2, 3]);
   assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map((i) => R.tierFor(LENGTHS.full, i)), [0, 1, 2, 3, 4, 5]);
   assert.deepStrictEqual(LENGTHS.extended.map((_, i) => R.tierFor(LENGTHS.extended, i)), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   // a boss met later is tougher: Octo-Doom as the eighth round of nine
@@ -3180,4 +3181,55 @@ test('📺 the Big view: the normal game look, your field as big as the screen a
   assert.match(html, /id="view"/);
   assert.match(css, /body\.big-view\[data-screen='game'\] \.game-buttons/);
   assert.match(main, /V 📺 Big view/);
+});
+
+test('⚖️ balance pass: the Zapper reaches a boss, the Angel heals or shields, the mutators in line with each other', () => {
+  // the Wizard's Zapper: its lightning arcs up to a boss across the screen (it used to stop 300 px out, so the
+  // Wizard's own weapon did nothing in a boss fight)
+  const w = quiet(41, 'wizard', 1, 1);
+  w.startBoss();
+  w.player.inv = 999;
+  const settle = () => {
+    w.enemies = [];
+    w.foes = [];
+    w.player.inv = 999;
+    w.update(0.05, { x: 320, y: 720 });
+  };
+  for (let i = 0; i < 200 && w.boss.entering; i++) settle();
+  assert.ok(!w.boss.entering, 'the boss is in');
+  const hp = w.boss.hp;
+  for (let i = 0; i < 100; i++) settle();
+  assert.ok(Math.hypot(w.boss.x - w.player.x, w.boss.y - w.player.y) > 300, 'the boss is across the screen');
+  assert.ok(w.boss.hp < hp, `the lightning reached the boss (${hp} → ${w.boss.hp})`);
+  // the Angel's Blessing: a heart back when hurt, a shield only when every heart is there
+  const an = quiet(42, 'angel');
+  an.hearts = an.maxHearts - 1;
+  an.specialCd = 0;
+  assert.ok(an.useSpecial({}));
+  assert.strictEqual(an.hearts, an.maxHearts);
+  assert.strictEqual(an.shield, 0, 'a heart, not a shield as well');
+  an.specialCd = 0;
+  assert.ok(an.useSpecial({}));
+  assert.strictEqual(an.shield, 1, 'with every heart: a shield');
+  for (let i = 0; i < 3; i++) {
+    an.specialCd = 0;
+    an.useSpecial({});
+  }
+  assert.strictEqual(an.shield, 1, 'one shield at a time from blessings');
+  // Love Missiles never miss, so they come slower and softer than an aimed gun's shots
+  assert.ok(R.LOVE.cd[0] > 1 && R.LOVE.dmg < 3);
+  // the mutators (robot games: Glass Cannon and Turbo were the easiest games, Big Bosses by far the hardest)
+  const make = (mutator, hero = 'classic') => new R.Arena({ random: seeded(43), hero, mutator });
+  assert.ok(Math.abs(make('glass').might() / make(null).might() - 1.3) < 1e-9);
+  assert.strictEqual(make('glass').hearts, make(null).hearts - 1);
+  assert.ok(Math.abs(make('turbo').fireRate() / make(null).fireRate() - 1.2) < 1e-9);
+  const bossHp = (mutator) => {
+    const a = make(mutator);
+    a.startRound(2, 2);
+    a.startBoss();
+    return a.boss.maxHp;
+  };
+  const ratio = bossHp('giants') / bossHp(null);
+  assert.ok(ratio > 1.15 && ratio < 1.25, `Big Bosses: ${ratio.toFixed(2)}× health`);
+  assert.match(R.MUTATORS.glass.text, /\+30% damage/);
 });

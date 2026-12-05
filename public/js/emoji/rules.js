@@ -101,7 +101,7 @@
     const n = rounds ? rounds.length : 0;
     if (!n) return 0;
     const i = Math.max(0, Math.min(n - 1, idx | 0));
-    return n === 3 ? [0, 2, 5][i] : i; // (Quick jumps ahead; Full and Extended climb a step a round)
+    return n === 3 ? [0, 2, 3][i] : i; // (Quick jumps ahead, though not to the top; Full and Extended climb a step a round)
   }
 
   // ---------------------------------------------------------------------------
@@ -352,7 +352,7 @@
     knight: { icon: '🤺', name: 'Knight', weapon: 'orbit', also: 'beam', hearts: 5, special: { icon: '🛡️', name: 'Bulwark', cd: 16, text: '3 seconds untouchable, and a shockwave' } },
     archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 4, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
     ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 4, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
-    angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 28, text: 'Heal a heart and gain a shield' } },
+    angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 36, text: 'Heal a heart (or a shield, if you have them all)' } },
     vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 4, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
     super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 4, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
     robo: { icon: '🤖', name: 'Robo', weapon: 'wingmen', hearts: 4, special: { icon: '🔆', name: 'Wave Cannon', cd: 16, text: 'A giant beam melts everything above you' } },
@@ -363,13 +363,19 @@
   const HERO_IDS = Object.keys(HEROES);
   // (the Cowboy's High Noon) the sights close in for `aim` s, then a shot every `gap` s
   const NOON = { aim: 0.45, gap: 0.08, dmg: 10, half: 9 };
+  // (the Zapper) how far its lightning reaches up to a boss from you, and the extra damage each jump left adds there
+  const ZAP_BOSS_REACH = 600;
+  const ZAP_BOSS_PER_JUMP = 0.75;
+  // (Love Missiles) a heart's damage and the seconds between volleys (levels 1, 2-3, 4-5; evolved). Homing hearts
+  // never miss, so they come slower than an aimed gun's shots
+  const LOVE = { dmg: 2.4, evoDmg: 3.5, cd: [1.2, 1.0, 0.85], evoCd: 0.72 };
   const ECLIPSE_REACH = 110; // (the Eclipse synergy) how far round the moon it pulls enemies in
 
   // Mutators: one twist for the whole match, the same for everybody (picked at random unless the host chooses)
   const MUTATORS = {
     gold: { icon: '💰', name: 'Gold Rush', text: 'Double coins' },
     gifts: { icon: '🎁', name: 'Gift Party', text: 'Power-ups everywhere' },
-    glass: { icon: '🩸', name: 'Glass Cannon', text: 'One heart less, +50% damage' },
+    glass: { icon: '🩸', name: 'Glass Cannon', text: 'One heart less, +30% damage' },
     poo: { icon: '💩', name: 'Poo Party', text: 'Extra poos, double poo points' },
     giants: { icon: '🐘', name: 'Big Bosses', text: 'Tougher bosses, double boss points' },
     turbo: { icon: '⏩', name: 'Turbo', text: 'Faster shots, faster bullets' },
@@ -1185,7 +1191,7 @@
       const bossTier = this.classic ? Math.min(this.tier, CLASSIC.tierMax) : this.tier;
       const hp = this.classic
         ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05) * (this.nightmare && def.final ? NIGHTMARE.finalHp : 1))
-        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.5 : 1));
+        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.2 : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: FIELD.w / 2, y: -def.size, tx: FIELD.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
@@ -1628,8 +1634,10 @@
         }
         this.emit({ type: 'blink', x: p.x, y: p.y, fromX, fromY });
       } else if (this.hero === 'angel') {
-        this.hearts = Math.min(this.maxHearts, this.hearts + 1);
-        this.shield = Math.min(3, this.shield + 1);
+        // (a heart back; with every heart, a shield, one at a time: banked up through the easy rounds, blessings used to
+        // carry the Angel through the last boss)
+        if (this.hearts < this.maxHearts) this.hearts += 1;
+        else if (this.shield < 1) this.shield += 1;
       } else if (this.hero === 'vampire') {
         for (let i = 0; i < 10; i++) {
           const a = -Math.PI / 2 + (i - 4.5) * 0.32;
@@ -2358,11 +2366,11 @@
     // ---- weapons ----
 
     fireRate() {
-      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.effects.unicorn ? LUCKY.rushRate : 1) * (this.mutator === 'turbo' ? 1.3 : 1) * (this.pacts.fever ? 1.3 : 1);
+      return (1 + (this.passives.rapid || 0) * 0.12 + (HEROES[this.hero].rate || 0)) * (this.effects.overdrive ? 1.6 : 1) * (this.effects.unicorn ? LUCKY.rushRate : 1) * (this.mutator === 'turbo' ? 1.2 : 1) * (this.pacts.fever ? 1.3 : 1);
     }
 
     might() {
-      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.5 : 1) * (this.pacts.blood ? 1.5 : 1) * (this.superT > 0 ? 2 : 1) * (this.relics.tooth ? 1 + 0.15 * Math.max(0, this.maxHearts - this.hearts) : 1);
+      return (1 + (this.passives.might || 0) * 0.2 + (HEROES[this.hero].might || 0)) * (this.mutator === 'glass' ? 1.3 : 1) * (this.pacts.blood ? 1.5 : 1) * (this.superT > 0 ? 2 : 1) * (this.relics.tooth ? 1 + 0.15 * Math.max(0, this.maxHearts - this.hearts) : 1);
     }
 
     // remember where you have been (the Wingmen fly along it, like options in the old shooters)
@@ -2466,10 +2474,12 @@
               best = e;
             }
           }
-          if (this.boss && !hit.has(this.boss) && Math.hypot(this.boss.x - from.x, this.boss.y - from.y) < 300 && (!best || j === jumps - 1)) {
+          // the boss: lightning arcs up to it from you (or from the last thing it jumped to), and every jump left
+          // goes into it
+          if (this.boss && !hit.has(this.boss) && Math.hypot(this.boss.x - from.x, this.boss.y - from.y) < (from === p ? ZAP_BOSS_REACH : 300) && (!best || j === jumps - 1)) {
             hit.add(this.boss);
             pts.push({ x: this.boss.x, y: this.boss.y });
-            this.hurtBoss((E.zap ? 4 : W.zap >= 5 ? 3 : 2) * dmg);
+            this.hurtBoss(((E.zap ? 4 : W.zap >= 5 ? 3 : 2) + (jumps - j) * ZAP_BOSS_PER_JUMP) * dmg);
             break;
           }
           if (!best) break;
@@ -2483,14 +2493,14 @@
           this.emit({ type: 'sfx', name: 'zap', quiet: true, x: p.x });
         }
       }
-      if (W.hearts && cd('hearts', E.hearts ? 0.6 : W.hearts >= 4 ? 0.7 : W.hearts >= 2 ? 0.85 : 1.0)) {
+      if (W.hearts && cd('hearts', E.hearts ? LOVE.evoCd : LOVE.cd[W.hearts >= 4 ? 2 : W.hearts >= 2 ? 1 : 0])) {
         const n = E.hearts ? 5 : W.hearts >= 5 ? 3 : W.hearts >= 3 ? 2 : 1;
-        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? 4 : 3, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3, blast: this.syn.lovebomb ? 50 : 0 });
+        for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? LOVE.evoDmg : LOVE.dmg, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3, blast: this.syn.lovebomb ? 50 : 0 });
         this.emit({ type: 'sfx', name: 'boing', quiet: true, x: p.x });
       }
       if (W.wingmen && cd('wingmen', E.wingmen ? 0.2 : W.wingmen >= 3 ? 0.26 : 0.34)) {
         for (const o of this.wingmen()) {
-          shot(o.x, o.y - 12, 0, -900, E.wingmen ? 1.1 : 0.7, { kind: 'option', r: 5 });
+          shot(o.x, o.y - 12, 0, -900, E.wingmen ? 1.3 : 0.9, { kind: 'option', r: 5 });
           if (E.wingmen) {
             shot(o.x - 6, o.y - 12, -170, -880, 0.8, { kind: 'option', r: 5 });
             shot(o.x + 6, o.y - 12, 170, -880, 0.8, { kind: 'option', r: 5 });
@@ -4173,7 +4183,7 @@
         for (const l of this.later.filter((x) => x.t <= 0)) l.fn();
         this.later = this.later.filter((x) => x.t > 0);
       }
-      const fs = (this.mutator === 'turbo' ? 1.15 : 1) * (this.pacts.fever ? 1.15 : 1) * (this.nightmare ? NIGHTMARE.foeSpd : 1);
+      const fs = (this.mutator === 'turbo' ? 1.2 : 1) * (this.pacts.fever ? 1.15 : 1) * (this.nightmare ? NIGHTMARE.foeSpd : 1);
       const hitAt = (f) => this.reachOf(f.r, 3);
       const grazeAt = (f) => f.r + (this.nightmare ? NIGHTMARE.grazeR : PLAYER.r + 18);
       for (const f of this.foes) {
@@ -4658,7 +4668,7 @@
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
     BOOK_HAT_IDS, STICKERS, STICKER_IDS, STICKER_PAGES, STICKER_RARITY, newCareer, careerFrom, careerAdd, stickersEarned, stickerProgress, stickerOwned, pageDone, bookHats, stickerTilt, Tally,
-    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, SQUID, SNOW, PENGUIN, BUDDY, SLEIGH, BELL, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
+    EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, LOVE, ZAP_BOSS_REACH, ECLIPSE_REACH, BEAT, SQUID, SNOW, PENGUIN, BUDDY, SLEIGH, BELL, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
 });

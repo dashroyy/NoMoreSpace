@@ -51,7 +51,8 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - Same hand-made stages in the same order every game (learn them), its own best score on this device
   (`best.nightmare`), a red CRT, darker chiptunes (`nightwave`, `nightboss`), and a 💀 NIGHTMARE results panel with
   🏅 flawless bosses. Its own wiki tab.
-- Balance (robots, `sim` runs): Full, about 5% ascend (Classic about half); Quick 0-8% a batch; Extended, a few
+- Balance (robots, `sim` runs): Full, about 5% ascend (Classic about half); Quick about 18% (its last round is
+  tier 3 since the balance pass below); Extended, a few
   reach the Aubergine and none beat it in the test runs. Robots dodge bullets well (the dot is tiny) and die mostly
   to chasers and crowded waves. Survivors score high: a clean run keeps the faster multiplier at ×5.
 
@@ -76,8 +77,9 @@ sets `arena.classic`: everything above holds unless said otherwise):
 - Quick (3), Full (6) or **Extended (9)**. Extended slips three arcade stages in between and keeps the Sweaty
   Aubergine last: Warm-up, Stinky Skies, **Butterfly Swarm** (🐞 Lady Bugzilla), Invasion, **Asteroid Belt**
   (👁️ The Watcher), Aubergine Mode, **Solar Storm** (🐉 Dragoon), Maximum Chaos, The Final Aubergine.
-- Difficulty: Quick and Full go by the round as always; Extended climbs one step per round played (`R.tierFor`), so
-  enemies get tougher and bosses met later have more health.
+- Difficulty: Full goes by the round; Extended climbs one step per round played (`R.tierFor`), so enemies get
+  tougher and bosses met later have more health; Quick jumps ahead (tiers 0, 2, 3: two rounds of upgrades is not five,
+  so its final boss is met at tier 3; robots beat it about as often as Full's, 77% vs 75%).
 - New enemies: 🦋 butterflies (Galaga: swoop into formation, then dive), 🧿 mines (burst into a ring of bullets when
   killed), 🌑 rocks (split in two). New boss moves: telegraphed lasers (a yellow line first), a tractor beam that hauls
   you up (slide sideways out of it), fire sweeps and meteor rain.
@@ -366,6 +368,36 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
 - **Shop:** the strip under the field. Fly into it and hover an item to buy (🪙 from kills). Max 5 s docked mid-fight.
 - **Knockouts:** whoever attacked a player in the last 12 s when they fall gets a ⭐ badge (+300) and bigger attacks.
 - **Score wins:** kills, high-fives 👋, bosses, rounds survived, knockouts, ascending.
+
+## ⚖️ Balance pass (2026-12-05)
+User: "can you do some balancing". Robot games (8 robots of mixed skill and random heroes, about 3,000 simulated games
+in all), tallied per stage, boss, hero, mutator and weapon (a mode like `party@giants+zap` forces a mutator and hands
+every robot a weapon). What was off, and what changed:
+- **⏩ Quick's last boss** was met at full strength (tier 5) after only two rounds of upgrades: robots beat it 16% of
+  the time (Full: 68%), 1.2 of 8 ascended. Quick's tiers are now 0, 2, 3 (`tierFor`): 70-77% beat it, 5.3 of 8 ascend.
+- **😇 The Angel** won far too often (85% ascended, average place 2.2 of 8; the rest 3.5-5.6). Two causes, found by
+  swapping weapons between heroes: 💘 **Love Missiles** home in and never miss, so they picked off the small fry before
+  it got near (Smiley with them: place 4.9 → 3.8). Now softer and slower (`LOVE`: 2.4 damage, 3.5 evolved; a volley
+  every 1.2 / 1.0 / 0.85 s, 0.72 evolved). And ✨ **Blessing** healed *and* shielded, and robots (rarely hurt) banked
+  three shields through the easy rounds to spend at the last boss, each one saving the multiplier. Now a heart back,
+  or with every heart a shield, one at a time (and 36 s, was 28). After: place 3.7-3.9 (level with the Knight),
+  65-72% ascend.
+- **🧙 The Wizard** was last (43% ascend in Full, 3% in Quick): its ⚡ **Zapper** only reached a boss within 300 px, and
+  a boss sits at the top while you are at the bottom, so its own weapon did nothing in a boss fight (adding the Zapper
+  to a robot changed nothing: 4.7 ascended vs 4.5). Now the lightning arcs up to a boss from you (`ZAP_BOSS_REACH`
+  600) and each jump left adds ¾ of a hit there. After: 53-69% ascend.
+- **🤖 Robo** scored lowest in every run (place 5.0-5.4): 🛩️ Wingmen did half a beam's damage at level 1. Wingmen
+  shots 0.7 → 0.9 (evolved 1.1 → 1.3). After: place 4.8-5.0.
+- **Mutators** (vs none 4.5 ascended): 🩸 Glass Cannon 6.6 and ⏩ Turbo 6.3 were the *easiest* games, 🐘 Big Bosses by
+  far the hardest (3.0; the last boss lasted long enough for its aubergines to win). Glass Cannon +50% → +30% damage;
+  Turbo fire ×1.3 → ×1.2, enemy bullets ×1.15 → ×1.2; Big Bosses health ×1.5 → ×1.2. After: Glass 5.3, Turbo ~6
+  (robots dodge faster bullets easily; people won't), Big Bosses 3.8 (still the hard one, as the name says).
+- Left alone: the middle stages are all gentle for robots (1-3% knocked out a round; the last boss takes 40%), which
+  suits a party game with people in it; Classic's round 2 (Stinky Skies' germs while the gun is weak) knocks out 7%,
+  a small bump; the 🔭 Sniper Laser and 💘 Love Missiles were the best extra weapons (+1.8 ascended when every robot
+  had one), 🍿 Popcorn and 🧄 Garlic the least (+0.3).
+- Scratch tools (outside the repo): `sim_bal.js` (one batch → JSON), `bal_run.js` (batches in parallel, merged),
+  `bal_report.js` (tables).
 
 ## Look and animation
 - Every round has its own sky and drifting scenery (clouds and rainbows, stinky green, a retro Invasion grid, purple
