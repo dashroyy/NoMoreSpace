@@ -1555,6 +1555,300 @@ body[data-screen='game'] .mute {
 .hat-pick.loot.locked .big {
   filter: grayscale(1) brightness(0.55);
 }
+/* ---------------- 📒 the Sticker Book ---------------- */
+.sheet.book {
+  width: min(1000px, 100%);
+}
+.book-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+.book-bar {
+  position: relative;
+  width: min(460px, 70%);
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--line);
+  overflow: hidden;
+}
+.book-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pink), var(--yellow));
+}
+.book-bar span {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 32px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+.book-prize {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 22px;
+}
+.book-prize .big,
+.page-prize .big {
+  font-family: var(--emoji);
+  font-size: 44px;
+  line-height: 1.1;
+  filter: grayscale(1) brightness(0.6);
+}
+.book-prize.done .big,
+.page-prize.done .big {
+  filter: none;
+  animation: bob 1.6s ease-in-out infinite;
+}
+.wtabs button {
+  position: relative;
+}
+.wtabs .tab-n {
+  font-size: 14px;
+  color: var(--soft);
+}
+.wtabs button.full .tab-n {
+  color: var(--green);
+}
+.wtabs button.has-new::after,
+.stk.new::after {
+  content: 'NEW';
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+.page-prize {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: fit-content;
+  margin: 0 auto 14px;
+  padding: 6px 20px;
+  border-radius: 999px;
+  border: 2px dashed rgba(255, 225, 77, 0.5);
+  background: rgba(255, 225, 77, 0.1);
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff3b0;
+}
+.page-prize.done {
+  border: 2px solid var(--green);
+  background: rgba(125, 255, 176, 0.14);
+  color: var(--green);
+}
+/* the page: dotted, like a real sticker book's */
+.stickers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: radial-gradient(rgba(255, 255, 255, 0.08) 1.5px, transparent 2px) 0 0 / 22px 22px, rgba(0, 0, 0, 0.2);
+}
+.stk {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 12px 8px;
+  text-align: center;
+  border-radius: 18px;
+  border: 2px dashed rgba(255, 255, 255, 0.18);
+}
+.stk-face {
+  font-family: var(--emoji);
+  font-size: 64px;
+  line-height: 1.2;
+  filter: brightness(0) invert(1) opacity(0.16);
+}
+.stk b {
+  font-size: 18px;
+  line-height: 1.15;
+  color: var(--soft);
+}
+.stk-goal {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--soft);
+}
+.stk-bar {
+  width: 80%;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.stk-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--yellow);
+}
+.stk-n {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--yellow);
+}
+/* stuck in: a white die-cut edge round its shape, a shadow, a little crooked */
+.stk.got {
+  border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.07);
+}
+.stk.got b {
+  color: #fff;
+}
+.stk.got .stk-face,
+.stk-mini {
+  filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 6px 6px rgba(0, 0, 0, 0.5));
+  transform: rotate(var(--tilt));
+}
+.stk.got.rare {
+  background: radial-gradient(circle at 50% 32%, rgba(77, 166, 255, 0.4), transparent 62%), rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 2px rgba(77, 166, 255, 0.7);
+}
+.stk.got.rare b {
+  color: #9fd0ff;
+}
+.stk.got.gold {
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.3) 45%, transparent 60%) -200% 0 / 250% 100% no-repeat,
+    radial-gradient(circle at 50% 32%, rgba(255, 200, 61, 0.45), transparent 62%), rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 2px #ffc83d, 0 0 18px rgba(255, 200, 61, 0.35);
+  animation: sheen 3s linear infinite;
+}
+.stk.got.gold b {
+  color: #ffd76a;
+}
+@keyframes sheen {
+  to {
+    background-position: 200% 0, 0 0, 0 0;
+  }
+}
+.stk.new .stk-face {
+  animation: slap 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both 0.2s;
+}
+@keyframes slap {
+  from {
+    transform: scale(2.4) rotate(calc(var(--tilt) - 30deg));
+    opacity: 0;
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--tilt));
+    opacity: 1;
+  }
+}
+.stk-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.stk-key span {
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  font-size: 17px;
+  font-weight: 800;
+}
+.stk-key .rare {
+  border-color: #4da6ff;
+  color: #9fd0ff;
+}
+.stk-key .gold {
+  border-color: #ffc83d;
+  color: #ffd76a;
+}
+/* the results: the stickers this game earned slap down one after another */
+.stk-gain {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 24px 14px;
+  border-radius: 22px;
+  border: 2px solid rgba(255, 225, 77, 0.45);
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both 0.8s;
+}
+.stk-gain-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--yellow);
+}
+.stk-gain-title span {
+  color: var(--soft);
+  font-size: 20px;
+}
+.stk-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+.stk-mini {
+  display: inline-block;
+  font-family: var(--emoji);
+  font-size: 56px;
+  line-height: 1.25;
+  animation: slap 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both var(--d);
+}
+.stk-mini.rare {
+  filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 0 12px #4da6ff);
+}
+.stk-mini.gold {
+  filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 0 14px #ffc83d);
+}
+.dot-new {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--pink);
+  box-shadow: 0 0 8px var(--pink);
+  vertical-align: middle;
+}
+.hat-pick.book {
+  border-color: rgba(255, 225, 77, 0.5);
+}
+.hat-pick.book.locked .big {
+  filter: grayscale(1) brightness(0.55);
+}
+@media (max-width: 760px) {
+  .stickers {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    padding: 10px;
+    gap: 10px;
+  }
+  .stk-face {
+    font-size: 50px;
+  }
+}
+
 .loot-odds {
   display: flex;
   flex-wrap: wrap;

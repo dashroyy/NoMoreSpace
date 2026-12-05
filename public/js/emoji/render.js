@@ -121,6 +121,52 @@ function orbSprite(r, rgb, k) {
   return c;
 }
 
+// 📒 A sticker: the emoji with a thick white die-cut edge all round its own shape and a soft shadow under it, as if
+// peeled off a sheet. Made once per emoji and size (the edge is the emoji's silhouette stamped in a circle round it).
+const stickers = new Map();
+function stickerSprite(ch, px, edge) {
+  const key = ch + '|' + px + '|' + edge;
+  let c = stickers.get(key);
+  if (c) return c;
+  const base = sprite(ch, px);
+  const o = Math.max(3, Math.round(px * 0.075)); // how thick the white edge is
+  const pad = o * 3;
+  const n = base.width + pad * 2;
+  const sil = document.createElement('canvas');
+  sil.width = sil.height = n;
+  const sx = sil.getContext('2d');
+  sx.drawImage(base, pad, pad);
+  sx.globalCompositeOperation = 'source-in';
+  sx.fillStyle = edge;
+  sx.fillRect(0, 0, n, n);
+  c = document.createElement('canvas');
+  c.width = c.height = n;
+  const x = c.getContext('2d');
+  x.save();
+  x.shadowColor = 'rgba(10,4,30,0.55)';
+  x.shadowBlur = o * 1.6;
+  x.shadowOffsetY = o * 0.8;
+  x.drawImage(sil, 0, 0);
+  x.restore();
+  for (let i = 0; i < 16; i++) x.drawImage(sil, Math.cos((i / 16) * Math.PI * 2) * o, Math.sin((i / 16) * Math.PI * 2) * o);
+  x.drawImage(base, pad, pad);
+  if (stickers.size > 120) stickers.clear();
+  stickers.set(key, c);
+  return c;
+}
+export function sticker(ctx, k, ch, x, y, size, { rot = 0, sx = 1, sy = 1, alpha = 1, edge = '#ffffff' } = {}) {
+  if (!(size >= 1.5) || !ch) return;
+  const px = Math.max(8, Math.round((size * k) / 8) * 8); // (sizes in steps of 8 px: a slap reuses a few)
+  const c = stickerSprite(ch, px, edge);
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.scale((sx * size) / px, (sy * size) / px);
+  ctx.drawImage(c, -c.width / 2, -c.height / 2);
+  ctx.restore();
+}
+
 // size is in virtual pixels; `k` is how many real pixels one virtual pixel is (so sprites stay sharp). `ring` puts a
 // glowing outline of that colour round its shape (the danger mark), `ringA` says how strongly.
 export function emo(ctx, k, ch, x, y, size, { rot = 0, sx = 1, sy = 1, alpha = 1, ring = null, ringA = 1 } = {}) {

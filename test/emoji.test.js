@@ -3039,3 +3039,101 @@ test('❄️ the snow\'s treasure: a scarf, a stocking, ice skates, a jingle bel
   assert.ok(a.dmg.buddy > 0 && a.dmg.sleigh > 0, JSON.stringify(a.dmg));
   assert.ok(R.DMG_SOURCES.includes('buddy') && R.DMG_SOURCES.includes('sleigh'));
 });
+
+test('📒 the Sticker Book: goals to play for, a career that adds up as you play, a hat for every full page', () => {
+  // 44 stickers on five pages, each with a picture, a name, a goal and a rarity; every boss has one
+  assert.strictEqual(R.STICKER_IDS.length, 44);
+  for (const id of R.STICKER_IDS) {
+    const s = R.STICKERS[id];
+    assert.ok(s.icon && s.name && s.goal && R.STICKER_PAGES[s.page] && R.STICKER_RARITY[s.rarity] && s.need >= 1, id);
+  }
+  for (const r of R.ROUNDS) assert.ok(R.STICKERS[`boss_${r.boss}`], r.boss);
+  assert.deepStrictEqual(R.stickersEarned(R.newCareer()), []);
+  // one game, counted as it goes: the arena's own counters, plus what its events say
+  const a = new R.Arena({ random: seeded(41), hero: 'wizard' });
+  const tally = new R.Tally();
+  const play = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      a.update(1 / 60, { x: 320 + Math.sin(i / 30) * 200, y: 700 });
+      for (const e of a.drain()) tally.note(e, a);
+    }
+  };
+  a.hurtPlayer = () => {};
+  a.startRound(0, 0);
+  play(60 * 20);
+  let g = tally.of(a);
+  assert.ok(g.kills > 0 && g.kills === a.kills, `kills ${g.kills}`);
+  assert.strictEqual(g.best.chain, Math.max(a.bestChain, a.chain));
+  assert.strictEqual(g.hero.wizard, 1);
+  assert.strictEqual(g.games, 0, 'not over yet');
+  // a boss beaten without losing a heart: its sticker, and Flawless
+  a.startBoss();
+  a.boss.entering = false;
+  a.hurtBoss(a.boss.hp + 1);
+  play(1);
+  g = tally.of(a, { played: true, won: true });
+  assert.strictEqual(g.boss.meownicide, 1);
+  assert.ok(g.got.flawless);
+  assert.strictEqual(g.games, 1);
+  assert.strictEqual(g.wins, 1);
+  let career = R.careerAdd(R.newCareer(), g);
+  for (const id of ['boss_meownicide', 'win', 'flawless']) assert.ok(R.stickersEarned(career).includes(id), id);
+  // the career keeps adding up (totals add, bests keep the best) and survives a trip through the browser's storage
+  career = R.careerAdd(career, g);
+  assert.strictEqual(career.games, 2);
+  assert.strictEqual(career.kills, 2 * g.kills);
+  assert.strictEqual(career.boss.meownicide, 2);
+  assert.strictEqual(career.best.chain, g.best.chain);
+  assert.deepStrictEqual(R.careerFrom(JSON.stringify(career)), career);
+  // ...and anything odd in what was saved is dropped
+  const odd = R.careerFrom('{"kills":"-5","wins":"x","boss":{"nope":3,"shark":2},"hero":{"__proto__":4},"got":{"cheat":1,"ascend":1}}');
+  assert.strictEqual(odd.kills, 0);
+  assert.strictEqual(odd.wins, 0);
+  assert.deepStrictEqual(odd.boss, { shark: 2 });
+  assert.deepStrictEqual(odd.hero, {});
+  assert.deepStrictEqual(odd.got, { ascend: 1 });
+  assert.deepStrictEqual(R.careerFrom('not json'), R.newCareer());
+  // the long goals show how far along they are
+  assert.strictEqual(R.stickerProgress('kills', { ...R.newCareer(), kills: 1200 }), 1200);
+  assert.strictEqual(R.stickerProgress('kills', { ...R.newCareer(), kills: 9999 }), 5000);
+  // Classic and Nightmare: everybody is Smiley (no hero counted), and an ascent there is a sticker of its own
+  const cl = new R.Arena({ random: seeded(2), hero: 'ninja', classic: true });
+  const t2 = new R.Tally();
+  t2.note({ type: 'ascended' }, cl);
+  const c2 = t2.of(cl);
+  assert.deepStrictEqual(c2.hero, {});
+  assert.ok(c2.got.ascend && c2.got.ascendClassic && !c2.got.ascendNightmare && !c2.got.ascendExtended);
+  assert.ok(t2.of(cl, { extended: true }).got.ascendExtended, 'in a 9-stage game');
+  // lucky boxes, shrines, knockouts and loot hats
+  const t3 = new R.Tally();
+  for (const kind of ['burger', 'unicorn', 'thunder', 'shield']) t3.note({ type: 'power', kind });
+  t3.note({ type: 'shrine', gift: 'heal' });
+  t3.knockout();
+  t3.lootHat('epic');
+  assert.deepStrictEqual(Object.keys(t3.of(null).got).sort(), ['burger', 'thunder', 'unicorn']);
+  assert.strictEqual(t3.of(null).kos, 1);
+  t3.note({ type: 'shrine', gift: 'relic' });
+  t3.note({ type: 'smartbomb', cleared: Array(41).fill([0, 0]) });
+  t3.lootHat('legendary');
+  const c3 = R.careerAdd(R.newCareer(), t3.of(null));
+  for (const id of ['shrine', 'legendary', 'bomb', 'ko', 'burger']) assert.ok(R.stickersEarned(c3).includes(id), id);
+  // the ones a browser saved: unknown ones dropped, no repeats
+  assert.deepStrictEqual(R.stickerOwned('win,win,nope,__proto__,boss_shark'), ['win', 'boss_shark']);
+  // a full page wins its hat, the whole book the 🦚; those hats can't be bought with tickets (robots never wear them)
+  const bosses = R.STICKER_IDS.filter((id) => R.STICKERS[id].page === 'bosses');
+  assert.ok(!R.pageDone('bosses', bosses.slice(1)));
+  assert.deepStrictEqual(R.bookHats(bosses), ['slayer']);
+  assert.deepStrictEqual(R.bookHats(R.STICKER_IDS), R.BOOK_HAT_IDS);
+  assert.strictEqual(R.BOOK_HAT_IDS.length, 6);
+  for (const [page, p] of Object.entries(R.STICKER_PAGES)) assert.strictEqual(R.HATS[p.hat].book, page);
+  for (const id of R.BOOK_HAT_IDS) assert.ok(!R.HAT_IDS.includes(id) && !R.LOOT_HAT_IDS.includes(id), id);
+  // stuck in crooked, but always the same way
+  for (const id of R.STICKER_IDS) assert.ok(Math.abs(R.stickerTilt(id)) <= 8 && R.stickerTilt(id) === R.stickerTilt(id), id);
+  // the page: the game counts as it goes and goes into the career only once; the wiki shows all eleven bosses
+  const book = fs.readFileSync(path.join(ROOT, 'public/js/emoji/book.js'), 'utf8');
+  assert.match(book, /saved\.get\('careerFor'\) !== gameKey/);
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/emoji/main.js'), 'utf8');
+  const order = main.match(/return \[([\d, ]+)\]\s*\.map\(\(i\) => \{\s*const r = R\.ROUNDS\[i\]/);
+  assert.ok(order, 'the wiki lists the bosses');
+  assert.deepStrictEqual(order[1].split(',').map(Number).sort((x, y) => x - y), R.ROUNDS.map((_, i) => i));
+});

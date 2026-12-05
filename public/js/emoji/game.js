@@ -3,7 +3,8 @@
 /* global EmojiRules */
 import { store, socket, send, serverNow, player, smoothMini, saved } from './net.js';
 import * as S from './sound.js';
-import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
+import { layout, backdrop, drawArena, drawArenaOverlay, drawMini, panel, emo, sticker, text, Fx, FONT, PIXEL, THEMES, themeFor } from './render.js';
+import * as Book from './book.js';
 
 const R = EmojiRules;
 const { FIELD, AREA } = R;
@@ -103,6 +104,7 @@ export function initGame({ el, exit }) {
     if (!arena) return;
     arena.addScore(score, true);
     if (why === 'ko') {
+      Book.knockout();
       const who = player(of);
       showBanner({ text: 'KNOCKOUT!', sub: who ? `You finished off ${who.name} · +${score}` : `+${score}`, icon: '⭐', color: '#ffe14d', life: 2.2 });
       S.sfx('chime');
@@ -161,6 +163,8 @@ export function sync() {
     const meP = player(store.me);
     arena = new R.Arena({ hero: meP?.hero || 'classic', name: meP?.name || '', mutator: st.mutator, classic: !!st.classic, nightmare: !!st.nightmare, loot: lootChance() });
     arena.hat = meP?.hat || null; // (just for looks)
+    Book.begin(arena, `${st.code}:${st.seed}`); // (📒 this game counts towards the Sticker Book as it goes)
+    stickerCards = [];
     fx = new Fx();
     bolts = [];
     reel = null;
@@ -325,6 +329,7 @@ function showBanner(b) {
 
 function handle(e) {
   const a = arena;
+  Book.note(e);
   switch (e.type) {
     case 'sfx':
       S.sfx(e.name, e.x, e.name === 'kill' ? a.chain : e.name.startsWith('beat') ? a.beatCombo || 0 : 0);
@@ -999,6 +1004,7 @@ function frameOnce(now) {
     for (const e of a.drain()) handle(e);
     luckFrame(a);
     lootFrame(a, realDt);
+    stickerFrame(realDt);
     S.intensity(musicIntensity(a, st));
     S.danger(a.alive && a.hearts === 1 && ['wave', 'boss'].includes(a.phase));
     if (now - lastSnap > 110) {
@@ -1309,6 +1315,7 @@ function draw(t) {
   drawHud(t, k);
   drawSide(t, k);
   drawLoot(t, k);
+  drawStickers(t, k);
 
   // ---- attacks flying between arenas ----
   for (const b of beams) drawBeam(b, k);
@@ -1499,6 +1506,7 @@ const lootChance = () => (Number(saved.get('lootN', 0)) > 0 ? R.LOOT.chance : R.
 function openLoot(e) {
   const owned = R.lootOwned(saved.get('lootHats', ''));
   const roll = R.lootRoll(Math.random(), Math.random(), owned);
+  Book.lootHat(roll.rarity);
   if (roll.dupe) saved.set('tickets', String((Number(saved.get('tickets', 0)) || 0) + roll.tickets));
   else {
     saved.set('lootHats', [...owned, roll.hat].join(','));
@@ -1691,6 +1699,125 @@ function drawLoot(t, k) {
     ctx.restore();
     if (Math.random() < 0.7) screenFx.burst(x, y, 1, [rar.color, '#ffffff'], { layer: 'screen', speed: 90, size: 6, life: 0.45 });
   }
+}
+
+// ---------------------------------------------------------------------------
+// 📒 Stickers (see book.js): reach a goal and a sticker slaps onto a card at the side, over the other players'
+// arenas (just above where a loot box's card goes), then the card slides away again
+// ---------------------------------------------------------------------------
+const STK_SLAP = 0.32; // seconds until the first sticker lands
+const STK_GAP = 0.26; // and between one landing and the next
+const STK_HOLD = 2.5; // seconds the card stays after the last one has landed
+const STK_MAX = 4; // stickers on one card (more: another card after it)
+const STK_H = 196;
+const STK_RGB = { common: '255,255,255', rare: '77,166,255', gold: '255,200,61' };
+let stickerCards = []; // cards to show, the first one showing: { ids, t, slapped, shake }
+let stickerLook = 0; // seconds until the next look for new stickers
+
+const stickerEnd = (c) => STK_SLAP + (c.ids.length - 1) * STK_GAP + STK_HOLD;
+function stickerCard(c) {
+  const M = L.minis;
+  const r = L.portrait ? { x: (L.vw - 640) / 2, y: M.y + 240, w: 640, h: STK_H } : { x: M.x, y: M.y + M.h - 226 - 16 - STK_H, w: M.w, h: STK_H };
+  const inF = Math.min(1, c.t / 0.28);
+  const outF = Math.min(1, Math.max(0, (c.t - stickerEnd(c)) / 0.35));
+  const slide = 1 - Math.pow(1 - inF, 3) - outF * outF;
+  r.x += (L.vw - r.x + 40) * (1 - slide);
+  return r;
+}
+function stickerSpot(c, i, r) {
+  const n = c.ids.length;
+  const gap = Math.min(150, (r.w - 60) / n);
+  return { x: r.x + r.w / 2 + (i - (n - 1) / 2) * gap, y: r.y + 104 };
+}
+const bestRarity = (ids) => (ids.some((id) => R.STICKERS[id].rarity === 'gold') ? 'gold' : ids.some((id) => R.STICKERS[id].rarity === 'rare') ? 'rare' : 'common');
+
+function stickerFrame(dt) {
+  if ((stickerLook -= dt) <= 0) {
+    stickerLook = 0.5;
+    const fresh = Book.check();
+    for (let i = 0; i < fresh.length; i += STK_MAX) stickerCards.push({ ids: fresh.slice(i, i + STK_MAX), t: 0, slapped: 0, shake: 0 });
+  }
+  const c = stickerCards[0];
+  if (!c || !L) return;
+  if (c.t === 0) S.sfx('stickerPeel');
+  c.t += dt;
+  c.shake = Math.max(0, c.shake - dt * 5);
+  // each one lands with a slap: a thwack, a puff of white and a ring in its colour
+  while (c.slapped < c.ids.length && c.t >= STK_SLAP + c.slapped * STK_GAP) {
+    const i = c.slapped++;
+    const d = R.STICKERS[c.ids[i]];
+    const at = stickerSpot(c, i, stickerCard(c));
+    S.sfx(d.rarity === 'gold' ? 'stickerGold' : d.rarity === 'rare' ? 'stickerShiny' : 'sticker');
+    screenFx.burst(at.x, at.y, d.rarity === 'common' ? 12 : 22, ['#ffffff', `rgb(${STK_RGB[d.rarity]})`, '#ffe14d'], { layer: 'screen', speed: d.rarity === 'common' ? 260 : 380, life: 0.55, size: 6, emoji: d.rarity === 'gold' ? '✨' : null });
+    c.shake = 1;
+  }
+  if (c.t >= stickerEnd(c) + 0.35) stickerCards.shift();
+}
+
+function drawStickers(t, k) {
+  const c = stickerCards[0];
+  if (!c || c.t <= 0) return;
+  const r = stickerCard(c);
+  const top = bestRarity(c.ids);
+  const rgb = STK_RGB[top];
+  hits.unshift({ x: r.x, y: r.y, w: r.w, h: r.h, fn: () => {} }); // (a click on the card does nothing underneath)
+  ctx.save();
+  ctx.translate(Math.sin(t * 95) * 6 * c.shake, Math.cos(t * 80) * 3 * c.shake);
+  panel(ctx, r.x, r.y, r.w, r.h, { r: 20, fill: '#1d0f45', line: `rgb(${rgb})`, glow: `rgba(${rgb},${0.45 + 0.25 * Math.sin(t * 6)})` });
+  // a sheet of paper behind them, like the book's own page
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.beginPath();
+  ctx.roundRect(r.x + 14, r.y + 56, r.w - 28, r.h - 70, 14);
+  ctx.fill();
+  emo(ctx, k, '📒', r.x + 34, r.y + 30, 34, { rot: Math.sin(t * 3) * 0.08 });
+  text(ctx, c.ids.length > 1 ? 'NEW STICKERS!' : 'NEW STICKER!', r.x + 62, r.y + 31, 28, { align: 'left', color: '#ffe14d' });
+  const paid = c.ids.slice(0, c.slapped).reduce((s, id) => s + R.STICKER_RARITY[R.STICKERS[id].rarity].tickets, 0);
+  if (paid) text(ctx, `+${paid} 🎟️`, r.x + r.w - 18, r.y + 31, 26, { align: 'right', color: '#ffe14d' });
+  const size = c.ids.length > 2 ? 80 : 96;
+  for (let i = 0; i < c.ids.length; i++) {
+    const d = R.STICKERS[c.ids[i]];
+    const land = c.t - (STK_SLAP + i * STK_GAP); // (seconds since it landed: below 0, still flying in)
+    if (land < -0.22) continue;
+    const at = stickerSpot(c, i, r);
+    const rest = (R.stickerTilt(d.id) * Math.PI) / 180;
+    let s = 1;
+    let rot = rest;
+    let sx = 1;
+    let sy = 1;
+    let alpha = 1;
+    if (land < 0) {
+      // flying in: huge and spinning, then down onto the card
+      const u = 1 + land / 0.22;
+      s = 2.7 - 1.7 * u * u;
+      rot = rest + (1 - u) * (i % 2 ? 1.1 : -1.1);
+      alpha = Math.min(1, u * 3);
+    } else {
+      // slapped down: it squashes flat, then springs back
+      const q = Math.exp(-land * 11) * Math.cos(land * 34) * 0.24;
+      sx = 1 + q;
+      sy = 1 - q;
+      // a shiny one keeps glinting
+      if (d.rarity !== 'common') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, size * 0.85);
+        g.addColorStop(0, `rgba(${STK_RGB[d.rarity]},${0.35 + 0.15 * Math.sin(t * 5 + i)})`);
+        g.addColorStop(1, `rgba(${STK_RGB[d.rarity]},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(at.x - size, at.y - size, size * 2, size * 2);
+        ctx.restore();
+      }
+    }
+    sticker(ctx, k, d.icon, at.x, at.y, size * s, { rot, sx, sy, alpha });
+    if (land >= 0 && d.rarity === 'gold')
+      for (let j = 0; j < 3; j++) {
+        const a2 = t * 1.7 + (j * Math.PI * 2) / 3;
+        emo(ctx, k, '✨', at.x + Math.cos(a2) * size * 0.62, at.y + Math.sin(a2) * size * 0.5, 22, { alpha: 0.5 + 0.5 * Math.sin(t * 7 + j * 2) });
+      }
+    // (one or two: their names under them)
+    if (land >= 0 && c.ids.length <= 2) text(ctx, d.name, at.x, r.y + r.h - 20, 22 * Math.min(1, land / 0.15), { color: d.rarity === 'common' ? '#ffffff' : `rgb(${STK_RGB[d.rarity]})` });
+  }
+  ctx.restore();
 }
 
 function boltPath(x, y) {

@@ -298,6 +298,22 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
   (`lootHats`); they glow in their rarity's colour when worn, and legendary ones sparkle. The wardrobe shows them all
   in their rarity's colour with the odds, the missing ones greyed out. Only your own arena gets boxes (the robots'
   arenas on the server never do), and they change nothing in the game.
+- **📒 The Sticker Book** (`STICKERS`, `STICKER_PAGES`, `Tally`, `careerAdd`; the page's `book.js`): goals to play
+  for, in every mode. 44 stickers on five pages: 👑 Bosses (one for every boss), 🏆 Big wins (win, ten wins, ascend in
+  each mode and in Extended, 250,000 in one game, 25 games), 🎯 Skill (a PERFECT, a full combo, 25 parries, a SUPER,
+  a 200 combo, ×5, 60 grazes in a game, a boss beaten without losing a heart), 🍀 Luck (each big lucky box prize, a
+  loot box, 10 loot boxes, a shrine's relic, a legendary loot hat) and 💪 Builds (evolve, a synergy, 5 relics, 3 deals,
+  a 40-bullet bomb, a knockout, 100 high fives, 5,000 kills, all 12 heroes). Your **career** (every game added up:
+  totals, bests in one game, one-off feats, bosses beaten and heroes played) is kept on the device; the game being
+  played counts as it goes (a `Tally` of the arena's counters and events, added to the career every half second), so
+  the moment you reach a goal a sticker **slaps onto a card** at the side (it flies in huge and spinning, lands with a
+  papery thwack and squashes flat, shiny ones glow blue, gold ones sparkle and sing) and pays its tickets 🎟️ (1 / 2 /
+  5). When the game ends it is added to the career for good (once, by its code and seed; leaving early still counts,
+  just not as a game played), and the results show the new stickers slapping down in a row. The book (📒 Stickers on
+  the home screen, with a pink dot for new ones) shows the stickers you have stuck in, crooked, with a white die-cut
+  edge, and the rest as ghosts with their goal and a progress bar. **A full page wins its hat** (🐲 Boss Slayer, 🏵️
+  Rosette, 🎯 Bullseye, 🍀 Lucky Clover, 🪐 Ringed Planet; the whole book: 🦚 Peacock), only ever from the book
+  (`BOOK_HAT_IDS`: never for tickets, and robots don't wear them).
 - **Tougher later, to match the treasure:** enemy health climbs 42% per tier, bosses get +7% health per tier and
   attack faster from tier 3. In robot simulations about 3.3 of 8 robots ascend in Full (3.4 before relics) and 2.6 in
   Extended (2.25 before).
@@ -418,6 +434,7 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
   angry and a tractor beam's hold are all seamless) and glides onto its path, hoppers ease in and out of each hop,
   the Aubergine whips up to speed and turns round smoothly (`b.face`). Only the Blinking twist teleports, on purpose,
   with a 💨 puff where it was and a 🌀 swirl where it lands. A test steps every boss at 60 fps in all three modes.
-- Client: `net.js`, `game.js` (runs your arena, input, HUD), `render.js` (canvas), `sound.js`, `main.js` (screens).
+- Client: `net.js`, `game.js` (runs your arena, input, HUD), `render.js` (canvas), `sound.js`, `main.js` (screens),
+  `book.js` (the Sticker Book: the career and stickers saved on the device).
 - Testing: `/emoji?test` exposes `window.__emoji.step(ms)` to drive frames by hand (a hidden browser pane runs no
   animation frames). `EMO_TEST_PACE` speeds up the server clock.

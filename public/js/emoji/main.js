@@ -3,6 +3,7 @@
 import { store, socket, send, onState, saved, player, forgetMinis } from './net.js';
 import * as S from './sound.js';
 import { initGame, startGame, stopGame, gameRunning, sync } from './game.js';
+import * as Book from './book.js';
 
 const R = EmojiRules;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -30,7 +31,7 @@ let shown = null;
 // hats: won with tickets 🎟️ (every game pays out some), or the rare ones from loot boxes 📦; worn just for fun
 const tickets = () => Number(saved.get('tickets', 0)) || 0;
 const lootHats = () => R.lootOwned(saved.get('lootHats', ''));
-const hasHat = (id) => R.own(R.HATS, id) && (R.HATS[id].loot ? lootHats().includes(id) : tickets() >= R.HATS[id].tickets);
+const hasHat = (id) => R.own(R.HATS, id) && (R.HATS[id].loot ? lootHats().includes(id) : R.HATS[id].book ? R.bookHats(Book.owned()).includes(id) : tickets() >= R.HATS[id].tickets);
 const myHat = () => {
   const h = saved.get('hat', '');
   return hasHat(h) ? h : null;
@@ -39,6 +40,7 @@ const myHat = () => {
 const withHat = (icon, hatId) => (R.own(R.HATS, hatId) ? `<span class="face-wrap">${icon}<span class="hat">${R.HATS[hatId].icon}</span></span>` : icon);
 const wardrobeLabel = () => `${myHat() ? R.HATS[myHat()].icon : '🎩'} Hats <span class="tickets">🎟️ ${tickets()}</span>`;
 let lastGain = null; // the tickets the last game won (shown again if the results screen redraws)
+let stkSoundFor = null; // (the game whose new stickers have already slapped down on the results screen)
 
 function show(name) {
   if (shown === name) return;
@@ -160,6 +162,7 @@ function renderHome() {
           <button id="wiki" class="btn blue">📖 Wiki</button>
           <button id="howto" class="btn ghost">❓ How to play</button>
           <button id="wardrobe" class="btn ghost">${wardrobeLabel()}</button>
+          <button id="book" class="btn ghost">${bookLabel()}</button>
         </div>
       </div>
     </div>`;
@@ -210,6 +213,7 @@ function renderHome() {
   });
   $('#howto').addEventListener('click', howTo);
   $('#wardrobe').addEventListener('click', wardrobe);
+  $('#book').addEventListener('click', () => stickerBook());
   $('#wiki').addEventListener('click', () => wiki());
   if (joinCode) $('#name').focus();
 }
@@ -253,6 +257,15 @@ function wardrobe() {
       .map((r) => `<span style="--rar:${r.color}">${r.name} ${Math.round(r.odds * 100)}%</span>`)
       .join('')}</div>
     <p class="hint">📦 The only way to get these: catch a loot box when one flies past in a game. Got it already? 🎟️ instead.</p>
+    <h3 class="ward-loot">📒 Sticker Book hats <span>${R.bookHats(Book.owned()).length} / ${R.BOOK_HAT_IDS.length}</span></h3>
+    <div class="hats">
+      ${R.BOOK_HAT_IDS.map((id) => {
+        const h = R.HATS[id];
+        const ok = hasHat(id);
+        const pg = h.book === 'all' ? { icon: '📒' } : R.STICKER_PAGES[h.book];
+        return `<button class="hat-pick book${cur === id ? ' on' : ''}${ok ? '' : ' locked'}" data-hat="${id}" ${ok ? '' : 'disabled'}><span class="big">${h.icon}</span>${ok ? esc(h.name) : `Fill ${pg.icon}`}</button>`;
+      }).join('')}
+    </div>
   </div>`;
   $('.x', m).addEventListener('click', () => (m.hidden = true));
   m.onclick = (e) => e.target === m && (m.hidden = true);
@@ -263,6 +276,76 @@ function wardrobe() {
       const btn = $('#wardrobe');
       if (btn) btn.innerHTML = wardrobeLabel();
       wardrobe();
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 📒 The Sticker Book: a page of stickers for each kind of goal. The ones you have are stuck in (crooked, with a white
+// edge); the rest are ghosts of themselves, with what to do and how far along you are. A full page wins its hat.
+// ---------------------------------------------------------------------------
+const bookLabel = () => {
+  const n = Book.owned().length;
+  return `📒 Stickers <span class="tickets">${n}/${R.STICKER_IDS.length}</span>${Book.unseen().length ? '<i class="dot-new" aria-label="new"></i>' : ''}`;
+};
+const shortNum = (n) => (n >= 10000 ? `${Math.floor(n / 1000)}k` : n.toLocaleString('en-US'));
+
+function stickerCell(id, have, fresh, career) {
+  const s = R.STICKERS[id];
+  const got = have.includes(id);
+  const p = R.stickerProgress(id, career);
+  const bar = !got && s.need > 1 ? `<span class="stk-bar"><i style="width:${Math.round((p / s.need) * 100)}%"></i></span><span class="stk-n">${shortNum(p)} / ${shortNum(s.need)}</span>` : '';
+  return `<div class="stk ${s.rarity}${got ? ' got' : ''}${fresh.includes(id) ? ' new' : ''}" style="--tilt:${R.stickerTilt(id)}deg">
+    <span class="stk-face">${s.icon}</span><b>${esc(s.name)}</b><span class="stk-goal">${esc(s.goal)}</span>${bar}
+  </div>`;
+}
+
+function stickerBook(page = null) {
+  S.unlock();
+  const m = $('#modal');
+  const have = Book.owned();
+  const fresh = Book.unseen();
+  const career = Book.career();
+  const pages = Object.keys(R.STICKER_PAGES);
+  // (open at the first page with something new on it)
+  page = page || pages.find((p) => fresh.some((id) => R.STICKERS[id].page === p)) || pages[0];
+  const ids = R.STICKER_IDS.filter((id) => R.STICKERS[id].page === page);
+  const pg = R.STICKER_PAGES[page];
+  const hat = R.HATS[pg.hat];
+  const done = R.pageDone(page, have);
+  const all = R.pageDone('all', have);
+  m.hidden = false;
+  m.innerHTML = `<div class="sheet book" role="dialog" aria-label="Sticker Book">
+    <button class="x" aria-label="Close">✕</button>
+    <h2>📒 Sticker Book</h2>
+    <div class="book-top">
+      <div class="book-bar"><i style="width:${(have.length / R.STICKER_IDS.length) * 100}%"></i><span>${have.length} / ${R.STICKER_IDS.length}</span></div>
+      <span class="book-prize${all ? ' done' : ''}" title="${all ? 'The Peacock is yours!' : 'Fill the whole book: the Peacock'}"><span class="big">${R.HATS.peacock.icon}</span>${all ? '✅' : '🔒'}</span>
+    </div>
+    <div class="wtabs" role="tablist">${pages
+      .map((id) => {
+        const p = R.STICKER_PAGES[id];
+        const on = R.STICKER_IDS.filter((s) => R.STICKERS[s].page === id);
+        const n = on.filter((s) => have.includes(s)).length;
+        const isNew = fresh.some((s) => R.STICKERS[s].page === id);
+        return `<button role="tab" data-page="${id}" class="${id === page ? 'on' : ''}${isNew ? ' has-new' : ''}${n === on.length ? ' full' : ''}" aria-selected="${id === page}"><span class="big">${p.icon}</span>${p.name}<span class="tab-n">${n}/${on.length}</span></button>`;
+      })
+      .join('')}</div>
+    <div class="page-prize${done ? ' done' : ''}"><span class="big">${hat.icon}</span><span>${done ? `<b>${esc(hat.name)}</b> is yours! 🎩` : `Fill this page: win the <b>${esc(hat.name)}</b>`}</span></div>
+    <div class="stickers">${ids.map((id) => stickerCell(id, have, fresh, career)).join('')}</div>
+    <div class="stk-key">${Object.entries(R.STICKER_RARITY)
+      .map(([id, r]) => `<span class="${id}">${r.name} +${r.tickets} 🎟️</span>`)
+      .join('')}</div>
+  </div>`;
+  Book.markSeen(); // (they show as NEW this once)
+  const label = $('#book');
+  if (label) label.innerHTML = bookLabel();
+  $('.x', m).addEventListener('click', () => (m.hidden = true));
+  m.onclick = (e) => e.target === m && (m.hidden = true);
+  m.querySelectorAll('[data-page]').forEach((b) =>
+    b.addEventListener('click', () => {
+      S.sfx('click');
+      stickerBook(b.dataset.page);
     }),
   );
 }
@@ -351,12 +434,13 @@ function wikiPage(tab) {
   if (tab === 'enemies')
     return `<p class="wnote">🔴 A red glow means it hurts you · 🟡 yellow lines and rings show where something is about to strike</p>` + R.ENEMY_KINDS.map((k) => card(R.ENEMIES[k].icon, { aub: 'Aubergine', ufo: 'UFO' }[k] || k[0].toUpperCase() + k.slice(1), R.ENEMIES[k].desc, `<span class="wmeta">${R.ENEMIES[k].pts} pts${['butterfly', 'mine', 'rock'].includes(k) ? ' · 🌌 Extended' : ''}</span>`)).join('') + card('👑', 'Golden elite', 'Now and then: 3× health, 3× points, lots of coins');
   if (tab === 'bosses')
-    // in the order the Extended game meets them; the three arcade bosses only come up in Extended
-    return [0, 1, 6, 2, 7, 3, 8, 4, 5]
-      .map((i, n) => {
+    // in the order the Extended game meets them; the three arcade bosses only come up in Extended, the sea's and the
+    // snow's only in Party
+    return [0, 1, 6, 2, 7, 3, 8, 9, 10, 4, 5]
+      .map((i) => {
         const r = R.ROUNDS[i];
         const b = R.BOSSES[r.boss];
-        return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">${esc(r.name)} · ❤️ ${b.hp}${i >= 6 ? ' · 🌌 Extended' : ''}</span>`);
+        return card(`${b.icon}${b.sweat ? '💦' : ''}`, b.name, b.desc, `<span class="wmeta">${esc(r.name)} · ❤️ ${b.hp}${i >= 9 ? ' · 🎉 Party' : i >= 6 ? ' · 🌌 Extended' : ''}</span>`);
       })
       .join('') + card('😡', 'Enraged', 'At half health every boss adds a new attack') + card('🔆', 'Lasers', 'A yellow line shows where a laser will fire: get out of it');
   if (tab === 'surprises')
@@ -484,6 +568,7 @@ function howTo() {
       <div><span class="big">🪙🛒</span><b>Shop</b><span>Press Q W E R T Y to buy (or fly down and hover).</span></div>
       <div><span class="big">🧙🛡️</span><b>Special</b><span>Right-click or Shift for your hero's ability. X fires a smart bomb.</span></div>
       <div><span class="big">🧰😈</span><b>Treasure</b><span>Bosses drop a chest: pick a relic. Deals are big, at a price.</span></div>
+      <div><span class="big">📒✨</span><b>Stickers</b><span>Reach goals to fill your Sticker Book. A full page wins a hat!</span></div>
       <div><span class="big">🏆</span><b>Score wins</b><span>Survive, high-five 👋, knock players out ⭐. Don't get hit: points multiply up to ×5.</span></div>
     </div>
     <h3>Aim your attacks</h3>
@@ -599,6 +684,16 @@ function renderResults(st) {
     lastGain = { key: gameKey, gained, hat: R.HAT_IDS.find((id) => R.HATS[id].tickets > before && R.HATS[id].tickets <= before + gained) || null };
   }
   const gain = mine && lastGain && lastGain.key === gameKey ? lastGain : null;
+  // 📒 the Sticker Book: one last look (a win, an ascent in Extended...), then this game counts for good
+  if (mine) Book.finish({ won: mine.rank === 1 && res.length > 1, played: true, extended: st.settings?.length === 'extended' });
+  const stk = mine ? Book.earnedThisGame() : [];
+  const stkHats = mine ? Book.newHats() : [];
+  const stkPaid = stk.reduce((s, id) => s + R.STICKER_RARITY[R.STICKERS[id].rarity].tickets, 0);
+  if (stk.length && stkSoundFor !== gameKey) {
+    // (each one slaps down as it pops in)
+    stkSoundFor = gameKey;
+    stk.forEach((id, i) => setTimeout(() => S.sfx(R.STICKERS[id].rarity === 'gold' ? 'stickerGold' : R.STICKERS[id].rarity === 'rare' ? 'stickerShiny' : 'sticker'), 1150 + i * 180));
+  }
   screens.results.innerHTML = `
     <div class="results">
       <h2 class="res-title">${mine && mine.rank === 1 ? '🏆 YOU WIN! 🏆' : 'FINAL SCORES'}</h2>
@@ -628,6 +723,14 @@ function renderResults(st) {
       }
       ${gain ? `<div class="ticket-gain">+${gain.gained} 🎟️ <span>${tickets()} in all</span></div>` : ''}
       ${gain && gain.hat ? `<div class="new-hat"><span class="big">${R.HATS[gain.hat].icon}</span>NEW HAT: ${esc(R.HATS[gain.hat].name)}! <button id="wear" class="btn small yellow">Wear it</button></div>` : ''}
+      ${
+        stk.length
+          ? `<button class="stk-gain" id="open-book"><span class="stk-gain-title">📒 ${stk.length > 1 ? 'NEW STICKERS' : 'NEW STICKER'} <span>+${stkPaid} 🎟️</span></span><span class="stk-row">${stk
+              .map((id, i) => `<span class="stk-mini ${R.STICKERS[id].rarity}" style="--tilt:${R.stickerTilt(id)}deg;--d:${(0.9 + i * 0.18).toFixed(2)}s" title="${esc(R.STICKERS[id].name)}">${R.STICKERS[id].icon}</span>`)
+              .join('')}</span></button>`
+          : ''
+      }
+      ${stkHats.map((id) => `<div class="new-hat"><span class="big">${R.HATS[id].icon}</span>PAGE FULL! NEW HAT: ${esc(R.HATS[id].name)} <button class="btn small yellow" data-wear="${id}">Wear it</button></div>`).join('')}
       <ol class="rest" start="4">${res
         .slice(3)
         .map((r) => `<li class="${r.id === store.me ? 'me' : ''}"><span>${R.HEROES[r.hero]?.icon || '😀'} ${esc(r.name)}</span><b>${r.score.toLocaleString('en-US')}</b></li>`)
@@ -645,6 +748,15 @@ function renderResults(st) {
   );
   $('#tolobby')?.addEventListener('click', () => attempt(() => send('rematch')));
   $('#home').addEventListener('click', leave);
+  $('#open-book')?.addEventListener('click', () => stickerBook());
+  screens.results.querySelectorAll('[data-wear]').forEach((b) =>
+    b.addEventListener('click', () => {
+      saved.set('hat', b.dataset.wear);
+      S.sfx('pick');
+      b.textContent = '✔ Wearing it';
+      b.disabled = true;
+    }),
+  );
   $('#wear')?.addEventListener('click', (e) => {
     saved.set('hat', gain.hat);
     S.sfx('pick');
@@ -717,6 +829,7 @@ onState((st) => {
 });
 
 function leave() {
+  Book.finish();
   send('leave').catch(() => {});
   try {
     localStorage.removeItem('emo-seat');

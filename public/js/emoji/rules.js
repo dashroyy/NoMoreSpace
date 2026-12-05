@@ -683,8 +683,16 @@
     fire: { icon: '🔥', name: 'Hot Head', loot: true, rarity: 'legendary' },
     diamond: { icon: '💎', name: 'Diamond', loot: true, rarity: 'legendary' },
     rainbow: { icon: '🌈', name: 'Rainbow', loot: true, rarity: 'legendary' },
+    // the Sticker Book's: fill one of its pages (see STICKER_PAGES), or the whole book
+    slayer: { icon: '🐲', name: 'Boss Slayer', book: 'bosses' },
+    rosette: { icon: '🏵️', name: 'Rosette', book: 'wins' },
+    bullseye: { icon: '🎯', name: 'Bullseye', book: 'skill' },
+    clover: { icon: '🍀', name: 'Lucky Clover', book: 'luck' },
+    planet: { icon: '🪐', name: 'Ringed Planet', book: 'build' },
+    peacock: { icon: '🦚', name: 'Peacock', book: 'all' },
   };
-  const HAT_IDS = Object.keys(HATS).filter((id) => !HATS[id].loot); // (won with tickets, in order)
+  const HAT_IDS = Object.keys(HATS).filter((id) => !HATS[id].loot && !HATS[id].book); // (won with tickets, in order)
+  const BOOK_HAT_IDS = Object.keys(HATS).filter((id) => HATS[id].book);
   const LOOT_HAT_IDS = Object.keys(HATS).filter((id) => HATS[id].loot);
 
   // Loot boxes 📦 (user: "rare cosmetic loot boxes ... the only way to get the rare ones ... players have to quickly
@@ -719,6 +727,220 @@
   // tickets for one game: one for playing, more for points, for winning and for ascending
   function ticketsFor({ score = 0, rank = 99, ascended = false } = {}) {
     return Math.min(10, 1 + Math.floor(Math.max(0, score) / 50000) + (rank === 1 ? 3 : 0) + (ascended ? 3 : 0));
+  }
+
+  // ---- 📒 The Sticker Book: goals to play for (user: "continue developement") ----
+  // Every sticker is one goal: beat a boss, ascend, a big combo, a lucky Mega Burger... Earn it once and it is stuck in
+  // the book for good, with a few tickets 🎟️ for the hats; fill a whole page and that page's own hat is yours (and
+  // the whole book: the 🦚). It all lives in the player's own browser, like the hats.
+  // A `career` adds up every game played (careerAdd); the game being played counts as it goes (a Tally of it is added
+  // to the career to check), so a sticker can slap onto the screen the moment it is earned.
+  const STICKER_RARITY = {
+    common: { tickets: 1, color: '#ffffff', name: 'Sticker' },
+    rare: { tickets: 2, color: '#4da6ff', name: 'Shiny' },
+    gold: { tickets: 5, color: '#ffc83d', name: 'Gold' },
+  };
+  const STICKER_PAGES = {
+    bosses: { icon: '👑', name: 'Bosses', hat: 'slayer' },
+    wins: { icon: '🏆', name: 'Big wins', hat: 'rosette' },
+    skill: { icon: '🎯', name: 'Skill', hat: 'bullseye' },
+    luck: { icon: '🍀', name: 'Luck', hat: 'clover' },
+    build: { icon: '💪', name: 'Builds', hat: 'planet' },
+  };
+  // what a career counts: totals (games, kills...), bests in one game (the longest combo...), one-off feats, and
+  // which bosses were beaten and which heroes played (how many times)
+  const CAREER_COUNTS = ['games', 'wins', 'kills', 'hands', 'perfects', 'parries', 'supers', 'kos', 'loot'];
+  const CAREER_BEST = ['chain', 'mult', 'score', 'grazes', 'relics', 'pacts', 'bomb'];
+  const CAREER_FEATS = ['ascend', 'ascendClassic', 'ascendNightmare', 'ascendExtended', 'flawless', 'fullCombo', 'evolve', 'synergy', 'burger', 'unicorn', 'thunder', 'jackpot', 'shrineRelic', 'legendary'];
+  const STICKERS = {};
+  const sticker = (id, page, icon, name, goal, rarity, need, of) => (STICKERS[id] = { id, page, icon, name, goal, rarity, need, of });
+  // 👑 every boss, in the order a long game meets them (the arcade three only come in Extended; the sea and the
+  // snow only in Party); the Aubergine is gold
+  for (const i of [0, 1, 6, 2, 7, 3, 8, 9, 10, 4, 5]) {
+    const id = ROUNDS[i].boss;
+    const b = BOSSES[id];
+    const where = i >= 9 ? ' · 🎉 Party' : i >= 6 ? ' · 🌌 Extended' : '';
+    sticker(`boss_${id}`, 'bosses', b.icon, b.name, `Beat it${where}`, b.final ? 'gold' : i >= 6 ? 'rare' : 'common', 1, (c) => (c.boss[id] ? 1 : 0));
+  }
+  // 🏆 big wins
+  sticker('win', 'wins', '🏆', 'Champion', 'Win a match', 'common', 1, (c) => c.wins);
+  sticker('wins10', 'wins', '🥇', 'Ten Wins', 'Win 10 matches', 'rare', 10, (c) => c.wins);
+  sticker('ascend', 'wins', '🗿', 'Become Stone', 'Ascend: beat the 🍆', 'rare', 1, (c) => c.got.ascend || 0);
+  sticker('ascendClassic', 'wins', '🕹️', 'Old School', 'Ascend in Classic', 'rare', 1, (c) => c.got.ascendClassic || 0);
+  sticker('ascendExtended', 'wins', '🌌', 'The Long Way', 'Ascend in Extended', 'rare', 1, (c) => c.got.ascendExtended || 0);
+  sticker('ascendNightmare', 'wins', '💀', 'Nightmare Over', 'Ascend in Nightmare', 'gold', 1, (c) => c.got.ascendNightmare || 0);
+  sticker('score', 'wins', '🤑', 'Big Score', '250,000 in one game', 'rare', 250000, (c) => c.best.score);
+  sticker('games', 'wins', '🎮', 'Regular', 'Play 25 games', 'common', 25, (c) => c.games);
+  // 🎯 skill
+  sticker('perfect', 'skill', '⭕', 'Perfect!', 'Strike a PERFECT', 'common', 1, (c) => c.perfects);
+  sticker('fullCombo', 'skill', '💯', 'Full Combo', 'All PERFECTs in a chain', 'rare', 1, (c) => c.got.fullCombo || 0);
+  sticker('parry', 'skill', '💗', 'Parry Pro', 'Parry 25 pink bullets', 'rare', 25, (c) => c.parries);
+  sticker('super', 'skill', '💥', 'SUPER!', 'Fire a SUPER special', 'common', 1, (c) => c.supers);
+  sticker('combo', 'skill', '🔥', 'On Fire', 'A 200 combo', 'rare', 200, (c) => c.best.chain);
+  sticker('mult', 'skill', '✖️', 'Untouchable', 'Reach ×5', 'common', 5, (c) => c.best.mult);
+  sticker('graze', 'skill', '✨', 'Close Shave', '60 grazes in one game', 'rare', 60, (c) => c.best.grazes);
+  sticker('flawless', 'skill', '🏅', 'Flawless', 'Beat a boss without a scratch', 'common', 1, (c) => c.got.flawless || 0);
+  // 🍀 luck
+  sticker('burger', 'luck', '🍔', 'Mega Burger', 'Win one from a 🎁', 'common', 1, (c) => c.got.burger || 0);
+  sticker('unicorn', 'luck', '🦄', 'Rainbow Rush', 'Win one from a 🎁', 'common', 1, (c) => c.got.unicorn || 0);
+  sticker('thunder', 'luck', '⚡', 'Thunderbolt', 'Win one from a 🎁', 'common', 1, (c) => c.got.thunder || 0);
+  sticker('jackpot', 'luck', '💰', 'Jackpot', 'Win one from a 🎁', 'common', 1, (c) => c.got.jackpot || 0);
+  sticker('loot', 'luck', '📦', 'Grabbed It', 'Catch a loot box', 'common', 1, (c) => c.loot);
+  sticker('loot10', 'luck', '🛍️', 'Hat Hoarder', 'Catch 10 loot boxes', 'rare', 10, (c) => c.loot);
+  sticker('shrine', 'luck', '⛩️', 'Blessed', 'A shrine gives you a relic', 'rare', 1, (c) => c.got.shrineRelic || 0);
+  sticker('legendary', 'luck', '💎', 'Legendary', 'A legendary loot hat', 'gold', 1, (c) => c.got.legendary || 0);
+  // 💪 builds (and the long haul)
+  sticker('evolve', 'build', '🧬', 'Evolution', 'Evolve a weapon', 'common', 1, (c) => c.got.evolve || 0);
+  sticker('synergy', 'build', '🔗', 'Team-up', 'Find a synergy', 'common', 1, (c) => c.got.synergy || 0);
+  sticker('relics', 'build', '🧰', 'Treasure Hunter', '5 relics in one game', 'rare', 5, (c) => c.best.relics);
+  sticker('pacts', 'build', '😈', 'Deal Maker', '3 deals in one game', 'rare', 3, (c) => c.best.pacts);
+  sticker('bomb', 'build', '💣', 'Clean Sweep', 'One bomb, 40 bullets', 'rare', 40, (c) => c.best.bomb);
+  sticker('ko', 'build', '⭐', 'Knockout', 'Knock a player out', 'common', 1, (c) => c.kos);
+  sticker('hands', 'build', '👋', 'High Fives', '100 high fives', 'common', 100, (c) => c.hands);
+  sticker('kills', 'build', '💥', 'Exterminator', '5,000 kills', 'rare', 5000, (c) => c.kills);
+  sticker('heroes', 'build', '🦸', 'All-Stars', 'Play all 12 heroes', 'gold', HERO_IDS.length, (c) => Object.keys(c.hero).length);
+  const STICKER_IDS = Object.keys(STICKERS);
+
+  function newCareer() {
+    const c = { boss: {}, hero: {}, best: {}, got: {} };
+    for (const k of CAREER_COUNTS) c[k] = 0;
+    for (const k of CAREER_BEST) c.best[k] = 0;
+    return c;
+  }
+  // a career from what the browser saved (JSON), or a copy of one: anything odd is dropped
+  function careerFrom(raw) {
+    let o = raw;
+    if (typeof raw === 'string') {
+      try {
+        o = JSON.parse(raw);
+      } catch {
+        o = null;
+      }
+    }
+    const c = newCareer();
+    if (!o || typeof o !== 'object') return c;
+    const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(1e12, Math.floor(Number(v))) : 0);
+    for (const k of CAREER_COUNTS) c[k] = num(o[k]);
+    for (const k of CAREER_BEST) c.best[k] = num(o.best && o.best[k]);
+    for (const k of CAREER_FEATS) if (o.got && o.got[k]) c.got[k] = 1;
+    for (const id of Object.keys(BOSSES)) if (o.boss && num(o.boss[id])) c.boss[id] = num(o.boss[id]);
+    for (const id of HERO_IDS) if (o.hero && num(o.hero[id])) c.hero[id] = num(o.hero[id]);
+    return c;
+  }
+  // a career with one more game (or game so far) added on
+  function careerAdd(career, game) {
+    const c = careerFrom(career);
+    const g = careerFrom(game);
+    for (const k of CAREER_COUNTS) c[k] += g[k];
+    for (const k of CAREER_BEST) c.best[k] = Math.max(c.best[k], g.best[k]);
+    for (const k of Object.keys(g.got)) c.got[k] = 1;
+    for (const [id, n] of Object.entries(g.boss)) c.boss[id] = (c.boss[id] || 0) + n;
+    for (const [id, n] of Object.entries(g.hero)) c.hero[id] = (c.hero[id] || 0) + n;
+    return c;
+  }
+  // the stickers a career has earned
+  const stickersEarned = (career) => STICKER_IDS.filter((id) => STICKERS[id].of(career) >= STICKERS[id].need);
+  // how far along a sticker is (0..need)
+  const stickerProgress = (id, career) => Math.max(0, Math.min(STICKERS[id].need, STICKERS[id].of(career) || 0));
+  // the stickers someone has, from what their browser saved ("win,boss_meownicide"): anything unknown is dropped
+  function stickerOwned(saved) {
+    return String(saved || '')
+      .split(',')
+      .filter((id, i, all) => own(STICKERS, id) && all.indexOf(id) === i);
+  }
+  // a whole page (or the whole book: 'all') stuck in?
+  const pageDone = (page, owned) => STICKER_IDS.filter((id) => page === 'all' || STICKERS[id].page === page).every((id) => owned.includes(id));
+  // the Sticker Book hats someone has won
+  const bookHats = (owned) => BOOK_HAT_IDS.filter((id) => pageDone(HATS[id].book, owned));
+  // how crooked a sticker is stuck in (degrees, -8..8: always the same for the same sticker, as if stuck by hand)
+  function stickerTilt(id) {
+    let h = 7;
+    for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    return (h % 17) - 8;
+  }
+
+  // One game, as it goes: what its arena's events say (a high five, a boss beaten, a lucky Mega Burger...) plus the
+  // arena's own counters (kills, the best combo...). `of` gives it as a career of one game.
+  class Tally {
+    constructor() {
+      this.ev = newCareer();
+    }
+
+    note(e, a) {
+      const c = this.ev;
+      switch (e.type) {
+        case 'highfive':
+          c.hands += 1;
+          break;
+        case 'special':
+          if (e.super) c.supers += 1;
+          break;
+        case 'loot':
+          c.loot += 1;
+          break;
+        case 'bossDown':
+          if (own(BOSSES, e.boss)) c.boss[e.boss] = (c.boss[e.boss] || 0) + 1;
+          if (a && !a.bossHit) c.got.flawless = 1; // (not a heart lost in the whole fight)
+          break;
+        case 'ascended':
+          c.got.ascend = 1;
+          if (a && a.nightmare) c.got.ascendNightmare = 1;
+          else if (a && a.classic) c.got.ascendClassic = 1;
+          break;
+        case 'fullCombo':
+          c.got.fullCombo = 1;
+          break;
+        case 'evolved':
+          c.got.evolve = 1;
+          break;
+        case 'synergy':
+          c.got.synergy = 1;
+          break;
+        case 'power':
+          if (['burger', 'unicorn', 'thunder', 'jackpot'].includes(e.kind)) c.got[e.kind] = 1;
+          break;
+        case 'jackpot':
+          c.got.jackpot = 1;
+          break;
+        case 'shrine':
+          if (e.gift === 'relic') c.got.shrineRelic = 1;
+          break;
+        case 'smartbomb':
+          c.best.bomb = Math.max(c.best.bomb, (e.cleared || []).length);
+          break;
+        default:
+      }
+    }
+
+    // (from outside the arena) you knocked somebody out; a loot box gave you a hat of this rarity
+    knockout() {
+      this.ev.kos += 1;
+    }
+
+    lootHat(rarity) {
+      if (rarity === 'legendary') this.ev.got.legendary = 1;
+    }
+
+    // the game so far as a career of one game (`won`, `played`: it is over; `extended`: a 9-stage game)
+    of(a, { won = false, played = false, extended = false } = {}) {
+      const c = careerFrom(this.ev);
+      if (a) {
+        c.kills = a.kills || 0;
+        c.perfects = (a.beatStats && a.beatStats.perfect) || 0;
+        c.parries = a.parries || 0;
+        c.best.chain = Math.max(a.bestChain || 0, a.chain || 0);
+        c.best.mult = Math.floor(a.bestMult || 1);
+        c.best.score = Math.floor(a.score || 0);
+        c.best.grazes = a.grazes || 0;
+        c.best.relics = Object.keys(a.relics || {}).length;
+        c.best.pacts = Object.keys(a.pacts || {}).length;
+        if (!a.classic && own(HEROES, a.hero)) c.hero[a.hero] = 1; // (Classic and Nightmare: everybody is Smiley)
+      }
+      if (won) c.wins = 1;
+      if (played) c.games = 1;
+      if (extended && c.got.ascend) c.got.ascendExtended = 1;
+      return careerFrom(c);
+    }
   }
 
   // is `k` really one of this table's own entries? (not something every object has, like "constructor" or "__proto__")
@@ -4435,6 +4657,7 @@
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,
+    BOOK_HAT_IDS, STICKERS, STICKER_IDS, STICKER_PAGES, STICKER_RARITY, newCareer, careerFrom, careerAdd, stickersEarned, stickerProgress, stickerOwned, pageDone, bookHats, stickerTilt, Tally,
     EVOLUTIONS, MUTATORS, MUTATOR_IDS, HEROES, HERO_IDS, NOON, ECLIPSE_REACH, BEAT, SQUID, SNOW, PENGUIN, BUDDY, SLEIGH, BELL, CHORD, POWERS, POWER_IDS, ATTACK_IDS, LUCKY, BOX_ODDS, boxOdds, boxItem, standingOf, luckFor, SHOP_SELF, SHOP_ATTACK, STREAK_ATTACKS, SCORE, NO_HIT, shopFor, xpFor, own, Arena,
     pairSnaps, blendSnap,
   };
