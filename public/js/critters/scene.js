@@ -749,6 +749,31 @@ function portraitRig() {
   return pr;
 }
 
+// the box (in pixels) round everything that was drawn on a transparent canvas, or null if nothing was
+function alphaBox(canvas) {
+  const S = canvas.width;
+  const t = document.createElement('canvas');
+  t.width = t.height = S;
+  const g = t.getContext('2d', { willReadFrequently: true });
+  g.drawImage(canvas, 0, 0);
+  const d = g.getImageData(0, 0, S, S).data;
+  let x0 = S;
+  let y0 = S;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (d[(y * S + x) * 4 + 3] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
 export function portrait(critter, stage = 1) {
   const key = `${critter.id}:${stage}`;
   if (portraits.has(key)) return portraits.get(key);
@@ -757,13 +782,25 @@ export function portrait(critter, stage = 1) {
   c.holder.rotation.y = -0.55;
   for (let i = 0; i < 4; i++) c.update(0.016);
   sc.add(c.holder);
-  // frame it: the whole critter, a little above centre
+  // frame it: the whole critter, a little above centre...
   const h = c.height;
   const w = c.radius * 2;
   const dist = (Math.max(h * 1.06, w * 0.95) / 2) / Math.tan((cam.fov * Math.PI) / 360) + c.radius * 0.6;
   cam.position.set(0, h * 0.5 + h * 0.3, dist);
   cam.lookAt(0, h * 0.46, 0);
+  // ...then look at where the body really is in that picture (the things that circle it do not count) and zoom to
+  // fill the card, so a long wolf or a small fish is as big on its card as a round chick
+  for (const b of c.rig.orbit || []) b.obj.visible = false;
   r.render(sc, cam);
+  const box = alphaBox(r.domElement);
+  for (const b of c.rig.orbit || []) b.obj.visible = true;
+  if (box) {
+    const S = r.domElement.width;
+    const half = Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + S * 0.06;
+    cam.setViewOffset(S, S, (box.x0 + box.x1) / 2 - half, (box.y0 + box.y1) / 2 - half, half * 2, half * 2);
+  }
+  r.render(sc, cam);
+  cam.clearViewOffset();
   const url = r.domElement.toDataURL('image/png');
   sc.remove(c.holder);
   c.dispose();
