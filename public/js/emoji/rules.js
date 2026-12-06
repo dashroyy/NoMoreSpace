@@ -392,6 +392,12 @@
   // (the Zapper) how far its lightning reaches up to a boss from you, and the extra damage each jump left adds there
   const ZAP_BOSS_REACH = 600;
   const ZAP_BOSS_PER_JUMP = 0.75;
+  // (🧄 Garlic) the aura hurts everything inside it every `tick` s; its radius is `r0` + `rL` a level (×1.6 evolved)
+  const GARLIC = { tick: 0.35, r0: 78, rL: 16 };
+  // (🍿 the Popcorn Gatling) it spins up for `cool` s, then fires a burst for `burst` s (`burst2` from level 2); a kernel's damage (`edmg` evolved)
+  const CORN = { cool: 0.9, burst: 1.4, burst2: 1.9, dmg: 0.85, edmg: 1 };
+  // (🛩️ Wingmen) each plane fires every `gap` s (`gap3` from level 3, `egap` evolved), a shot's damage (`edmg` evolved)
+  const WING = { gap: 0.34, gap3: 0.26, egap: 0.2, dmg: 1.15, edmg: 1.6 };
   // (Love Missiles) a heart's damage and the seconds between volleys (levels 1, 2-3, 4-5; evolved). Homing hearts
   // never miss, so they come slower than an aimed gun's shots
   const LOVE = { dmg: 2.4, evoDmg: 3.5, cd: [1.2, 1.0, 0.85], evoCd: 0.72 };
@@ -2554,7 +2560,7 @@
       if (W.garlic) {
         this.garlicT -= dt;
         if (this.garlicT <= 0) {
-          this.garlicT = 0.5;
+          this.garlicT = GARLIC.tick;
           this.garlicPulse = 1; // the renderer throbs the aura on every tick
           this.src = 'garlic';
           const rad = this.garlicRadius();
@@ -2638,9 +2644,9 @@
         for (let i = 0; i < n; i++) shot(p.x + (i - (n - 1) / 2) * 18, p.y - 20, (i - (n - 1) / 2) * 120, -420, E.hearts ? LOVE.evoDmg : LOVE.dmg, { kind: 'heart', r: E.hearts ? 13 : 10, life: 3, blast: this.syn.lovebomb ? 50 : 0 });
         this.emit({ type: 'sfx', name: 'boing', quiet: true, x: p.x });
       }
-      if (W.wingmen && cd('wingmen', E.wingmen ? 0.2 : W.wingmen >= 3 ? 0.26 : 0.34)) {
+      if (W.wingmen && cd('wingmen', E.wingmen ? WING.egap : W.wingmen >= 3 ? WING.gap3 : WING.gap)) {
         for (const o of this.wingmen()) {
-          shot(o.x, o.y - 12, 0, -900, E.wingmen ? 1.3 : 0.9, { kind: 'option', r: 5 });
+          shot(o.x, o.y - 12, 0, -900, E.wingmen ? WING.edmg : WING.dmg, { kind: 'option', r: 5 });
           if (E.wingmen) {
             shot(o.x - 6, o.y - 12, -170, -880, 0.8, { kind: 'option', r: 5 });
             shot(o.x + 6, o.y - 12, 170, -880, 0.8, { kind: 'option', r: 5 });
@@ -2731,12 +2737,12 @@
       if (W.popcorn) {
         const c = this.corn;
         c.t += dt * (c.on ? 1 : rate);
-        if (!c.on && c.t >= 0.9) {
+        if (!c.on && c.t >= CORN.cool) {
           c.on = true;
           c.t = 0;
           this.emit({ type: 'sfx', name: 'cornSpin', x: p.x });
         }
-        if (c.on && !E.popcorn && c.t >= (W.popcorn >= 2 ? 1.9 : 1.4)) {
+        if (c.on && !E.popcorn && c.t >= (W.popcorn >= 2 ? CORN.burst2 : CORN.burst)) {
           c.on = false;
           c.t = 0;
           this.emit({ type: 'sfx', name: 'cornStop', x: p.x });
@@ -2745,7 +2751,7 @@
           const barrels = E.popcorn ? [-14, 0, 14] : W.popcorn >= 4 ? [-8, 8] : [0];
           for (const o of barrels) {
             const ang = -Math.PI / 2 + this.rand(-0.09, 0.09);
-            this.shots.push({ x: p.x + o, y: p.y - 26, vx: Math.cos(ang) * 960, vy: Math.sin(ang) * 960, dmg: (E.popcorn ? 0.7 : 0.55) * dmg, r: 5, pierce: 0, kind: 'corn', hit: new Set(), life: 1.1, pop: !!E.popcorn || W.popcorn >= 5 });
+            this.shots.push({ x: p.x + o, y: p.y - 26, vx: Math.cos(ang) * 960, vy: Math.sin(ang) * 960, dmg: (E.popcorn ? CORN.edmg : CORN.dmg) * dmg, r: 5, pierce: 0, kind: 'corn', hit: new Set(), life: 1.1, pop: !!E.popcorn || W.popcorn >= 5 });
           }
           p.recoil = Math.max(p.recoil || 0, 0.6);
           this.emit({ type: 'sfx', name: 'corn', x: p.x });
@@ -2868,7 +2874,7 @@
 
     garlicRadius() {
       const L = this.weapons.garlic || 0;
-      return L ? (58 + L * 13) * (this.evolved.garlic ? 1.6 : 1) : 0;
+      return L ? (GARLIC.r0 + L * GARLIC.rL) * (this.evolved.garlic ? 1.6 : 1) : 0;
     }
 
     orbiters() {
@@ -4823,7 +4829,7 @@
 
   return {
     FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, WARMUP, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, CLASSIC_EXTRAS, STARS, tierFor,
-    NIGHTMARE, FINALE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
+    NIGHTMARE, FINALE, GARLIC, CORN, WING, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,

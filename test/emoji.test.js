@@ -3401,6 +3401,43 @@ test('⚖️ balance pass 3: the last boss shows its dash in Party too; Smiley, 
   assert.strictEqual(R.HEROES.astro.special.cd, 14);
 });
 
+test('⚖️ balance pass 4: Garlic, Popcorn and Wingmen were the weakest weapons', () => {
+  // (the numbers they had before: Garlic ticked every 0.5 s over 58 + 13 a level; a kernel 0.55; a wingman's shot 0.9)
+  assert.ok(R.GARLIC.tick < 0.5 && R.GARLIC.r0 > 58 && R.GARLIC.rL > 13);
+  assert.ok(R.CORN.dmg > 0.55 && R.CORN.edmg > 0.7);
+  assert.ok(R.WING.dmg > 0.9 && R.WING.edmg > 1.3);
+  const arm = (id) => {
+    const a = quiet(52);
+    a.weapons = { [id]: 1 };
+    a.player.x = 320;
+    a.player.y = 760;
+    return a;
+  };
+  // 🧄 the aura reaches further and hurts more often
+  let a = arm('garlic');
+  assert.strictEqual(a.garlicRadius(), R.GARLIC.r0 + R.GARLIC.rL);
+  const e = a.spawn('germ', { x: 320, y: 0 });
+  a.enemies = [e];
+  e.hp = e.maxHp = 999;
+  let ticks = 0;
+  for (let t = 0; t < 1.4; t += 1 / 60) {
+    const hp = e.hp;
+    e.x = 320;
+    e.y = 760 - (58 + 13 + e.r) - 8; // (8 px outside the old aura at level 1)
+    a.fire(1 / 60);
+    if (e.hp < hp) ticks++;
+  }
+  assert.ok(ticks >= 4, `just outside the old aura it is hurt every ${R.GARLIC.tick} s (${ticks} times in 1.4 s)`);
+  // 🍿 each kernel and 🛩️ each wingman's shot hits harder
+  for (const [id, kind, want] of [['popcorn', 'corn', R.CORN.dmg], ['wingmen', 'option', R.WING.dmg]]) {
+    a = arm(id);
+    for (let t = 0; t < 3 && !a.shots.some((s) => s.kind === kind); t += 1 / 60) a.fire(1 / 60);
+    const s = a.shots.find((x) => x.kind === kind);
+    assert.ok(s, id + ' fires');
+    assert.ok(Math.abs(s.dmg / want - a.might()) < 1e-9, `${id}: ${s.dmg} = ${want} × might`);
+  }
+});
+
 test('🖥️ Big Screen: Party on a widescreen field, more of everything, the shop in the middle of the strip', () => {
   // the field and its strip are 16:9; the height is the usual one (bullets take as long to reach you)
   assert.strictEqual(R.WIDE_FIELD.h, R.FIELD.h);

@@ -446,6 +446,23 @@ User: "continue development and balancing". Robot Party Full games, 256-512 per 
 - Tools: `sim_bz.js` (one boss fight, usual field vs Big Screen, hits by cause), `HERO=ninja` (every robot flies one hero), `HEROK='{"classic":{"hearts":5}}'` (change heroes),
   `SIM=sim_bal_head.js` (the last commit's game, for before and after).
 
+## ⚖️ Balance pass 4 (2026-12-06)
+User: "continue". Robot Party Full games, 64-96 per setup; "+weapon" means every robot also starts with that weapon:
+- **The weakest weapons.** With every robot handed one, 🔭 Sniper Laser 6.6, 🚀 Rockets 6.5, ⚡ Zapper 6.4 and 🌟 Star
+  Fan 5.9 of 8 ascended, but 🧄 Garlic 5.6, 🛩️ Wingmen 5.5 and 🍿 Popcorn 5.5:
+  - 🧄 Garlic hurts every 0.35 s (was 0.5) over 78 + 16 px a level (was 58 + 13) (`GARLIC`) → 6.2. Either change on
+    its own did little (5.8, 5.7).
+  - 🍿 a kernel hits for 0.85 (was 0.55; evolved 1, was 0.7) (`CORN`) → 6.1. A shorter spin-up didn't help.
+  - 🛩️ a wingman's shot hits for 1.15 (was 0.9; evolved 1.6, was 1.3) (`WING`) → 6.1. Firing faster did about as
+    well (6.2), but means more shots and more sound.
+- In mixed games the weapons now span 72-80% ascended (was 63-77%). 🦸 Super starts with Garlic and was last (5.4
+  when every robot was one); now 6.25, in the middle. 🤖 Robo 5.5 → 5.8. Every hero is within 5.8-6.7.
+- Robots pick these weapons up too, so every Party game got a little easier: Full 5.7 → 6.1 of 8 ascend, Quick 6.3 →
+  6.6, Extended 4.7 → 5.2, Big Screen 5.6 → 5.8. Classic (6.9) and Nightmare (1.15) are as they were.
+- Left alone: the last boss is still where most robots fall (a third of them; its mini aubergines land about 2 hits
+  on each), and 🤠 Cowboy is still the strongest hero (6.7).
+- Tools: `KNOBS='{"GARLIC":{"tick":0.35},"CORN":{"dmg":0.85}}'` tunes these.
+
 ## Look and animation
 - Every round has its own sky and drifting scenery (clouds and rainbows, stinky green, a retro Invasion grid, purple
   aubergines, volcanoes, sweat drops); a boss turns the edges red; a new round starts at warp speed.
