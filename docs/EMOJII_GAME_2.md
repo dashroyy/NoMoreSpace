@@ -13,6 +13,23 @@ Picked on the home screen (Play vs robots) and by the host in the lobby (`settin
   bar** (`upNeed()`: 20 kills, then 20 more every level), now and then a golden elite (20%), and every boss (a 🆙 and
   a ❤️ fly straight to you). A 🆙 at full power is +500. **A hit costs a heart and a level, but the 🆙 pops out** and
   you can catch it again.
+- **More upgrades past the Mega Grin** (user, 2026-12-06: "in classic can you do alot more up grades to eapons, and
+  implement in the other game modes too"): the gun goes on to **12** (`CLASSIC.gunMax`, `arena.gunLv`,
+  `gunTop()`). Levels 7-12 keep the Mega Grin and add more guns, like the old shooters' options (`CLASSIC_EXTRAS`):
+  🌟 Star Fan, 🛩️ Wingman, a wider fan, two wingmen, three, and **MAX POWER** (a fan of 7 and four wingmen). Each
+  🆙 past the Mega Grin says what it brought ("POWER 8! 🛩️ Wingman"); the POWER meter has twelve bars (pink from the
+  Mega Grin on). Past 6 every level takes `upLate` (30) more kills, and the extra guns hit at `extraDmg` (25%) of
+  Party's: robot runs showed that what really helps is not their damage but the **buffer** (with levels above the
+  Mega Grin, a hit no longer knocks you off it; even at 0% damage robots went from 3.1 to 5.1 of 8 ascending in Full).
+  Robots now: Full ~6.3 of 8 (was 3.1; Party ~5.3), Quick ~6.1, Extended ~5.3. **Nightmare** stops at level 8
+  (`NIGHTMARE.gunMax`: Star Fan and one Wingman), so a hit there still costs you the Mega Grin sooner: robots ~1.2
+  of 8 (was 0.33).
+- **★ Power stars** (Party and Big Screen, the same request): a weapon at level 5 (or evolved) keeps going on the
+  upgrade cards: a gold **★ POWER n** card, ★1 to ★5 (`R.STARS`, `arena.stars`), each +20% damage
+  (`starMult()`, applied in `damage()` and `hurtBoss()` by `arena.src`) and 6% faster firing (in `fire()`'s
+  `cd`) for that weapon only. The side panel shows ★n by the weapon, the results "5+3". Robots rate them just
+  under a level-up of a weapon they have (brain.js). Robot runs: Party Full 5.3, Big Screen 5.0 (no real change for
+  robots).
 - **Five hearts, three bombs** a stage; **every button is the bomb** (click, Space, X, right-click; 0.6 s between
   two). No XP, cards, coins, shop, gifts, specials, relics, chests, deals, synergies, shrines or twists; no dock at
   the bottom (the whole field is yours). High-fives still heal (every second one).

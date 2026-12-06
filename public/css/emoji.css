@@ -1508,20 +1508,15 @@ body[data-screen='game'] .mute {
 .gun-bars {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  gap: 4px;
   height: 46px;
 }
+/* (twelve of them now: each one's height is set where it is made) */
 .gun-bars i {
-  width: 16px;
-  border-radius: 4px;
+  width: 10px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.14);
 }
-.gun-bars i:nth-child(1) { height: 36%; }
-.gun-bars i:nth-child(2) { height: 48%; }
-.gun-bars i:nth-child(3) { height: 60%; }
-.gun-bars i:nth-child(4) { height: 72%; }
-.gun-bars i:nth-child(5) { height: 86%; }
-.gun-bars i:nth-child(6) { height: 100%; }
 .gun-bars i.on {
   background: var(--green);
   box-shadow: 0 0 10px rgba(125, 255, 176, 0.6);

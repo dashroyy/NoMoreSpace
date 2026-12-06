@@ -536,10 +536,13 @@
   // Classic mode: the game the way the old arcades played. Everybody flies the same ship (Smiley, with five hearts and
   // the Smile Beam), and that one gun powers up whenever you catch a 🆙: kills fill a bar that drops one (a longer bar every
   // level: `upFirst` kills, then `upStep` more each time), golden elites now and then drop one, and every beaten boss
-  // gives one. Level 6 is the Mega Grin. A hit knocks a level off, but the 🆙 pops out and you can catch it again.
+  // gives one. Level 6 is the Mega Grin, and past it (user: "in classic can you do alot more upgrades to weapons") the
+  // ship picks up more guns, like the options of the old shooters, up to MAX POWER at 12 (CLASSIC_EXTRAS; past the Mega
+  // Grin each level takes `upLate` more kills, not `upStep`). A hit knocks a level off, but the 🆙 pops out and you
+  // can catch it again.
   // No XP, cards, coins, shop, gifts, specials or treasure; the bomb is the only button; the same hand-made stages
   // every time; short breaks.
-  const CLASSIC = { hearts: 5, bombs: 3, gunMax: 6, upFirst: 20, upStep: 20, eliteUp: 0.2, upBonus: 500, killPts: 0.75, megaDmg: 1.2, hpPerTier: 0.12, bossHp: 1, tierMax: 5, bossLow: 0.8, bombLock: 0.6 };
+  const CLASSIC = { hearts: 5, bombs: 3, gunMax: 12, upFirst: 20, upStep: 20, upLate: 30, extraDmg: 0.25, eliteUp: 0.2, upBonus: 500, killPts: 0.75, megaDmg: 1.2, hpPerTier: 0.12, bossHp: 1, tierMax: 5, bossLow: 0.8, bombLock: 0.6 };
   // (Classic) the gun at levels 1..5: one more beam at every level, fanning out wider and wider (seconds between
   // volleys, then each beam's [sideways offset, sideways speed]). Level 6 is the Mega Grin.
   const CLASSIC_GUN = [
@@ -549,6 +552,19 @@
     [0.19, [[-7, 0], [7, 0], [-16, -120], [16, 120]]],
     [0.17, [[-20, -210], [-10, -90], [0, 0], [10, 90], [20, 210]]],
   ];
+  // (Classic) levels 7..12: the Mega Grin, and more guns besides (their weapon levels); what the 🆙 says it brought
+  const CLASSIC_EXTRAS = [
+    { w: { spread: 1 }, icon: '🌟', name: 'Star Fan' },
+    { w: { spread: 1, wingmen: 1 }, icon: '🛩️', name: 'Wingman' },
+    { w: { spread: 3, wingmen: 1 }, icon: '🌟', name: 'Wider Fan' },
+    { w: { spread: 3, wingmen: 2 }, icon: '🛩️', name: 'Two Wingmen' },
+    { w: { spread: 5, wingmen: 3 }, icon: '🛩️', name: 'Three Wingmen' },
+    { w: { spread: 5, wingmen: 4 }, icon: '💫', name: 'MAX POWER' },
+  ];
+  // ★ Power stars (Party and Big Screen; the same user, "and implement in the other game modes too"): a weapon at its
+  // top level (or evolved) keeps going on the upgrade cards, ★1 to ★5: every star is `dmg` more damage and `rate` faster
+  // firing for that weapon. `w`: how often the card turns up (a level-up of a weapon you have is 3, a new passive 1.5).
+  const STARS = { max: 5, dmg: 0.2, rate: 0.06, w: 2 };
 
   // Nightmare mode 💀: Classic's ship and gun, thrown into a bullet hell. Three hearts and no healing: only a boss beaten
   // without a scratch gives one back. Only the glowing dot in the middle of your face can be hit (`hitR`), so you can
@@ -559,7 +575,7 @@
   // dash: `dashTell`), get angry sooner, and know two more attacks:
   // a stream of shots that follows you, and a ring that stops dead and then shoots at you. Same hand-made stages, in
   // the same order, every game (learn them!), and its own best score.
-  const NIGHTMARE = { hearts: 3, bombs: 1, bombMax: 3, hitR: 4, grazeR: 30, grazePts: 20, grazeBomb: 40, tell: 0.45, dashTell: 0.5, chaserLife: 6, finalHp: 0.85, foeSpd: 1.1, bossRate: 1.22, rageAt: 0.6, revenge: 170, revengeNear: 130, killPts: 1, flawlessPts: 1000 };
+  const NIGHTMARE = { gunMax: 8, upLate: 30, extraDmg: 0.25, hearts: 3, bombs: 1, bombMax: 3, hitR: 4, grazeR: 30, grazePts: 20, grazeBomb: 40, tell: 0.45, dashTell: 0.5, chaserLife: 6, finalHp: 0.85, foeSpd: 1.1, bossRate: 1.22, rageAt: 0.6, revenge: 170, revengeNear: 130, killPts: 1, flawlessPts: 1000 };
   // (Nightmare) the no-hit multiplier climbs faster (it is much harder to stay clean)
   const NIGHTMARE_NO_HIT = [
     [0, 1],
@@ -1072,6 +1088,7 @@
       this.cards = null; // the three upgrade cards on offer
       this.cardHold = null;
       this.evolved = {}; // weapon id -> true once it has evolved
+      this.stars = {}; // weapon id -> ★ power stars past its top level (see STARS)
       this.weapons = { [hero.weapon]: 1 };
       if (hero.also) this.weapons[hero.also] = 1;
       this.passives = {};
@@ -1137,6 +1154,7 @@
         // everybody flies the same ship: five hearts, the Smile Beam, three bombs, no shop
         this.hearts = this.maxHearts = CLASSIC.hearts;
         this.weapons = { beam: 1 };
+        this.gunLv = 1; // (1..gunTop(): see gun())
         this.bombs = CLASSIC.bombs;
         this.shop = [];
       }
@@ -1343,6 +1361,11 @@
         opts.push({ kind: 'passive', id, level: lv + 1, w: id === 'heart' && this.hearts < 2 ? 4 : 1.5 });
       }
       for (const id of Object.keys(EVOLUTIONS)) if (this.canEvolve(id)) opts.push({ kind: 'evolve', id, level: 0, w: 40 });
+      // ★ a weapon at its top level keeps going
+      for (const id of Object.keys(this.weapons)) {
+        const n = this.stars[id] || 0;
+        if (this.weapons[id] >= WEAPONS[id].max && n < STARS.max) opts.push({ kind: 'star', id, level: n + 1, w: STARS.w });
+      }
       if (!opts.length) opts.push({ kind: 'coins', id: 'coins', level: 0, w: 1 }, { kind: 'heal', id: 'heal', level: 0, w: 1 });
       return opts;
     }
@@ -1573,7 +1596,10 @@
     take(card) {
       if (!card) return;
       if (card.kind === 'weapon') this.weapons[card.id] = (this.weapons[card.id] || 0) + 1;
-      else if (card.kind === 'evolve') {
+      else if (card.kind === 'star') {
+        this.stars[card.id] = Math.min(STARS.max, (this.stars[card.id] || 0) + 1);
+        this.emit({ type: 'star', id: card.id, n: this.stars[card.id] });
+      } else if (card.kind === 'evolve') {
         this.evolved[card.id] = true;
         this.emit({ type: 'evolved', id: card.id });
       }
@@ -1793,21 +1819,28 @@
       return true;
     }
 
-    // (Classic) how strong your gun is: 1..5 are the Smile Beam's levels, 6 is the Mega Grin
+    // (Classic) how strong your gun is: 1..5 are the Smile Beam's levels, 6 is the Mega Grin, 7..12 add more guns
     gun() {
-      return Math.min(5, this.weapons.beam || 1) + (this.evolved.beam ? 1 : 0);
+      return this.gunLv || Math.min(5, this.weapons.beam || 1) + (this.evolved.beam ? 1 : 0);
+    }
+
+    // (Classic) the gun's top level (Nightmare's stops sooner: a hit there should still cost you the Mega Grin)
+    gunTop() {
+      return this.nightmare ? NIGHTMARE.gunMax : CLASSIC.gunMax;
     }
 
     setGun(n) {
-      const lv = clamp(Math.round(n), 1, CLASSIC.gunMax);
-      this.weapons.beam = Math.min(5, lv);
+      const lv = clamp(Math.round(n), 1, this.gunTop());
+      this.gunLv = lv;
+      this.weapons = { beam: Math.min(5, lv), ...(lv >= 7 ? CLASSIC_EXTRAS[lv - 7].w : {}) };
       if (lv >= 6) this.evolved.beam = true;
       else delete this.evolved.beam;
     }
 
-    // (Classic) the kills it takes to drop the next 🆙 (more at every level)
+    // (Classic) the kills it takes to drop the next 🆙 (more at every level; past the Mega Grin, fewer more)
     upNeed() {
-      return CLASSIC.upFirst + (this.gun() - 1) * CLASSIC.upStep;
+      const g = this.gun();
+      return CLASSIC.upFirst + (Math.min(g, 6) - 1) * CLASSIC.upStep + Math.max(0, g - 6) * (this.nightmare ? NIGHTMARE : CLASSIC).upLate;
     }
 
     // (Classic) no gems or coins: a full kill bar drops a 🆙, and now and then a golden elite drops one too
@@ -2495,7 +2528,7 @@
       const rate = this.fireRate();
       const dmg = this.might();
       const cd = (id, every) => {
-        this.cool[id] = (this.cool[id] ?? 0) - dt * rate;
+        this.cool[id] = (this.cool[id] ?? 0) - dt * rate * (1 + STARS.rate * (this.stars[id] || 0));
         if (this.cool[id] > 0) return false;
         this.cool[id] = every;
         return true;
@@ -2993,8 +3026,16 @@
       }
     }
 
+    // the weapon doing the damage right now: ★ its power stars; (Classic) the guns past the Mega Grin hit softer
+    starMult() {
+      if (this.classic) return this.src !== 'beam' && this.weapons[this.src] ? (this.nightmare ? NIGHTMARE : CLASSIC).extraDmg : 1;
+      const n = this.stars[this.src];
+      return n ? 1 + STARS.dmg * n : 1;
+    }
+
     damage(e, d, quiet = false, sure = false) {
       if (e.hp <= 0) return;
+      d *= this.starMult();
       const crit = sure || (!quiet && this.random() < this.critChance()); // now and then a critical hit: double damage, a big number
       if (crit) d *= this.critMult();
       this.tally(Math.min(d, e.hp));
@@ -3111,6 +3152,7 @@
     hurtBoss(d) {
       const b = this.boss;
       if (!b || b.hp <= 0 || b.entering) return;
+      d *= this.starMult();
       if (b.shieldT > 0) {
         // a Shielded boss's bubble takes it
         if (this.t - (b.lastBlock || 0) > 0.5) {
@@ -4585,9 +4627,10 @@
         }
       } else if (k.kind === 'up') {
         // (Classic) your gun goes up a level; already at full power, it pays out instead
-        if (this.gun() < CLASSIC.gunMax) {
+        if (this.gun() < this.gunTop()) {
           this.setGun(this.gun() + 1);
-          this.emit({ type: 'gunUp', level: this.gun(), x: k.x, y: k.y });
+          const ex = this.gun() >= 7 ? CLASSIC_EXTRAS[this.gun() - 7] : null;
+          this.emit({ type: 'gunUp', level: this.gun(), x: k.x, y: k.y, icon: ex ? ex.icon : null, name: ex ? ex.name : null });
           this.emit({ type: 'sfx', name: 'levelup' });
         } else {
           this.addScore(CLASSIC.upBonus);
@@ -4690,7 +4733,7 @@
         al: this.alive ? 1 : 0, ph: this.phase, ch: this.chain, pw: this.power, fx: Object.keys(this.effects), e, f,
         b: b ? [b.id, Math.round(b.x), Math.round(b.y), Math.round((b.hp / b.maxHp) * 100)] : null,
         rl: Object.keys(this.relics), pc: Object.keys(this.pacts), sy: Object.keys(this.syn), ev: Object.keys(this.evolved), dm: this.damageShare(), bc: this.bestChain, gz: this.grazes,
-        w: this.weapons, bb: this.bombs, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
+        w: this.weapons, st: this.stars, gl: this.classic ? this.gun() : 0, bb: this.bombs, m: this.noHitMult(), bm: this.bestMult, k: this.kills, bo: this.bosses, asc: this.ascended ? 1 : 0, hero: this.hero, sp: Math.ceil(this.specialCd),
         fl: this.flawless,
       };
     }
@@ -4763,7 +4806,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, WARMUP, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
+    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, WARMUP, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, CLASSIC_EXTRAS, STARS, tierFor,
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,

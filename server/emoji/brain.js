@@ -209,7 +209,7 @@ function botPick(a) {
   // relics are always good; a deal is a gamble only some robots take
   const deal = Math.random() < 0.3;
   const rank = { legendary: 3, rare: 2, common: 1 };
-  const score = (c) => (c.kind === 'relic' ? 10 + (rank[c.rarity] || 0) : c.kind === 'pact' ? (deal ? 12 : 0) : c.kind === 'evolve' ? 9 : c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
+  const score = (c) => (c.kind === 'relic' ? 10 + (rank[c.rarity] || 0) : c.kind === 'pact' ? (deal ? 12 : 0) : c.kind === 'evolve' ? 9 : c.kind === 'weapon' ? (a.weapons[c.id] ? 3 : 2) : c.kind === 'star' ? 2.5 : c.id === 'heart' && a.hearts < 2 ? 4 : 1) + Math.random();
   const best = [...a.cards].sort((x, y) => score(y) - score(x))[0];
   a.take(best);
 }

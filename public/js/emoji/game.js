@@ -953,11 +953,14 @@ function handle(e) {
       S.warp(e.relic ? 3 : 4);
       break;
     case 'gunUp': {
-      // (Classic) POWER UP: a pillar of light, and the panel's pips pop
-      const max = e.level >= R.CLASSIC.gunMax;
+      // (Classic) POWER UP: a pillar of light, and the panel's pips pop; the Mega Grin and MAX POWER get a banner, and
+      // past the Mega Grin it says which gun it brought
+      const top = e.level >= a.gunTop();
+      const max = top || e.level === 6;
       hud.gunPop = 1;
-      if (max) showBanner({ text: 'MAX POWER!', sub: '😁 Mega Grin', icon: '🆙', color: '#ffe14d', life: 2.2, y: FIELD.h * 0.3, font: PIXEL, size: 40 });
-      else fx.float(`POWER ${e.level}!`, a.player.x, a.player.y - 70, { color: '#7dffb0', size: 34, life: 1.2 });
+      if (top) showBanner({ text: 'MAX POWER!', sub: '😁 🌟 🛩️ Everything!', icon: '🆙', color: '#ffe14d', life: 2.4, y: FIELD.h * 0.3, font: PIXEL, size: 40 });
+      else if (max) showBanner({ text: 'MEGA GRIN!', sub: '😁 and there is more to come', icon: '🆙', color: '#ffe14d', life: 2.2, y: FIELD.h * 0.3, font: PIXEL, size: 40 });
+      else fx.float(e.icon ? `POWER ${e.level}! ${e.icon} ${e.name}` : `POWER ${e.level}!`, a.player.x, a.player.y - 70, { color: '#7dffb0', size: e.icon ? 30 : 34, life: e.icon ? 1.8 : 1.2 });
       rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: max ? 300 : 170, life: 0.6, max: 0.6, color: max ? '255,225,77' : '125,255,176' });
       beamsUp.push({ x: a.player.x, y: a.player.y, life: 0.55, max: 0.55, color: max ? '255,225,77' : '125,255,176', w: max ? 70 : 44 });
       fx.burst(a.player.x, a.player.y, max ? 30 : 16, ['#7dffb0', '#ffe14d', '#ffffff'], { speed: max ? 480 : 320, emoji: max ? '😁' : '✨' });
@@ -979,6 +982,14 @@ function handle(e) {
       fx.float(`×${e.mult} LOST`, a.player.x, a.player.y - 105, { color: '#ff6b81', size: 28, life: 1.3 });
       hud.multLost = 1;
       break;
+    case 'star': {
+      // ★ a power star: that weapon hits harder and fires faster
+      const ev = a.evolved?.[e.id] ? R.EVOLUTIONS[e.id] : null;
+      fx.float(`${ev ? ev.icon : R.WEAPONS[e.id].icon} ★${e.n} POWER!`, a.player.x, a.player.y - 80, { color: '#ffe14d', size: 34, life: 1.4 });
+      rings.push({ x: a.player.x, y: a.player.y, r0: 20, r1: 180, life: 0.5, max: 0.5, color: '255,210,63' });
+      fx.burst(a.player.x, a.player.y, 14, ['#ffe14d', '#ffb000', '#ffffff'], { speed: 340 });
+      break;
+    }
     case 'evolved': {
       const ev = R.EVOLUTIONS[e.id];
       showBanner({ text: `${ev.name.toUpperCase()}!`, sub: 'EVOLVED', icon: ev.icon, color: '#ff9ad9', life: 2.4 });
@@ -2144,6 +2155,7 @@ function drawHud(t, k) {
     }
     emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 38, evo ? 50 : 44, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
     if (evo) ctx.restore();
+    if (a.stars?.[id]) text(ctx, `★${a.stars[id]}`, ix + 24, y + 14, 17, { color: '#ffe14d', weight: 800 });
     for (let i = 0; i < R.WEAPONS[id].max; i++) {
       ctx.fillStyle = evo ? '#ff7ad9' : i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
       ctx.fillRect(ix - 24 + i * 10, y + 66, 7, 7);
@@ -2231,25 +2243,26 @@ function drawHudClassic(t, k, x, y, w) {
   // (Nightmare) still flawless against this boss? Then it will give a heart back
   if (a.nightmare && a.boss) emo(ctx, k, '🏅', x + w - 44, y + 42, 40, { alpha: a.bossHit ? 0.18 : 1, sx: a.bossHit ? 1 : 1 + Math.sin(t * 6) * 0.06 });
   y += 100;
-  // the gun: six bars, the sixth is the Mega Grin
+  // the gun: twelve bars; from the sixth (the Mega Grin) on they are pink
   const gun = a.gun();
-  const max = gun >= R.CLASSIC.gunMax;
+  const max = gun >= a.gunTop();
+  const mega = gun >= 6;
   panel(ctx, x, y, w, 214, { glow: max ? 'rgba(255,225,77,0.45)' : null, line: max ? '#ffe14d' : 'rgba(255,255,255,0.14)' });
-  text(ctx, 'POWER', x + 24, y + 36, 22, { align: 'left', color: max ? '#ffe14d' : '#7dffb0', font: PIXEL, weight: 400 });
-  emo(ctx, k, max ? '😁' : '✨', x + w - 52, y + 36, 46, { rot: max ? Math.sin(t * 6) * 0.15 : 0 });
-  const n = R.CLASSIC.gunMax;
-  const pw = (w - 48 - (n - 1) * 10) / n;
+  text(ctx, max ? 'MAX POWER' : `POWER ${gun}`, x + 24, y + 36, 22, { align: 'left', color: max ? '#ffe14d' : '#7dffb0', font: PIXEL, weight: 400 });
+  emo(ctx, k, gun >= 7 ? R.CLASSIC_EXTRAS[gun - 7].icon : mega ? '😁' : '✨', x + w - 52, y + 36, 46, { rot: mega ? Math.sin(t * 6) * 0.15 : 0 });
+  const n = a.gunTop();
+  const pw = (w - 48 - (n - 1) * 5) / n;
   for (let i = 0; i < n; i++) {
     const pop = hud.gunPop && i === gun - 1 ? hud.gunPop : 0;
-    const bh = 34 + i * 6 + pop * 14; // (each bar a little taller, like a signal meter)
-    ctx.fillStyle = i < gun ? (i === n - 1 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.12)';
+    const bh = 30 + i * 4.5 + pop * 14; // (each bar a little taller, like a signal meter)
+    ctx.fillStyle = i < gun ? (i >= 5 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.12)';
     if (i < gun) {
       ctx.save();
       ctx.shadowColor = ctx.fillStyle;
       ctx.shadowBlur = max ? 16 : 8;
     }
     ctx.beginPath();
-    ctx.roundRect(x + 24 + i * (pw + 10), y + 128 - bh, pw, bh, 8);
+    ctx.roundRect(x + 24 + i * (pw + 5), y + 128 - bh, pw, bh, 6);
     ctx.fill();
     if (i < gun) ctx.restore();
   }
@@ -2320,10 +2333,13 @@ function drawHudPortrait(t, k) {
   if (a.classic) {
     const gun = a.gun();
     emo(ctx, k, '🆙', H.x + H.w / 2 + 24, H.y + 98, 32);
-    for (let i = 0; i < R.CLASSIC.gunMax; i++) {
-      ctx.fillStyle = i < gun ? (i === 5 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.15)';
+    // (twelve little bars, as many as fit between the 🆙 and the bombs)
+    const gx = H.x + H.w / 2 + 50;
+    const step = Math.min(26, (H.x + H.w - 140 - gx) / a.gunTop());
+    for (let i = 0; i < a.gunTop(); i++) {
+      ctx.fillStyle = i < gun ? (i >= 5 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.15)';
       ctx.beginPath();
-      ctx.roundRect(H.x + H.w / 2 + 50 + i * 26, H.y + 84 - (hud.gunPop && i === gun - 1 ? hud.gunPop * 6 : 0), 20, 30, 6);
+      ctx.roundRect(gx + i * step, H.y + 84 - (hud.gunPop && i === gun - 1 ? hud.gunPop * 6 : 0), step * 0.75, 30, 4);
       ctx.fill();
     }
     const bx = H.x + H.w - 128;
@@ -2764,6 +2780,7 @@ function drawHudWide(t, k) {
     }
     emo(ctx, k, evo ? R.EVOLUTIONS[id].icon : R.WEAPONS[id].icon, ix, y + 30, evo ? 44 : 38, { rot: evo ? Math.sin(t * 3) * 0.1 : 0 });
     if (evo) ctx.restore();
+    if (a.stars?.[id]) text(ctx, `★${a.stars[id]}`, ix + 21, y + 8, 15, { color: '#ffe14d', weight: 800 });
     for (let i = 0; i < R.WEAPONS[id].max; i++) {
       ctx.fillStyle = evo ? '#ff7ad9' : i < lv ? '#ffe14d' : 'rgba(255,255,255,0.18)';
       ctx.fillRect(ix - 22 + i * 9, y + 56, 6, 6);

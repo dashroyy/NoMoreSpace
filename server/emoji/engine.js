@@ -394,7 +394,7 @@ class EmojiGame {
       kills: p.snap?.k || 0, bestMult: p.snap?.bm || 1, bosses: p.snap?.bo || 0, level: p.snap?.lv || 1, ascended: !!p.snap?.asc,
       hat: p.hat || null,
       // the run: what they built, and what did the damage
-      weapons: p.snap?.w || {}, evolved: p.snap?.ev || [], relics: p.snap?.rl || [], pacts: p.snap?.pc || [], synergies: p.snap?.sy || [],
+      weapons: p.snap?.w || {}, stars: p.snap?.st || {}, gun: p.snap?.gl || 0, evolved: p.snap?.ev || [], relics: p.snap?.rl || [], pacts: p.snap?.pc || [], synergies: p.snap?.sy || [],
       damage: p.snap?.dm || [], bestChain: p.snap?.bc || 0, grazes: p.snap?.gz || 0, flawless: p.snap?.fl || 0,
     }));
     this.onEvent('phase', { phase: 'ended' }, null);
@@ -487,6 +487,8 @@ function sanitizeSnap(s) {
     fx: Array.isArray(s.fx) ? s.fx.filter((x) => R.own(R.POWERS, x)).slice(0, 6) : [], e: arr(s.e, 160), f: arr(s.f, 120), // (Big Screen's pictures carry more)
     b: Array.isArray(s.b) && R.own(R.BOSSES, s.b[0]) ? [s.b[0], num(s.b[1]), num(s.b[2]), num(s.b[3], 100)] : null,
     w: s.w && typeof s.w === 'object' ? Object.fromEntries(Object.entries(s.w).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, num(v, 5)])) : {},
+    st: s.st && typeof s.st === 'object' ? Object.fromEntries(Object.entries(s.st).filter(([k]) => R.own(R.WEAPONS, k)).map(([k, v]) => [k, Math.max(0, num(v, R.STARS.max))])) : {},
+    gl: Math.max(0, num(s.gl, R.CLASSIC.gunMax)),
     rl: ids(s.rl, R.RELICS, 20), pc: ids(s.pc, R.PACTS, 6), sy: ids(s.sy, R.SYNERGIES, 8), ev: ids(s.ev, R.EVOLUTIONS, 9),
     // (each source once, as a share between 0 and 100)
     dm: Array.isArray(s.dm) ? [...new Map(s.dm.filter((d) => Array.isArray(d) && R.DMG_SOURCES.includes(d[0])).map((d) => [d[0], Math.max(0, num(d[1], 100))]))].slice(0, 5) : [],

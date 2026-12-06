@@ -360,6 +360,70 @@ test('a hit gives you room: bullets around you vanish, enemies touching you are 
   assert.ok(main.includes('you have become stone'), 'the ascended ending');
 });
 
+test('★ power stars: a weapon at its top level keeps going on the cards, harder and faster, five stars at most', () => {
+  const a = new R.Arena({ random: seeded(31), hero: 'knight' });
+  a.startRound(2);
+  a.weapons = { beam: 4 };
+  assert.ok(!a.cardOptions().some((c) => c.kind === 'star'), 'not before its top level');
+  a.weapons.beam = R.WEAPONS.beam.max;
+  const card = a.cardOptions().find((c) => c.kind === 'star');
+  assert.ok(card && card.id === 'beam' && card.level === 1);
+  a.picks = 1;
+  a.take(card);
+  assert.strictEqual(a.stars.beam, 1);
+  assert.ok(a.drain().some((e) => e.type === 'star' && e.id === 'beam' && e.n === 1));
+  // harder: on enemies and on the boss, only for that weapon
+  const hit = (src, n) => {
+    a.stars.beam = n;
+    a.src = src;
+    const e = a.spawn('rock', { x: 300, y: 300 });
+    e.hp = 1000;
+    a.damage(e, 10, true);
+    return 1000 - e.hp;
+  };
+  assert.strictEqual(hit('beam', 0), 10);
+  assert.ok(Math.abs(hit('beam', 3) - 10 * (1 + 3 * R.STARS.dmg)) < 1e-9);
+  assert.strictEqual(hit('spread', 3), 10, 'another weapon is not');
+  a.startBoss();
+  a.boss.entering = false;
+  const hp = a.boss.hp;
+  a.src = 'beam';
+  a.hurtBoss(10);
+  assert.ok(Math.abs(hp - a.boss.hp - 10 * (1 + 3 * R.STARS.dmg)) < 1e-9);
+  // faster: more volleys in the same time
+  const volleys = (n) => {
+    const b = new R.Arena({ random: seeded(31), hero: 'knight' });
+    b.startRound(2);
+    b.weapons = { beam: 5 };
+    b.stars = { beam: n };
+    b.enemies = [];
+    let v = 0;
+    for (let i = 0; i < 600; i++) {
+      b.shots = [];
+      b.fire(1 / 60);
+      if (b.shots.some((s) => s.kind === 'beam')) v++;
+    }
+    return v;
+  };
+  assert.ok(volleys(5) > volleys(0) * 1.2, `${volleys(5)} vs ${volleys(0)} volleys`);
+  // five at most
+  a.stars.beam = R.STARS.max;
+  assert.ok(!a.cardOptions().some((c) => c.kind === 'star' && c.id === 'beam'));
+  // the results show them (and Classic's gun level)
+  const s = sanitizeSnap({ ...a.snapshot(), st: { beam: 9, nope: 2 }, gl: 99 });
+  assert.deepStrictEqual(s.st, { beam: R.STARS.max });
+  assert.strictEqual(s.gl, R.CLASSIC.gunMax);
+  const render = fs.readFileSync(path.join(ROOT, 'public/js/emoji/render.js'), 'utf8');
+  assert.ok(render.includes("c.kind === 'star'"), 'the card has its own look');
+  // the robots like them too
+  const bot = new R.Arena({ random: seeded(32), hero: 'knight' });
+  bot.weapons = { beam: 5 };
+  bot.cards = [{ kind: 'star', id: 'beam', level: 1 }, { kind: 'passive', id: 'speed', level: 1 }];
+  bot.picks = 1;
+  botPick(bot);
+  assert.strictEqual(bot.stars.beam, 1);
+});
+
 test('🛟 nobody is knocked out in the Warm-up: the last heart is saved, and every heart comes back after it (not in Nightmare)', () => {
   const lastHit = (opts, round) => {
     const a = new R.Arena({ random: seeded(8), hero: 'knight', ...opts });
@@ -1322,7 +1386,7 @@ test('Classic: every button is the bomb (with a moment between two), and there i
   for (let i = 0; i < 50; i++) assert.ok(!botInput(a, brain, 0.5).special);
 });
 
-test('Classic: kills fill the bar that drops a 🆙 (longer every level), catching it powers the gun up to the Mega Grin', () => {
+test('Classic: kills fill the bar that drops a 🆙 (longer every level), catching it powers the gun up to the Mega Grin and on to MAX POWER', () => {
   const a = classicArena(42);
   assert.strictEqual(a.upNeed(), R.CLASSIC.upFirst);
   for (let i = 0; i < R.CLASSIC.upFirst - 1; i++) a.kill(a.spawn('germ', { x: 300, y: 300 }));
@@ -1335,7 +1399,11 @@ test('Classic: kills fill the bar that drops a 🆙 (longer every level), catchi
   assert.strictEqual(a.gun(), 2);
   assert.ok(a.drain().some((e) => e.type === 'gunUp' && e.level === 2));
   assert.strictEqual(a.upNeed(), R.CLASSIC.upFirst + R.CLASSIC.upStep, 'the next bar is longer');
-  // the gun: one more beam at every level, then five piercing lasers
+  // past the Mega Grin, every level is a few kills more, not twenty
+  a.setGun(8);
+  assert.strictEqual(a.upNeed(), R.CLASSIC.upFirst + 5 * R.CLASSIC.upStep + 2 * R.CLASSIC.upLate);
+  assert.ok(R.CLASSIC.gunMax === 12 && R.CLASSIC_EXTRAS.length === R.CLASSIC.gunMax - 6);
+  // the gun: one more beam at every level, then five piercing lasers, then a fan of stars and wingmen besides
   for (let lv = 1; lv <= R.CLASSIC.gunMax; lv++) {
     a.setGun(lv);
     a.shots = [];
@@ -1343,17 +1411,36 @@ test('Classic: kills fill the bar that drops a 🆙 (longer every level), catchi
     a.fire(0.01);
     const kinds = a.shots.map((s) => s.kind);
     if (lv < 6) assert.deepStrictEqual(kinds, Array(lv).fill('beam'), `level ${lv}`);
-    else assert.deepStrictEqual(kinds, Array(5).fill('mega'), 'the Mega Grin');
+    else if (lv === 6) assert.deepStrictEqual(kinds, Array(5).fill('mega'), 'the Mega Grin');
+    else {
+      const ex = R.CLASSIC_EXTRAS[lv - 7].w;
+      assert.strictEqual(kinds.filter((k) => k === 'mega').length, 5, `level ${lv}: the Mega Grin still`);
+      assert.strictEqual(kinds.filter((k) => k === 'star').length, ex.spread >= 5 ? 7 : ex.spread >= 3 ? 5 : 3, `level ${lv}: its fan of stars`);
+      assert.strictEqual(a.weapons.wingmen || 0, ex.wingmen || 0, `level ${lv}: its wingmen`);
+    }
   }
-  assert.ok(a.evolved.beam && a.gun() === 6);
+  assert.ok(a.evolved.beam && a.gun() === R.CLASSIC.gunMax);
+  // (Nightmare's gun stops sooner: a hit there still costs you the Mega Grin before long)
+  const nm = new R.Arena({ random: seeded(43), nightmare: true });
+  nm.setGun(99);
+  assert.ok(nm.gun() === R.NIGHTMARE.gunMax && nm.gunTop() < R.CLASSIC.gunMax && nm.gun() > 6);
   // a 🆙 at full power pays out instead
   const before = a.score;
   a.dropUp(300, 300);
   a.collect(a.pickups[a.pickups.length - 1]);
-  assert.strictEqual(a.gun(), 6);
+  assert.strictEqual(a.gun(), R.CLASSIC.gunMax);
   assert.ok(a.score > before);
-  // a hit knocks a level off, and the 🆙 pops out to be caught again
+  // a 🆙 past the Mega Grin says what it brought
+  a.setGun(7);
   a.drain();
+  a.dropUp(300, 300);
+  a.collect(a.pickups[a.pickups.length - 1]);
+  assert.ok(a.drain().some((e) => e.type === 'gunUp' && e.level === 8 && e.icon === '🛩️' && e.name));
+  // a hit knocks a level off (and the guns that came with it), and the 🆙 pops out to be caught again
+  a.setGun(7);
+  a.player.inv = 0;
+  a.hurtPlayer('poo');
+  assert.ok(a.gun() === 6 && a.evolved.beam && !a.weapons.spread, 'back to the Mega Grin alone');
   a.player.inv = 0;
   a.hurtPlayer('poo');
   assert.strictEqual(a.gun(), 5);

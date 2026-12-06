@@ -2850,13 +2850,14 @@ function drawClassicBar(ctx, k, a, t) {
   // the score, like the old machines: six digits at least
   text(ctx, '1UP', 26, y + 34, 16, { ...pix, align: 'left', color: Math.floor(t * 2) % 2 ? '#ff5a5a' : '#ffb0b0' });
   text(ctx, String(Math.max(0, Math.round(a.score))).padStart(6, '0'), 26, y + 74, 24, { ...pix, align: 'left', color: '#ffffff' });
-  // the gun: six little bars
+  // the gun: twelve little bars (pink from the Mega Grin on)
   const gun = a.gun ? a.gun() : 1;
-  const gx = FIELD.w / 2 - 70;
-  text(ctx, 'POWER', FIELD.w / 2, y + 34, 16, { ...pix, color: gun >= R.CLASSIC.gunMax ? '#ffe14d' : '#7dffb0' });
-  for (let i = 0; i < R.CLASSIC.gunMax; i++) {
-    ctx.fillStyle = i < gun ? (i === R.CLASSIC.gunMax - 1 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.14)';
-    ctx.fillRect(gx + i * 24, y + 60 - i * 2, 18, 24 + i * 2);
+  const gx = FIELD.w / 2 - 72;
+  const top = a.gunTop ? a.gunTop() : R.CLASSIC.gunMax;
+  text(ctx, 'POWER', FIELD.w / 2, y + 34, 16, { ...pix, color: gun >= top ? '#ffe14d' : '#7dffb0' });
+  for (let i = 0; i < top; i++) {
+    ctx.fillStyle = i < gun ? (i >= 5 ? '#ff7ad9' : '#ffe14d') : 'rgba(255,255,255,0.14)';
+    ctx.fillRect(gx + i * 12, y + 60 - i * 2, 9, 24 + i * 2);
   }
   // the bombs
   text(ctx, 'BOMB', FIELD.w - 26, y + 34, 16, { ...pix, align: 'right', color: '#ffe14d' });
@@ -2952,6 +2953,11 @@ function cardLook(c) {
   if (c.kind === 'weapon') {
     const d = R.WEAPONS[c.id];
     return { icon: d.icon, name: d.name, line: d.text[Math.max(0, c.level - 1)], tag: c.level > 1 ? 'LEVEL UP' : 'NEW WEAPON', short: c.level > 1 ? `LV ${c.level}` : 'NEW', tagColor: '#ffd23f', top: '#5a2f9a', bottom: '#2c1458', edge: '#ffd23f', glow: '#ffd23f', max: d.max };
+  }
+  if (c.kind === 'star') {
+    // ★ a power star, for a weapon at its top level: gold, and five stars to fill
+    const d = R.WEAPONS[c.id];
+    return { icon: d.icon, name: d.name, line: `+${Math.round(R.STARS.dmg * 100)}% damage, fires faster`, tag: `★ POWER ${c.level}`, short: `★${c.level}`, tagColor: '#ffe14d', top: '#8a5200', bottom: '#3a1d00', edge: '#ffd23f', glow: '#ffb000', max: R.STARS.max };
   }
   if (c.kind === 'passive') {
     const d = R.PASSIVES[c.id];

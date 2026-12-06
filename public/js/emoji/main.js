@@ -388,7 +388,7 @@ function wikiPage(tab) {
     return R.WEAPON_IDS.map((id) => {
       const w = R.WEAPONS[id];
       const ev = R.EVOLUTIONS[id];
-      return card(w.icon, w.name, w.text[0], `<span class="wmeta">Lv 5: ${esc(w.text[4])}</span><span class="wevo">${w.icon} 5 + ${R.PASSIVES[ev.with].icon} → ${ev.icon} <b>${esc(ev.name)}</b>: ${esc(ev.text)}</span>`);
+      return card(w.icon, w.name, w.text[0], `<span class="wmeta">Lv 5: ${esc(w.text[4])} · then ★×${R.STARS.max}</span><span class="wevo">${w.icon} 5 + ${R.PASSIVES[ev.with].icon} → ${ev.icon} <b>${esc(ev.name)}</b>: ${esc(ev.text)}</span>`);
     }).join('');
   if (tab === 'upgrades')
     return R.PASSIVE_IDS.map((id) => {
@@ -781,14 +781,15 @@ function renderResults(st) {
   });
 }
 
-// (Classic) how strong your gun ended up: 1..5, and 6 for the Mega Grin
-const gunOf = (r) => Math.min(5, r.weapons?.beam || 1) + ((r.evolved || []).includes('beam') ? 1 : 0);
+// (Classic) how strong your gun ended up: 1..5, 6 for the Mega Grin, 7..12 with more guns
+const gunOf = (r) => r.gun || Math.min(5, r.weapons?.beam || 1) + ((r.evolved || []).includes('beam') ? 1 : 0);
 function classicRun(r, nightmare = false) {
   const gun = gunOf(r);
-  const bars = Array.from({ length: R.CLASSIC.gunMax }, (_, i) => `<i class="${i < gun ? (i === R.CLASSIC.gunMax - 1 ? 'on max' : 'on') : ''}"></i>`).join('');
+  const n = nightmare ? R.NIGHTMARE.gunMax : R.CLASSIC.gunMax;
+  const bars = Array.from({ length: n }, (_, i) => `<i class="${i < gun ? (i >= 5 ? 'on max' : 'on') : ''}" style="height:${Math.round(36 + (64 * i) / (n - 1))}%"></i>`).join('');
   return `<div class="run${nightmare ? ' nm' : ''}">
     <div class="run-title">${nightmare ? '💀 NIGHTMARE' : '🕹️ CLASSIC'}</div>
-    <div class="run-build"><span class="run-w${gun >= R.CLASSIC.gunMax ? ' evo' : ''}">${gun >= R.CLASSIC.gunMax ? '😁' : '✨'}</span><span class="gun-bars" title="Power ${gun}">${bars}</span></div>
+    <div class="run-build"><span class="run-w${gun >= 6 ? ' evo' : ''}">${gun >= 7 ? R.CLASSIC_EXTRAS[gun - 7].icon : gun >= 6 ? '😁' : '✨'}</span><span class="gun-bars" title="Power ${gun}">${bars}</span></div>
     <div class="run-stats"><span title="Best combo">🔥 ${r.bestChain || 0}</span><span title="Grazes">✨ ${r.grazes || 0}</span>${nightmare ? `<span title="Bosses beaten without a scratch">🏅 ${r.flawless || 0}</span>` : ''}</div>
   </div>`;
 }
@@ -799,7 +800,8 @@ function runPanel(r) {
     .filter(([id]) => R.WEAPONS[id])
     .map(([id, lv]) => {
       const evo = (r.evolved || []).includes(id) && R.EVOLUTIONS[id];
-      return `<span class="run-w${evo ? ' evo' : ''}" title="${esc(evo ? evo.name : R.WEAPONS[id].name)}">${evo ? evo.icon : R.WEAPONS[id].icon}<i>${evo ? '★' : lv}</i></span>`;
+      const st = r.stars?.[id] || 0; // (★ power stars past the top level)
+      return `<span class="run-w${evo ? ' evo' : ''}" title="${esc(evo ? evo.name : R.WEAPONS[id].name)}${st ? ` ★${st}` : ''}">${evo ? evo.icon : R.WEAPONS[id].icon}<i>${evo ? '★' : lv}${st ? `+${st}` : ''}</i></span>`;
     })
     .join('');
   const relics = (r.relics || []).filter((id) => R.RELICS[id]).map((id) => `<span class="run-relic ${R.RELICS[id].rarity}" title="${esc(R.RELICS[id].name)}">${R.RELICS[id].icon}</span>`).join('');
