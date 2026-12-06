@@ -1,9 +1,10 @@
 # Star Critters
 
 `/critters` — a creature autobattler for 2–8 trainers (robots fill empty seats), in the spirit of Teamfight Tactics
-with Hearthstone Battlegrounds-style trainers and roguelite treats. All creatures are original, built on Kenney's
-**Cube Pets** (CC0): 24 animated pets (idle, walk, run, eat, dance, gestures). The meadow is KayKit's Medieval Hexagon
-pack (CC0). Licences sit next to the files in `public/assets/critters/`.
+with Hearthstone Battlegrounds-style trainers and roguelite treats. All creatures are original and **built in code**:
+24 species, each with three different evolved bodies (72 designs), made from ellipsoids, cones, tubes and glow shapes
+by a small building kit, then rigged and animated every frame (no model files). The meadow is KayKit's Medieval
+Hexagon pack (CC0), licence next to the files in `public/assets/critters/hex/`.
 
 ## How it plays
 - **Shop** (30 s): 5 critters, priced by tier (1–5 gold). Reroll 2, buy 4 XP for 4 gold, freeze the shop. Your level
@@ -22,11 +23,34 @@ pack (CC0). Licences sit next to the files in `public/assets/critters/`.
   Drag one from the bag onto a critter (2 each); they come back when it is sold, and an evolution keeps two.
 - Last trainer standing wins. Robot matches last about 16–19 rounds.
 
+## Critterdex
+The home screen's **Critterdex** button shows every critter on the meadow in all three evolution stages, with
+practice targets opposite. Buttons play its moves exactly as in a fight: ⚔️ attack, ✨ power, 🚶 walk, 🎉 win, 💥 hit
+and ⭐ evolve (the first two stages morph into the next). Arrow keys or the strip at the bottom change critter.
+
+## Looks and moves
+- **Designs** (`public/js/critters/designs/*.js`, one function per species): `build(stage)` returns a rig of named
+  parts (head, jaw, ears, tail, legs, wings, mane, antennae, orbiters like comets or a mini world…). Stages 2 and 3 are
+  new silhouettes, not just a recolour: the chick becomes a flame-crested hen then a phoenix, the pup a hound then a
+  lightning wolf, the caterpillar a cocoon then a moth. Sizes are normalised, so a mouse-sized and a mammoth-sized
+  critter both fit their hex.
+- **Animation** (`creature.js`): layered on top of the rest pose every frame: idle breathing and blinking, one of
+  eight gaits (hop, trot, waddle, stomp, scuttle, slither, swim, fly), seven attack styles (lunge, swipe, slam, ram,
+  peck, sting, spit), cast, hit, stun, victory dance (four styles), taunt, a sad slump when they lose, squash and
+  stretch.
+- **Effects** (`fx.js`): two particle systems with a sprite atlas (flames, leaves, drops, hearts, notes, stars,
+  shards, snow, bubbles…), rings, domes, ground decals (scorch, vines, cracks, puddles), jagged lightning, a shield
+  bubble, burn flames on a burning critter, confetti, evolution bursts. Each element has its own look.
+- **Sound** (`sound.js`): hit, shot and shield effects per element and a little voice for each critter.
+
 ## Code
 - `server/critters/`: `data.js` (all numbers), `combat.js` (the fight), `engine.js` (the match), `bots.js`, `index.js`
   (namespace `/critters`). `SCR_TEST_PACE` speeds the clock up.
-- `public/js/critters/`: `scene.js` (three.js meadow, pets, evolution looks, effects, portraits), `game.js` (HUD,
-  drag and drop, fight replay), `main.js` (screens), `net.js`, `sound.js`.
-- Testing: `/critters?test` exposes `window.__critters.run(secs)` / `.frame()` (a hidden browser pane gets no
-  animation frames) and `.at({c,r}|{bench})` for screen positions; launch configs `critters` (3007) and
-  `critters-fast` (pace 4, 3008).
+- `public/js/critters/`: `kit.js` (the building kit), `designs.js` + `designs/` (the 24 species), `creature.js` (the
+  rig and all its animation), `fx.js` (particles and effects), `scene.js` (three.js meadow, actors, portraits),
+  `game.js` (HUD, drag and drop, fight replay), `dex.js` (the Critterdex), `main.js` (screens), `net.js`, `sound.js`.
+- Testing: `/critters?test` exposes `window.__critters` (`run(secs)` / `step(secs, dt)` / `frame()`, because a hidden
+  browser pane gets no animation frames; `.at({c,r}|{bench})` for screen positions; `.sheet3(ids, size, cols)` draws a
+  contact sheet of designs, `.film(id, stage, anim, n, secs, size)` a filmstrip of an animation, `.cam(...)` places
+  the camera) and `window.__dex` (`open(id)`, `act('attack'|'power'|'walk'|'win'|'hit'|'evolve')`). Launch configs
+  `critters` (3007) and `critters-fast` (pace 4, 3008).

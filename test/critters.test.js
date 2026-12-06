@@ -13,10 +13,9 @@ const { CrittersGame } = require('../server/critters/engine');
 
 const ROOT = path.join(__dirname, '..');
 
-test('the critters: 24 of them, each with a model, three evolved names, an element, a job and a power', () => {
+test('the critters: 24 of them, each with three evolved names, an element, a job and a power', () => {
   assert.strictEqual(D.CRITTERS.length, 24);
   for (const c of D.CRITTERS) {
-    assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', `${c.model}.glb`)), c.model);
     assert.strictEqual(c.evo.length, 3, c.id);
     assert.strictEqual(new Set(c.evo).size, 3, `${c.id}: three different names`);
     assert.ok(D.TYPES[c.type] && D.ROLES[c.role], c.id);
@@ -81,6 +80,111 @@ test('team bonuses count different critters, and charms count as one more', () =
   assert.strictEqual(s.level.blaze, 1);
   assert.strictEqual(synergies(units, ['charm_blaze']).count.blaze, 3);
   assert.strictEqual(synergies([...units, unit(4, 'fox', 1, 3, 0), unit(5, 'tiger', 1, 4, 0)], []).level.blaze, 2);
+});
+
+test('burning: a hit with charcoal sets the target alight once, and again only after the burn has run out', () => {
+  const A = { units: [{ ...unit(1, 'chick', 1, 3, 3), items: ['charcoal'] }], treats: [] };
+  const B = { units: [unit(11, 'crab', 3, 3, 3)], treats: [] };
+  const burns = fight(A, B, 5).events.filter((e) => e.k === 'burn');
+  assert.ok(burns.length >= 1, 'the crab caught fire');
+  for (const e of burns) assert.deepStrictEqual([e.u, e.d], [11, 3]);
+  for (let i = 1; i < burns.length; i++) assert.ok(burns[i].t - burns[i - 1].t >= 2.9, 'a burning critter is not set alight again');
+  const calm = fight({ units: [unit(1, 'chick', 1, 3, 3)], treats: [] }, B, 5).events;
+  assert.ok(!calm.some((e) => e.k === 'burn'), 'no charcoal, no burn');
+});
+
+// ---------------------------------------------------------------------------
+// How they look: the critters are built in code (public/js/critters/), so the designs and their animation can be
+// checked here in Node, without a browser.
+// ---------------------------------------------------------------------------
+const loadClient = (file) => import(require('url').pathToFileURL(path.join(ROOT, 'public/js/critters', file)).href);
+
+test('every critter has three built designs, and each evolution is a new, bigger body', async () => {
+  const { DESIGNS } = await loadClient('designs.js');
+  const { GAITS, ATTACKS } = await loadClient('creature.js');
+  const THREE = await import('three');
+  const looks = new Map();
+  for (const c of D.CRITTERS) {
+    assert.ok(DESIGNS[c.id], `${c.id} has a design`);
+    const sizes = [1, 2, 3].map((stage) => {
+      const rig = DESIGNS[c.id].build(stage);
+      const who = `${c.id} (stage ${stage})`;
+      for (const part of ['hips', 'squash', 'head']) assert.ok(rig.parts[part], `${who} has a ${part} to animate`);
+      let meshes = 0;
+      rig.root.traverse((o) => o.isMesh && meshes++);
+      assert.ok(meshes >= 12, `${who} is built from ${meshes} pieces`);
+      assert.ok(rig.height > 0.5 && rig.height < 8 && rig.radius > 0.3 && rig.radius < 4, `${who} is a sensible size`);
+      assert.ok(GAITS.includes(rig.params.gait), `${who} walks in a way that exists: ${rig.params.gait}`);
+      assert.ok(ATTACKS.includes(rig.params.attack), `${who} attacks in a way that exists: ${rig.params.attack}`);
+      const d = new THREE.Box3().setFromObject(rig.root).getSize(new THREE.Vector3());
+      const look = [meshes, Object.keys(rig.parts).length, d.x, d.y, d.z].map((n) => Number(n).toFixed(2)).join('|');
+      assert.ok(!looks.has(look), `${who} looks just like ${looks.get(look)}`);
+      looks.set(look, who);
+      return d.x * d.y * d.z;
+    });
+    assert.ok(sizes[1] > sizes[0] && sizes[2] > sizes[1], `${c.id} grows with every evolution`);
+  }
+  assert.strictEqual(looks.size, 72);
+});
+
+test('the animation keeps every critter in one piece: walking, attacking, powers, hits, dancing and slumping', async () => {
+  const { Creature, TIMING } = await loadClient('creature.js');
+  const THREE = await import('three');
+  for (const c of D.CRITTERS) {
+    for (const stage of [1, 2, 3]) {
+      const cr = new Creature(c.id, stage);
+      const fired = [];
+      cr.onFire = (kind) => fired.push(kind);
+      const run = (secs) => {
+        for (let i = 0; i < Math.round(secs / 0.02); i++) {
+          cr.update(0.02);
+          for (const o of cr.rest) {
+            const all = [o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z, o.scale.x, o.scale.y, o.scale.z];
+            assert.ok(all.every(Number.isFinite), `${c.id} ${stage}: ${o.name || 'a part'} went wrong`);
+            assert.ok(o.scale.x > 0 && o.scale.y > 0 && o.scale.z > 0, `${c.id} ${stage}: ${o.name || 'a part'} vanished`);
+          }
+        }
+      };
+      run(1);
+      cr.startMove(0.5);
+      run(0.7);
+      cr.stopMove();
+      run(0.3);
+      cr.attack(undefined, { ranged: false });
+      run(TIMING.attack.dur + 0.2);
+      cr.attack(undefined, { ranged: true });
+      run(TIMING.attack.dur + 0.2);
+      cr.cast();
+      run(TIMING.cast.dur + 0.2);
+      cr.hit(1, 0);
+      run(0.5);
+      cr.setStun(0.5);
+      run(0.7);
+      cr.setMood('happy');
+      run(1.5);
+      cr.setMood('sad');
+      run(1.5);
+      cr.setMood('');
+      cr.pop();
+      run(0.7);
+      cr.taunt();
+      run(1.2);
+      assert.deepStrictEqual(fired, ['attack', 'attack', 'cast'], `${c.id} ${stage}: each move lets go exactly once`);
+      assert.ok(cr.muzzle(new THREE.Vector3()).toArray().every(Number.isFinite), `${c.id}: a muzzle to fire from`);
+      cr.dispose();
+    }
+  }
+});
+
+test('the Critterdex is on the home screen and every critter is in it', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public/critters.html'), 'utf8');
+  assert.match(html, /id="screen-dex"/);
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/critters/main.js'), 'utf8');
+  assert.match(main, /dexbtn/);
+  assert.match(main, /initDex\(/);
+  const dex = fs.readFileSync(path.join(ROOT, 'public/js/critters/dex.js'), 'utf8');
+  for (const move of ['attack', 'power', 'walk', 'win', 'hit', 'evolve']) assert.ok(dex.includes(`data-do="${move}"`), move);
+  assert.ok(dex.includes('D.critters'), 'it lists every critter in the data');
 });
 
 // a match with two people, in the shop, with money to spend
@@ -275,7 +379,9 @@ test('the arcade page lists Star Critters, counts its matches and takes you back
   const net = fs.readFileSync(path.join(ROOT, 'public/js/critters/net.js'), 'utf8');
   const key = /SEAT_KEY = '([\w-]+)'/.exec(net)[1];
   assert.ok(hub.includes(`'${key}'`));
-  for (const f of ['LICENSE-Kenney.txt', 'Textures/colormap.png']) assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', f)), f);
+  // the meadow is KayKit's (CC0) and its licence sits beside it; the critters themselves are built in code
+  assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/hex/LICENSE-KayKit.txt')));
+  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'public/assets/critters')), ['hex'], 'no model files left over');
 });
 
 test.after(() => server.close());

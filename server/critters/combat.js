@@ -154,7 +154,10 @@ function fight(teamA, teamB, seed = 1) {
     v.hp -= d;
     v.mana = Math.min(v.maxMana, v.mana + 5);
     if (src.steal && kind === 'hit') src.hp = Math.min(src.maxHp, src.hp + dealt * src.steal);
-    if (src.burnOnHit && kind === 'hit') v.burn = 3;
+    if (src.burnOnHit && kind === 'hit') {
+      if (v.burn <= 0) ev({ k: 'burn', u: v.uid, d: 3 });
+      v.burn = 3;
+    }
     // a cactus coat pricks whoever hits it
     if (v.thorns && kind === 'hit' && src.alive) {
       src.hp -= dealt * v.thorns;

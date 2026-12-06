@@ -1,5 +1,5 @@
 // Star Critters: the numbers. Every critter, its element and its job, the team bonuses, the trainers you can be,
-// the treats you pick between rounds, the shop odds and the money. (The models are Kenney's Cube Pets, CC0.)
+// the treats you pick between rounds, the shop odds and the money. (The critters themselves are built in code: see public/js/critters/designs/.)
 
 // ---------------------------------------------------------------------------
 // Elements: each one beats the next round the wheel (x1.5) and is weak to the one before it (x0.75)
@@ -35,34 +35,34 @@ const BASE = {
 // chain: hit up to n enemies; rain: hit n random enemies; leap: jump onto the farthest enemy and hit it.
 const CRITTERS = [
   // tier 1
-  { id: 'chick', model: 'animal-chick', name: 'Ember Chick', evo: ['Ember Chick', 'Blaze Hen', 'Phoenix Rooster'], tier: 1, type: 'blaze', role: 'shooter', power: { kind: 'bolt', icon: '🔥', name: 'Spark Spit', p: [160, 260, 420] } },
-  { id: 'bunny', model: 'animal-bunny', name: 'Clover Bunny', evo: ['Clover Bunny', 'Meadow Hare', 'Clover King'], tier: 1, type: 'sprout', role: 'brawler', power: { kind: 'shield', icon: '🍀', name: 'Lucky Hop', p: [220, 360, 600] } },
-  { id: 'fish', model: 'animal-fish', name: 'Bubble Fish', evo: ['Bubble Fish', 'Bubble Koi', 'Tidal Leviathan'], tier: 1, type: 'splash', role: 'mystic', power: { kind: 'heal', icon: '🫧', name: 'Bubble Bath', p: [180, 280, 450] } },
-  { id: 'bee', model: 'animal-bee', name: 'Buzz Bee', evo: ['Buzz Bee', 'Volt Hornet', 'Queen Thunderbee'], tier: 1, type: 'zap', role: 'shooter', power: { kind: 'stun', icon: '🐝', name: 'Sting', p: [120, 200, 320], stun: 1.2 } },
-  { id: 'crab', model: 'animal-crab', name: 'Pebble Crab', evo: ['Pebble Crab', 'Boulder Crab', 'Titan Crab'], tier: 1, type: 'rock', role: 'guard', power: { kind: 'shield', icon: '🦀', name: 'Shell Up', p: [260, 420, 700] } },
-  { id: 'caterpillar', model: 'animal-caterpillar', name: 'Leafy Crawler', evo: ['Leafy Crawler', 'Leaf Cocoon', 'Storm Moth'], tier: 1, type: 'sprout', role: 'mystic', power: { kind: 'rain', icon: '🍃', name: 'Leaf Storm', p: [90, 150, 240], n: 3 } },
+  { id: 'chick', name: 'Ember Chick', evo: ['Ember Chick', 'Blaze Hen', 'Phoenix Rooster'], tier: 1, type: 'blaze', role: 'shooter', power: { kind: 'bolt', icon: '🔥', name: 'Spark Spit', p: [160, 260, 420] } },
+  { id: 'bunny', name: 'Clover Bunny', evo: ['Clover Bunny', 'Meadow Hare', 'Clover King'], tier: 1, type: 'sprout', role: 'brawler', power: { kind: 'shield', icon: '🍀', name: 'Lucky Hop', p: [220, 360, 600] } },
+  { id: 'fish', name: 'Bubble Fish', evo: ['Bubble Fish', 'Bubble Koi', 'Tidal Leviathan'], tier: 1, type: 'splash', role: 'mystic', power: { kind: 'heal', icon: '🫧', name: 'Bubble Bath', p: [180, 280, 450] } },
+  { id: 'bee', name: 'Buzz Bee', evo: ['Buzz Bee', 'Volt Hornet', 'Queen Thunderbee'], tier: 1, type: 'zap', role: 'shooter', power: { kind: 'stun', icon: '🐝', name: 'Sting', p: [120, 200, 320], stun: 1.2 } },
+  { id: 'crab', name: 'Pebble Crab', evo: ['Pebble Crab', 'Boulder Crab', 'Titan Crab'], tier: 1, type: 'rock', role: 'guard', power: { kind: 'shield', icon: '🦀', name: 'Shell Up', p: [260, 420, 700] } },
+  { id: 'caterpillar', name: 'Leafy Crawler', evo: ['Leafy Crawler', 'Leaf Cocoon', 'Storm Moth'], tier: 1, type: 'sprout', role: 'mystic', power: { kind: 'rain', icon: '🍃', name: 'Leaf Storm', p: [90, 150, 240], n: 3 } },
   // tier 2
-  { id: 'dog', model: 'animal-dog', name: 'Static Pup', evo: ['Static Pup', 'Spark Hound', 'Thunder Wolf'], tier: 2, type: 'zap', role: 'brawler', power: { kind: 'rally', icon: '🐾', name: 'Good Boy!', p: [0.3, 0.45, 0.7] } },
-  { id: 'cat', model: 'animal-cat', name: 'Cinder Cat', evo: ['Cinder Cat', 'Flame Lynx', 'Inferno Panther'], tier: 2, type: 'blaze', role: 'brawler', power: { kind: 'bolt', icon: '😾', name: 'Hiss Swipe', p: [240, 380, 600] } },
-  { id: 'pig', model: 'animal-pig', name: 'Mud Pig', evo: ['Mud Pig', 'Mud Boar', 'Swamp Behemoth'], tier: 2, type: 'rock', role: 'guard', power: { kind: 'stun', icon: '💩', name: 'Mud Splat', p: [100, 170, 280], stun: 1.5 } },
-  { id: 'penguin', model: 'animal-penguin', name: 'Frost Penguin', evo: ['Frost Penguin', 'Frost Emperor', 'Blizzard Admiral'], tier: 2, type: 'splash', role: 'shooter', power: { kind: 'chain', icon: '❄️', name: 'Ice Skid', p: [140, 230, 370], n: 3 } },
-  { id: 'parrot', model: 'animal-parrot', name: 'Flare Parrot', evo: ['Flare Parrot', 'Blaze Macaw', 'Solar Firebird'], tier: 2, type: 'blaze', role: 'mystic', power: { kind: 'nova', icon: '🦜', name: 'Squawk Blast', p: [130, 210, 340] } },
-  { id: 'beaver', model: 'animal-beaver', name: 'Dam Beaver', evo: ['Dam Beaver', 'Dam Lord', 'River Titan'], tier: 2, type: 'splash', role: 'guard', power: { kind: 'shield', icon: '🪵', name: 'Log Wall', p: [340, 540, 860] } },
+  { id: 'dog', name: 'Static Pup', evo: ['Static Pup', 'Spark Hound', 'Thunder Wolf'], tier: 2, type: 'zap', role: 'brawler', power: { kind: 'rally', icon: '🐾', name: 'Good Boy!', p: [0.3, 0.45, 0.7] } },
+  { id: 'cat', name: 'Cinder Cat', evo: ['Cinder Cat', 'Flame Lynx', 'Inferno Panther'], tier: 2, type: 'blaze', role: 'brawler', power: { kind: 'bolt', icon: '😾', name: 'Hiss Swipe', p: [240, 380, 600] } },
+  { id: 'pig', name: 'Mud Pig', evo: ['Mud Pig', 'Mud Boar', 'Swamp Behemoth'], tier: 2, type: 'rock', role: 'guard', power: { kind: 'stun', icon: '💩', name: 'Mud Splat', p: [100, 170, 280], stun: 1.5 } },
+  { id: 'penguin', name: 'Frost Penguin', evo: ['Frost Penguin', 'Frost Emperor', 'Blizzard Admiral'], tier: 2, type: 'splash', role: 'shooter', power: { kind: 'chain', icon: '❄️', name: 'Ice Skid', p: [140, 230, 370], n: 3 } },
+  { id: 'parrot', name: 'Flare Parrot', evo: ['Flare Parrot', 'Blaze Macaw', 'Solar Firebird'], tier: 2, type: 'blaze', role: 'mystic', power: { kind: 'nova', icon: '🦜', name: 'Squawk Blast', p: [130, 210, 340] } },
+  { id: 'beaver', name: 'Dam Beaver', evo: ['Dam Beaver', 'Dam Lord', 'River Titan'], tier: 2, type: 'splash', role: 'guard', power: { kind: 'shield', icon: '🪵', name: 'Log Wall', p: [340, 540, 860] } },
   // tier 3
-  { id: 'fox', model: 'animal-fox', name: 'Comet Fox', evo: ['Comet Fox', 'Nova Fox', 'Nine-Comet Kitsune'], tier: 3, type: 'blaze', role: 'mystic', power: { kind: 'rain', icon: '☄️', name: 'Comet Tail', p: [170, 270, 440], n: 4 } },
-  { id: 'deer', model: 'animal-deer', name: 'Moss Deer', evo: ['Moss Deer', 'Grove Stag', 'Ancient Forest Elk'], tier: 3, type: 'sprout', role: 'shooter', power: { kind: 'heal', icon: '🌸', name: 'Blossom', p: [280, 450, 720] } },
-  { id: 'monkey', model: 'animal-monkey', name: 'Volt Monkey', evo: ['Volt Monkey', 'Storm Ape', 'Tempest Kong'], tier: 3, type: 'zap', role: 'shooter', power: { kind: 'chain', icon: '🍌', name: 'Banana Zap', p: [180, 290, 470], n: 4 } },
-  { id: 'hog', model: 'animal-hog', name: 'Boulder Hog', evo: ['Boulder Hog', 'Quake Hog', 'Mountain Tusker'], tier: 3, type: 'rock', role: 'brawler', power: { kind: 'leap', icon: '🪨', name: 'Rock Roll', p: [260, 420, 680] } },
-  { id: 'koala', model: 'animal-koala', name: 'Gum Koala', evo: ['Gum Koala', 'Elder Koala', 'Great Gum Guardian'], tier: 3, type: 'sprout', role: 'guard', power: { kind: 'shield', icon: '🌿', name: 'Eucalyptus Nap', p: [480, 760, 1220] } },
+  { id: 'fox', name: 'Comet Fox', evo: ['Comet Fox', 'Nova Fox', 'Nine-Comet Kitsune'], tier: 3, type: 'blaze', role: 'mystic', power: { kind: 'rain', icon: '☄️', name: 'Comet Tail', p: [170, 270, 440], n: 4 } },
+  { id: 'deer', name: 'Moss Deer', evo: ['Moss Deer', 'Grove Stag', 'Ancient Forest Elk'], tier: 3, type: 'sprout', role: 'shooter', power: { kind: 'heal', icon: '🌸', name: 'Blossom', p: [280, 450, 720] } },
+  { id: 'monkey', name: 'Volt Monkey', evo: ['Volt Monkey', 'Storm Ape', 'Tempest Kong'], tier: 3, type: 'zap', role: 'shooter', power: { kind: 'chain', icon: '🍌', name: 'Banana Zap', p: [180, 290, 470], n: 4 } },
+  { id: 'hog', name: 'Boulder Hog', evo: ['Boulder Hog', 'Quake Hog', 'Bedrock Tusker'], tier: 3, type: 'rock', role: 'brawler', power: { kind: 'leap', icon: '🪨', name: 'Rock Roll', p: [260, 420, 680] } },
+  { id: 'koala', name: 'Gum Koala', evo: ['Gum Koala', 'Elder Koala', 'Great Gum Guardian'], tier: 3, type: 'sprout', role: 'guard', power: { kind: 'shield', icon: '🌿', name: 'Eucalyptus Nap', p: [480, 760, 1220] } },
   // tier 4
-  { id: 'tiger', model: 'animal-tiger', name: 'Blaze Tiger', evo: ['Blaze Tiger', 'Magma Tiger', 'Supernova Tiger'], tier: 4, type: 'blaze', role: 'brawler', power: { kind: 'leap', icon: '🐯', name: 'Fire Pounce', p: [380, 600, 1000] } },
-  { id: 'panda', model: 'animal-panda', name: 'Bamboo Panda', evo: ['Bamboo Panda', 'Jade Panda', 'Celestial Panda'], tier: 4, type: 'sprout', role: 'mystic', power: { kind: 'nova', icon: '🎋', name: 'Bamboo Burst', p: [220, 360, 600] } },
-  { id: 'polar', model: 'animal-polar', name: 'Glacier Bear', evo: ['Glacier Bear', 'Iceberg Bear', 'Glacier Colossus'], tier: 4, type: 'splash', role: 'guard', power: { kind: 'stun', icon: '🧊', name: 'Glacier Slam', p: [220, 360, 600], stun: 2 } },
-  { id: 'giraffe', model: 'animal-giraffe', name: 'Rod Giraffe', evo: ['Rod Giraffe', 'Sky Giraffe', 'Storm Spire Giraffe'], tier: 4, type: 'zap', role: 'shooter', power: { kind: 'rain', icon: '🌩️', name: 'Thunder Neck', p: [200, 320, 540], n: 5 } },
+  { id: 'tiger', name: 'Blaze Tiger', evo: ['Blaze Tiger', 'Magma Tiger', 'Supernova Tiger'], tier: 4, type: 'blaze', role: 'brawler', power: { kind: 'leap', icon: '🐯', name: 'Fire Pounce', p: [380, 600, 1000] } },
+  { id: 'panda', name: 'Bamboo Panda', evo: ['Bamboo Panda', 'Jade Panda', 'Celestial Panda'], tier: 4, type: 'sprout', role: 'mystic', power: { kind: 'nova', icon: '🎋', name: 'Bamboo Burst', p: [220, 360, 600] } },
+  { id: 'polar', name: 'Glacier Bear', evo: ['Glacier Bear', 'Iceberg Bear', 'Glacier Colossus'], tier: 4, type: 'splash', role: 'guard', power: { kind: 'stun', icon: '🧊', name: 'Glacier Slam', p: [220, 360, 600], stun: 2 } },
+  { id: 'giraffe', name: 'Rod Giraffe', evo: ['Rod Giraffe', 'Sky Giraffe', 'Storm Spire Giraffe'], tier: 4, type: 'zap', role: 'shooter', power: { kind: 'rain', icon: '🌩️', name: 'Thunder Neck', p: [200, 320, 540], n: 5 } },
   // tier 5
-  { id: 'lion', model: 'animal-lion', name: 'Thunder Lion', evo: ['Thunder Lion', 'Storm King', 'Thunderclap Emperor'], tier: 5, type: 'zap', role: 'brawler', power: { kind: 'nova', icon: '🦁', name: 'Thunder Roar', p: [320, 520, 900] } },
-  { id: 'elephant', model: 'animal-elephant', name: 'Mountain Elephant', evo: ['Mountain Elephant', 'Tectonic Elephant', 'World Mammoth'], tier: 5, type: 'rock', role: 'guard', power: { kind: 'stun', icon: '🐘', name: 'Earthquake', p: [200, 330, 560], stun: 1.5, all: true } },
-  { id: 'cow', model: 'animal-cow', name: 'Milky Way Cow', evo: ['Milky Way Cow', 'Galaxy Cow', 'Cosmic Moo-ther'], tier: 5, type: 'splash', role: 'mystic', power: { kind: 'heal', icon: '🥛', name: 'Milky Way', p: [300, 480, 800], all: true } },
+  { id: 'lion', name: 'Thunder Lion', evo: ['Thunder Lion', 'Storm King', 'Thunderclap Emperor'], tier: 5, type: 'zap', role: 'brawler', power: { kind: 'nova', icon: '🦁', name: 'Thunder Roar', p: [320, 520, 900] } },
+  { id: 'elephant', name: 'Mountain Elephant', evo: ['Mountain Elephant', 'Tectonic Elephant', 'World Mammoth'], tier: 5, type: 'rock', role: 'guard', power: { kind: 'stun', icon: '🐘', name: 'Earthquake', p: [200, 330, 560], stun: 1.5, all: true } },
+  { id: 'cow', name: 'Milky Way Cow', evo: ['Milky Way Cow', 'Galaxy Cow', 'Cosmic Moo-ther'], tier: 5, type: 'splash', role: 'mystic', power: { kind: 'heal', icon: '🥛', name: 'Milky Way', p: [300, 480, 800], all: true } },
 ];
 const BY_ID = Object.fromEntries(CRITTERS.map((c) => [c.id, c]));
 
