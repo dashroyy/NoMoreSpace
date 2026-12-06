@@ -4,6 +4,10 @@
 // moves (head, ears, tail, legs, wings...). No DOM in here, so the designs can be built and checked in Node too.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { bakeGeometry } from './bake.js';
+
+// the tests (and a page opened with ?plain) can turn the baking at the end of Kit.finish off, to compare against it
+export const SKIN = { on: !/[?&]plain\b/.test(globalThis.location?.search || '') };
 
 export const INK = 0x2a1d3d;
 export const lighten = (hex, a) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), a).getHex();
@@ -38,6 +42,17 @@ export function geo(key, make, lo) {
   }
   return g;
 }
+
+// Spheres come in four levels of detail, picked by how big the piece ends up in the world (see Kit.finish): the big
+// parts of a body stay smooth, while eyes, spots and toes are built from far fewer triangles, which nobody can tell
+// apart. A fight has up to sixteen critters on screen, so it adds up (about half the triangles of a critter).
+const SPHERE_LODS = [
+  { min: 0.3, w: 22, h: 16 },
+  { min: 0.14, w: 16, h: 11 },
+  { min: 0.045, w: 12, h: 8 },
+  { min: 0, w: 8, h: 6 },
+];
+const sphereGeo = (lod) => geo(lod === SPHERE_LODS[0] ? 'sphere' : `sphere:${lod.w}x${lod.h}`, () => new THREE.SphereGeometry(1, lod.w, lod.h));
 
 // flat cut-out shapes in a 1 x 1 box, base at the origin, pointing up (+y)
 export const SHAPES = {
@@ -262,6 +277,41 @@ export function glow(color, o = {}) {
   return m;
 }
 const outlineMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+// A skinned mesh turns its normals by the bone matrices, which is only right while the bones are not squashed. These
+// critters squash and stretch all the time, so this has the shader turn them the proper way (by the inverse transpose)
+// and a squashed belly keeps the light it should. (Every critter's copy of a skin material gets it: see creature.js)
+export function fixSkinNormals(m) {
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <skinnormal_vertex>',
+      `#ifdef USE_SKINNING
+        mat4 skinMatrix = mat4( 0.0 );
+        skinMatrix += skinWeight.x * boneMatX;
+        skinMatrix += skinWeight.y * boneMatY;
+        skinMatrix += skinWeight.z * boneMatZ;
+        skinMatrix += skinWeight.w * boneMatW;
+        skinMatrix = bindMatrixInverse * skinMatrix * bindMatrix;
+        objectNormal = normalize( transpose( inverse( mat3( skinMatrix ) ) ) * objectNormal );
+      #endif`,
+    );
+  };
+  m.customProgramCacheKey = () => 'critter-skin-normals';
+  return m;
+}
+
+// the one material a whole critter's worth of different colours is baked into (the colours live in the vertices)
+const skinMats = new Map();
+function skinMat(m, key) {
+  let c = skinMats.get(key);
+  if (!c) {
+    c = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: m.roughness, metalness: m.metalness, flatShading: m.flatShading, vertexColors: true });
+    c.emissive.copy(m.emissive);
+    c.emissiveIntensity = m.emissiveIntensity;
+    c.userData.skin = true;
+    skinMats.set(key, c);
+  }
+  return c;
+}
 
 // ---------------------------------------------------------------------------
 // The kit
@@ -315,7 +365,8 @@ export class Kit {
 
   // an ellipsoid (radii, centre, colour). the workhorse
   ell(parent, r, pos, color, o = {}) {
-    const m = this._mesh(parent, geo('sphere', () => new THREE.SphereGeometry(1, 22, 16)), o.mat || mat(color, o), pos, o);
+    const m = this._mesh(parent, sphereGeo(SPHERE_LODS[0]), o.mat || mat(color, o), pos, o);
+    m.userData.sph = true;
     const rr = Array.isArray(r) ? r : [r, r, r];
     m.scale.set(rr[0], rr[1], rr[2]);
     return m;
@@ -426,7 +477,8 @@ export class Kit {
       m = this._mesh(parent, shapeGeo(o.shape, o.depth ?? 0.04, o.bevel ?? 0.01), o.glow ? glow(color, o) : mat(color, { rough: 0.7, ...o }), null, {});
       m.scale.set(s[0], s[1], 1);
     } else {
-      m = this._mesh(parent, geo('sphere', () => new THREE.SphereGeometry(1, 22, 16)), o.glow ? glow(color, o) : mat(color, { rough: 0.7, ...o }), null, {});
+      m = this._mesh(parent, sphereGeo(SPHERE_LODS[0]), o.glow ? glow(color, o) : mat(color, { rough: 0.7, ...o }), null, {});
+      m.userData.sph = true;
       m.scale.set(s[0], s[1], o.thick ?? Math.min(s[0], s[1]) * 0.25);
     }
     m.position.copy(p);
@@ -539,6 +591,85 @@ export class Kit {
     return obj;
   }
 
+  // fewer triangles for the small spheres, by their size in the world (an outline shares its sphere's geometry)
+  detail() {
+    this.root.traverse((m) => {
+      if (!m.isMesh || !m.userData.sph) return;
+      const lod = SPHERE_LODS.find((l) => m.matrixWorld.getMaxScaleOnAxis() >= l.min);
+      const g = sphereGeo(lod);
+      const old = m.geometry;
+      if (old === g) return;
+      m.geometry = g;
+      for (const c of m.children) if (c.isMesh && c.geometry === old) c.geometry = g;
+    });
+  }
+
+  // A critter is dozens of little meshes, and a phone pays for every one it draws. So once it is built, all its pieces
+  // are glued into a few skinned meshes (one for each kind of material, the colours kept in the vertices), and the
+  // joints become the bones: each piece is stuck to its nearest joint, and the animation carries on moving the joints
+  // exactly as before. What moves on its own (orbiters) or hides and shows (blinking bolts), or is see-through, stays
+  // a mesh of its own.
+  skinUp(rig) {
+    const root = this.root;
+    rig.root.updateMatrixWorld(true);
+    const live = new Set([root]);
+    for (const o of Object.values(this.parts)) live.add(o);
+    for (const f of this.flames) live.add(f);
+    for (const b of this.orbit) live.add(b.obj);
+    for (const s of this.spin) live.add(s.obj);
+    for (const s of this.sway) live.add(s.obj);
+    const hold = new Set();
+    for (const f of this.flames) if (f.userData.flick && f.userData.flick.blink) f.traverse((o) => hold.add(o));
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const bones = [];
+    const boneOf = new Map();
+    const buckets = new Map();
+    const done = [];
+    root.traverse((o) => {
+      if (!o.isMesh || live.has(o) || hold.has(o)) return;
+      const m = o.material;
+      if (Array.isArray(m) || m.transparent || !o.geometry.attributes.position) return;
+      let p = o;
+      while (p && !live.has(p)) {
+        if (!p.visible) return;
+        p = p.parent;
+      }
+      if (!p) return;
+      if (!boneOf.has(p)) {
+        boneOf.set(p, bones.length);
+        bones.push(p);
+      }
+      let key = m.uuid;
+      let material = m;
+      let tint = null;
+      if (m.userData.skin) {
+        key = ['s', m.roughness, m.metalness, m.flatShading ? 1 : 0, m.emissive.getHex(), m.emissiveIntensity].join('|');
+        material = skinMat(m, key);
+        tint = m.color;
+      }
+      key += o.castShadow ? '|c' : '';
+      let b = buckets.get(key);
+      if (!b) buckets.set(key, (b = { material, cast: o.castShadow, items: [] }));
+      b.items.push({ geometry: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), bone: boneOf.get(p), tint });
+      done.push(o);
+    });
+    if (!done.length) return;
+    const skinned = [];
+    for (const b of buckets.values()) {
+      const s = new THREE.SkinnedMesh(bakeGeometry(b.items, { color: !!b.material.vertexColors, skin: true }), b.material);
+      s.castShadow = b.cast;
+      s.frustumCulled = false; // the bones move it far from where it was bound, so it is simply always drawn
+      root.add(s);
+      skinned.push(s);
+    }
+    for (const o of done) o.removeFromParent();
+    root.updateMatrixWorld(true);
+    const skeleton = new THREE.Skeleton(bones);
+    for (const s of skinned) s.bind(skeleton, s.matrixWorld);
+    rig.skeleton = skeleton;
+    rig.skinned = skinned;
+  }
+
   // done: size the whole thing for its stage, measure it, and hand back a rig
   finish(params = {}) {
     const stageScale = params.stageScale || [1, 1.14, 1.28];
@@ -569,6 +700,8 @@ export class Kit {
     const size = box.getSize(new THREE.Vector3());
     // put the feet on the ground
     for (const [p, o] of away) if (p) p.add(o);
+    this.root.updateMatrixWorld(true);
+    this.detail();
     const lift = -box.min.y;
     const hover = (params.hover ?? 0) * s;
     this.root.position.y = lift + hover;
@@ -578,7 +711,7 @@ export class Kit {
     wrap.userData.height = size.y + hover;
     wrap.userData.radius = Math.max(size.x, size.z) * 0.5;
     wrap.userData.scale = s;
-    return {
+    const rig = {
       root: wrap,
       inner: this.root,
       parts: this.parts,
@@ -587,10 +720,15 @@ export class Kit {
       spin: this.spin,
       sway: this.sway,
       params: { gait: 'trot', attack: 'lunge', stride: 1, ...params },
+      pieces: this.n,
       height: size.y + hover,
       radius: Math.max(size.x, size.z) * 0.5,
       scale: s,
+      skinned: [],
+      skeleton: null,
     };
+    if (SKIN.on) this.skinUp(rig);
+    return rig;
   }
 }
 

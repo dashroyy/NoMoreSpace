@@ -110,8 +110,7 @@ test('every critter has three built designs, and each evolution is a new, bigger
       const rig = DESIGNS[c.id].build(stage);
       const who = `${c.id} (stage ${stage})`;
       for (const part of ['hips', 'squash', 'head']) assert.ok(rig.parts[part], `${who} has a ${part} to animate`);
-      let meshes = 0;
-      rig.root.traverse((o) => o.isMesh && meshes++);
+      const meshes = rig.pieces; // (when it is done they are baked into a few skinned meshes: see Kit.skinUp)
       assert.ok(meshes >= 12, `${who} is built from ${meshes} pieces`);
       assert.ok(rig.height > 0.5 && rig.height < 8 && rig.radius > 0.3 && rig.radius < 4, `${who} is a sensible size`);
       assert.ok(GAITS.includes(rig.params.gait), `${who} walks in a way that exists: ${rig.params.gait}`);
@@ -125,6 +124,91 @@ test('every critter has three built designs, and each evolution is a new, bigger
     assert.ok(sizes[1] > sizes[0] && sizes[2] > sizes[1], `${c.id} grows with every evolution`);
   }
   assert.strictEqual(looks.size, 72);
+});
+
+// A phone pays for every mesh it draws, so a built critter is baked into a few skinned meshes (Kit.skinUp). This builds
+// each one both ways, bends every joint the same way, and checks no piece of the baked one is anywhere else.
+test('baking a critter into a few skinned meshes puts every piece exactly where the plain one has it', async () => {
+  const { DESIGNS } = await loadClient('designs.js');
+  const { SKIN } = await loadClient('kit.js');
+  const THREE = await import('three');
+  // every vertex of a rig, where it is in the world (a skinned one is turned by its bone, as the graphics card would)
+  const cloud = (rig) => {
+    rig.root.updateMatrixWorld(true);
+    const out = [];
+    rig.root.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      let toWorld = () => o.matrixWorld;
+      if (o.isSkinnedMesh) {
+        const sk = o.skeleton;
+        const per = sk.bones.map((b, i) => {
+          const m = new THREE.Matrix4().multiplyMatrices(b.matrixWorld, sk.boneInverses[i]);
+          return new THREE.Matrix4().multiplyMatrices(o.matrixWorld, new THREE.Matrix4().multiplyMatrices(o.bindMatrixInverse, m.multiply(o.bindMatrix)));
+        });
+        const idx = o.geometry.attributes.skinIndex;
+        toWorld = (i) => per[idx.getX(i)];
+      }
+      for (let i = 0; i < pos.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toWorld(i)));
+    });
+    return out;
+  };
+  const cell = (p) => `${Math.floor(p.x / 0.02)},${Math.floor(p.y / 0.02)},${Math.floor(p.z / 0.02)}`;
+  // how far the worst of every fifth vertex of a is from its nearest vertex in b
+  const furthest = (a, b) => {
+    const grid = new Map();
+    for (const p of b) {
+      const k = cell(p);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(p);
+    }
+    const nearest = (p) => {
+      let best = Infinity;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const near = grid.get(`${Math.floor(p.x / 0.02) + dx},${Math.floor(p.y / 0.02) + dy},${Math.floor(p.z / 0.02) + dz}`);
+        if (!near) continue;
+        for (const q of near) {
+          best = Math.min(best, p.distanceTo(q));
+          if (best < 1e-4) return best;
+        }
+      }
+      return best;
+    };
+    let worst = 0;
+    for (let i = 0; i < a.length; i += 5) worst = Math.max(worst, nearest(a[i]));
+    return worst;
+  };
+  try {
+    for (const [id, stage] of [['chick', 1], ['dog', 2], ['caterpillar', 2], ['polar', 3]]) {
+      const rigs = [false, true].map((on) => {
+        SKIN.on = on;
+        const rig = DESIGNS[id].build(stage);
+        // the same bend for the same joint in both (squashes included, so lighting and normals get tested elsewhere)
+        Object.keys(rig.parts).sort().forEach((name, i) => {
+          const o = rig.parts[name];
+          o.rotation.x += 0.5 * Math.sin(i * 1.7);
+          o.rotation.z += 0.4 * Math.cos(i * 2.3);
+          o.scale.multiplyScalar(1 + 0.2 * Math.sin(i * 0.9));
+          o.position.y += 0.05 * Math.sin(i);
+        });
+        return rig;
+      });
+      const [plain, baked] = rigs;
+      assert.strictEqual(plain.skinned.length, 0, `${id}: the plain build has no skinned meshes`);
+      assert.ok(baked.skinned.length >= 3 && baked.skeleton.bones.length >= 8, `${id}: baked into skinned meshes on a skeleton`);
+      let meshes = [0, 0];
+      plain.root.traverse((o) => o.isMesh && meshes[0]++);
+      baked.root.traverse((o) => o.isMesh && meshes[1]++);
+      assert.ok(meshes[1] * 2 < meshes[0], `${id}: ${meshes[0]} meshes became ${meshes[1]}`);
+      const a = cloud(plain);
+      const b = cloud(baked);
+      assert.strictEqual(a.length, b.length, `${id}: the same number of vertices`);
+      const gap = Math.max(furthest(a, b), furthest(b, a));
+      assert.ok(gap < 0.003, `${id}: a baked piece is ${gap.toFixed(4)} away from where it should be`);
+    }
+  } finally {
+    SKIN.on = true;
+  }
 });
 
 test('the animation keeps every critter in one piece: walking, attacking, powers, hits, dancing and slumping', async () => {

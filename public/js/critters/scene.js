@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Creature } from './creature.js';
 import * as FX from './fx.js';
+import { bakeStatic } from './bake.js';
+import { SKIN } from './kit.js';
 
 export { FX };
 export const COLS = 7;
@@ -24,8 +26,6 @@ let fieldRoot;
 let unitsRoot;
 let fxRoot;
 const loader = new GLTFLoader();
-const tiles = []; // field tiles: { mesh, c, r }
-const benchPads = [];
 let data = null;
 let labels = null;
 const listeners = { frame: new Set() };
@@ -106,7 +106,19 @@ async function buildIsland() {
     return g.scene;
   };
   [grass, bottom, water, treeA, treeB, trees, rockA, rockC, mountain, hills].forEach(prep);
-  // the field: 7 x 8 hexes; your half a touch brighter
+  // a fresher green than the tile's own, your half a touch brighter (one copy for each half, shared by its tiles)
+  const tinted = new Map();
+  const tint = (m, bright) => {
+    const key = `${m.uuid}|${bright}`;
+    let c = tinted.get(key);
+    if (!c) {
+      c = m.clone();
+      c.color.multiply(new THREE.Color(0.7, 1.0, 0.58)).multiplyScalar(bright ? 1.08 : 0.9);
+      tinted.set(key, c);
+    }
+    return c;
+  };
+  // the field: 7 x 8 hexes
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const t = grass.scene.clone(true);
@@ -114,14 +126,9 @@ async function buildIsland() {
       t.position.copy(p);
       t.scale.set(0.985, 0.5, 0.985);
       t.traverse((o) => {
-        if (o.isMesh) {
-          o.material = o.material.clone();
-          // a fresher green than the tile's own, your half a touch brighter
-          o.material.color.multiply(new THREE.Color(0.7, 1.0, 0.58)).multiplyScalar(r >= 4 ? 1.08 : 0.9);
-        }
+        if (o.isMesh) o.material = tint(o.material, r >= 4);
       });
       fieldRoot.add(t);
-      tiles.push({ mesh: t, c, r });
       // the rock under the island
       const b = bottom.scene.clone(true);
       b.position.set(p.x, -0.5, p.z);
@@ -175,19 +182,21 @@ async function buildIsland() {
   fieldRoot.add(h);
   // the bench: eight wooden pads in front of you
   const padGeo = new THREE.CylinderGeometry(0.9, 1, 0.3, 6);
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.8 });
   for (let i = 0; i < 8; i++) {
-    const pad = new THREE.Mesh(padGeo, new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.8 }));
+    const pad = new THREE.Mesh(padGeo, padMat);
     pad.position.copy(benchOf(i)).add(new THREE.Vector3(0, -0.1, 0));
     pad.rotation.y = Math.PI / 6;
     pad.receiveShadow = true;
     pad.castShadow = true;
     fieldRoot.add(pad);
-    benchPads.push(pad);
   }
   const plank = new THREE.Mesh(new THREE.BoxGeometry(17.4, 0.4, 2.6), new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.9 }));
   plank.position.set(0, -0.42, BENCH_Z);
   plank.receiveShadow = true;
   fieldRoot.add(plank);
+  // none of the island ever moves, so glue it into one mesh per material (a few dozen draw calls, not hundreds)
+  if (!/nobake/.test(location.search)) bakeStatic(fieldRoot);
   // clouds drifting round below the island
   for (let i = 0; i < 9; i++) {
     const c = (i % 2 ? cloudBig : cloudSmall).scene.clone(true);
@@ -552,6 +561,10 @@ export class Actor {
     unitsRoot.remove(this.group);
     this.label?.remove();
     this.creature.dispose();
+    for (const m of [this.disc, this.halo]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
   }
 }
 const actors = new Set();
@@ -920,6 +933,10 @@ if (new URLSearchParams(location.search).has('test')) {
       camLook.copy(views.test.look);
     },
     actors: () => [...actors],
+    // what the last frame cost the graphics card: draw calls, triangles
+    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }),
+    // critters built from now on are baked into a few skinned meshes (true) or left as dozens of plain ones (false)
+    skin: (on) => (SKIN.on = !!on),
     view: (name) => setView(name),
     // where a field hex (your half: r 0-3) or a bench pad is on screen
     at: (where) => screenOf((where.bench != null ? benchOf(where.bench) : worldOf(where.c, where.r + 4)).clone().add(new THREE.Vector3(0, 0.6, 0))),

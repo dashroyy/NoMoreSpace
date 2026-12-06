@@ -43,12 +43,27 @@ and ⭐ evolve (the first two stages morph into the next). Arrow keys or the str
   bubble, burn flames on a burning critter, confetti, evolution bursts. Each element has its own look.
 - **Sound** (`sound.js`): hit, shot and shield effects per element and a little voice for each critter.
 
+## Speed on a phone
+A phone pays for every mesh it draws, and a fight can have 16 critters on a meadow. So almost everything is baked:
+- **The island** (`bake.js`, `bakeStatic`): every tile, rock, tree and bench pad is glued into one mesh per material
+  when the scene is built (about 400 draw calls become about 20).
+- **Each critter** (`kit.js`, `Kit.skinUp`): when a design is finished, all its little pieces are glued into a few
+  skinned meshes (one per kind of material, the colours kept in the vertices) and its joints become the bones, so the
+  animation still just moves the joints. About 50 draw calls become about 12. Blinking bolts, orbiters and see-through
+  glows stay separate meshes. `fixSkinNormals` turns the normals by the inverse transpose, so a squashed belly keeps
+  its light. `Creature.dispose()` frees the baked geometry and the skeleton.
+- Small spheres (eyes, spots, toes) use fewer triangles by their size in the world (`Kit.detail`).
+- A whole field of 16 critters costs about 190 to 290 draw calls (it was about 1000) and draws the same pictures: the
+  baked and plain versions were compared pixel for pixel in every pose. `?plain` (critters) and `?nobake` (island)
+  turn the baking off to compare; `window.__critters.info()` reads the draw calls and triangles of the last frame.
+
 ## Code
 - `server/critters/`: `data.js` (all numbers), `combat.js` (the fight), `engine.js` (the match), `bots.js`, `index.js`
   (namespace `/critters`). `SCR_TEST_PACE` speeds the clock up.
-- `public/js/critters/`: `kit.js` (the building kit), `designs.js` + `designs/` (the 24 species), `creature.js` (the
-  rig and all its animation), `fx.js` (particles and effects), `scene.js` (three.js meadow, actors, portraits),
-  `game.js` (HUD, drag and drop, fight replay), `dex.js` (the Critterdex), `main.js` (screens), `net.js`, `sound.js`.
+- `public/js/critters/`: `kit.js` (the building kit), `bake.js` (gluing meshes together), `designs.js` + `designs/`
+  (the 24 species), `creature.js` (the rig and all its animation), `fx.js` (particles and effects), `scene.js` (three.js
+  meadow, actors, portraits), `game.js` (HUD, drag and drop, fight replay), `dex.js` (the Critterdex), `main.js`
+  (screens), `net.js`, `sound.js`.
 - Testing: `/critters?test` exposes `window.__critters` (`run(secs)` / `step(secs, dt)` / `frame()`, because a hidden
   browser pane gets no animation frames; `.at({c,r}|{bench})` for screen positions; `.sheet3(ids, size, cols)` draws a
   contact sheet of designs, `.film(id, stage, anim, n, secs, size)` a filmstrip of an animation, `.cam(...)` places

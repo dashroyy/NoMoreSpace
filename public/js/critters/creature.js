@@ -4,7 +4,7 @@
 // sad slump, a pop-in. Everything is layered on top of the design's rest pose each frame, so it can never drift.
 import * as THREE from 'three';
 import { DESIGNS } from './designs.js';
-import { glow } from './kit.js';
+import { glow, fixSkinNormals } from './kit.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -72,7 +72,7 @@ export class Creature {
   build(stage) {
     if (this.rig) {
       this.holder.remove(this.rig.root);
-      for (const m of this.skins || []) m.dispose();
+      this.dispose();
     }
     const design = DESIGNS[this.id] || DESIGNS.__blob;
     const rig = design.build(stage);
@@ -91,6 +91,7 @@ export class Creature {
         let c = map.get(o.material);
         if (!c) {
           c = o.material.clone();
+          if (o.isSkinnedMesh) fixSkinNormals(c);
           map.set(o.material, c);
           this.skins.push(c);
         }
@@ -944,8 +945,12 @@ export class Creature {
     if (u >= 1) delete this.one.hit;
   }
 
+  // the skin materials, the baked meshes and the skeleton belong to this critter alone (the shared geometry does not)
   dispose() {
     for (const m of this.skins || []) m.dispose();
+    for (const s of this.rig?.skinned || []) s.geometry.dispose();
+    this.rig?.skeleton?.dispose();
+    this.stars?.children[0]?.geometry.dispose();
   }
 }
 
