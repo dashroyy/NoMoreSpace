@@ -2076,8 +2076,8 @@ function drawBoss(ctx, k, b, t) {
   const face = def.move === 'dash' || b.id === 'shark' ? (b.face ?? 1) : 1;
   // (🦈 is drawn facing left, so it is flipped to face right)
   const flip = (face < 0 ? -1 : 1) * Math.max(0.12, Math.abs(face)) * (b.id === 'shark' ? -1 : 1);
-  // (Nightmare) winding up a dash: it shakes, and an arrow shows which way it is about to go
-  const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / R.NIGHTMARE.dashTell : 0;
+  // winding up a dash: it shakes, and an arrow shows which way it is about to go
+  const windUp = b.dash && b.dash.go > b.t ? 1 - (b.dash.go - b.t) / (b.dash.tell || R.NIGHTMARE.dashTell) : 0;
   const shake = b.enraged || windUp ? (Math.random() - 0.5) * (4 + windUp * 8) : 0;
   // (🔴 bumping into it hurts: the red outline, over its own colour's glow)
   emo(ctx, k, def.icon, b.x + shake, b.y, size, { rot: wob, sx: flip * (1 + wob), sy: 1 - wob, ring: DANGER, ringA: 0.8 + 0.2 * Math.sin(t * 5) });
@@ -2155,7 +2155,7 @@ function drawBoss(ctx, k, b, t) {
   ctx.restore();
 }
 
-// (Nightmare) 🟡 the Aubergine's dash, shown before it goes: a yellow arrow, brighter the closer it is to setting off
+// 🟡 the Aubergine's dash, shown before it goes: a yellow arrow, brighter the closer it is to setting off
 function drawDashArrow(ctx, b, size, f, t) {
   const len = size * 0.9 + 70 + f * 50;
   ctx.save();

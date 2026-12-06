@@ -341,7 +341,7 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
 - **Everybody plays their own arena** (like a falling-block battle royale). Your hero follows the mouse; weapons fire by
   themselves (a vertical shooter with a pinch of Vampire Survivors).
 - **Rounds:** wave → **boss** → 14 s break. Full = 6 rounds, Quick = rounds 1, 3 and 6.
-  Bosses: **Meownicide** 😼👑, Mega Bomb 💣, Bonkers 🤡, The Mothership 🛸, Octo-Doom 🐙, and the final boss **THE SWEATY AUBERGINE** 🍆💦: it dashes about,
+  Bosses: **Meownicide** 😼👑, Mega Bomb 💣, Bonkers 🤡, The Mothership 🛸, Octo-Doom 🐙, and the final boss **THE SWEATY AUBERGINE** 🍆💦: it dashes about (a flashing yellow arrow shows the way first),
   rains sweat drops (with a gap to slip through), spits out sweaty mini-aubergines and goes into SWEATY MODE at half
   health. Beat it to *ascend* 🗿. Every boss adds extra attacks when it is ENRAGED (below half health).
 - **Roguelite:** gems give XP; each level and each round survived is an upgrade pick (cards in the break). 13 weapons
@@ -421,6 +421,24 @@ every robot a weapon). What was off, and what changed:
   had one), 🍿 Popcorn and 🧄 Garlic the least (+0.3).
 - Scratch tools (outside the repo): `sim_bal.js` (one batch → JSON), `bal_run.js` (batches in parallel, merged),
   `bal_report.js` (tables).
+
+## ⚖️ Balance pass 3 (2026-12-06)
+User: "continue development and balancing". Robot Party Full games, 256-512 per setup:
+- **The last boss was a wall:** 0-4% of robots were knocked out in each round before it, 44% at it, mostly by its
+  mini aubergines and its ram. Its dash now winds up first in every mode, for 0.3 s (`FINALE.dashTell`; Nightmare
+  keeps its 0.5 s), showing the flashing yellow arrow Nightmare already had. Final-round knockouts 44% → 33-35%; with
+  the hero changes below, robots 5.3 → 5.7-5.9 of 8 ascend (weak robots 4.2 → 4.5-4.7), Big Screen 5.0 → 5.35;
+  Classic about as before (6.3-6.4). Tried and left out: slower
+  mini aubergines (they helped robots far more than people, who outrun them easily; and Classic jumped to 7.1), and
+  robots that dodge the arrow (they stopped shooting and lost more than they saved).
+- **😀 Smiley**, everybody's first hero, was last (60% ascend): a 5th heart → 67%. **🥷 Ninja** was next (59%:
+  Shadow Step is a dodge for people, but robots get little out of it): fires 15% faster, like the Archer → 70%.
+  (Average is about 70%.)
+- **🐘 Big Bosses** boss health ×1.2 → ×1.1 (4.1 → 4.8 ascended; ~5.5 with no twist): still the hard one.
+- Left alone: 🤠 Cowboy and 🧛 Vampire are the strongest (~80%), but a slower High Noon or less lifesteal hardly moved
+  them; the weapons are all within 65-77%.
+- Tools: `HERO=ninja` (every robot flies one hero), `HEROK='{"classic":{"hearts":5}}'` (change heroes),
+  `SIM=sim_bal_head.js` (the last commit's game, for before and after).
 
 ## Look and animation
 - Every round has its own sky and drifting scenery (clouds and rainbows, stinky green, a retro Invasion grid, purple

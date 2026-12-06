@@ -369,11 +369,11 @@
   // Heroes: who you play. Each starts with its own weapon, has its own hearts, and has a special ability
   // (right-click, or E) that recharges.
   const HEROES = {
-    classic: { icon: '😀', name: 'Smiley', weapon: 'beam', hearts: 4, special: { icon: '👋', name: 'High Five Frenzy', cd: 20, text: 'Hands rain down: high-five them all' } },
+    classic: { icon: '😀', name: 'Smiley', weapon: 'beam', hearts: 5, special: { icon: '👋', name: 'High Five Frenzy', cd: 20, text: 'Hands rain down: high-five them all' } },
     wizard: { icon: '🧙', name: 'Wizard', weapon: 'zap', hearts: 3, might: 0.15, special: { icon: '☄️', name: 'Meteor Storm', cd: 18, text: 'Meteors hit everything on screen' } },
     knight: { icon: '🤺', name: 'Knight', weapon: 'orbit', also: 'beam', hearts: 5, special: { icon: '🛡️', name: 'Bulwark', cd: 16, text: '3 seconds untouchable, and a shockwave' } },
     archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 4, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
-    ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 4, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
+    ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 4, rate: 0.15, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
     angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 36, text: 'Heal a heart (or a shield, if you have them all)' } },
     vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 4, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
     super: { icon: '🦸', name: 'Super', weapon: 'garlic', also: 'beam', hearts: 4, special: { icon: '💥', name: 'Super Punch', cd: 12, text: 'Punch a hole straight up the screen' } },
@@ -399,7 +399,7 @@
     gifts: { icon: '🎁', name: 'Gift Party', text: 'Power-ups everywhere' },
     glass: { icon: '🩸', name: 'Glass Cannon', text: 'One heart less, +30% damage' },
     poo: { icon: '💩', name: 'Poo Party', text: 'Extra poos, double poo points' },
-    giants: { icon: '🐘', name: 'Big Bosses', text: 'Tougher bosses, double boss points' },
+    giants: { icon: '🐘', name: 'Big Bosses', text: 'Tougher bosses, double boss points', bossHp: 1.1 },
     turbo: { icon: '⏩', name: 'Turbo', text: 'Faster shots, faster bullets' },
   };
   const MUTATOR_IDS = Object.keys(MUTATORS);
@@ -576,6 +576,8 @@
   // a stream of shots that follows you, and a ring that stops dead and then shoots at you. Same hand-made stages, in
   // the same order, every game (learn them!), and its own best score.
   const NIGHTMARE = { gunMax: 8, upLate: 30, extraDmg: 0.25, hearts: 3, bombs: 1, bombMax: 3, hitR: 4, grazeR: 30, grazePts: 20, grazeBomb: 40, tell: 0.45, dashTell: 0.5, chaserLife: 6, finalHp: 0.85, foeSpd: 1.1, bossRate: 1.22, rageAt: 0.6, revenge: 170, revengeNear: 130, killPts: 1, flawlessPts: 1000 };
+  // (🍆 the last boss, outside Nightmare) its dash winds up for `dashTell` s first, a yellow arrow showing the way
+  const FINALE = { dashTell: 0.3 };
   // (Nightmare) the no-hit multiplier climbs faster (it is much harder to stay clean)
   const NIGHTMARE_NO_HIT = [
     [0, 1],
@@ -1278,7 +1280,7 @@
       const bossTier = this.classic ? Math.min(this.tier, CLASSIC.tierMax) : this.tier;
       const hp = this.classic
         ? Math.round(def.hp * CLASSIC.bossHp * (1 + Math.max(0, bossTier - nominal) * 0.05) * (this.nightmare && def.final ? NIGHTMARE.finalHp : 1))
-        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? 1.2 : 1) * (this.wide && def.final ? WIDE.finalHp : 1));
+        : Math.round(def.hp * ((1 + this.tier) / (1 + nominal)) * (1 + this.tier * 0.07) * hpMul * (this.mutator === 'giants' ? MUTATORS.giants.bossHp : 1) * (this.wide && def.final ? WIDE.finalHp : 1));
       this.boss = {
         id: ROUNDS[this.round].boss, def, x: this.F.w / 2, y: -def.size, tx: this.F.w / 2, ty: 170, hp, maxHp: hp,
         r: def.r * scale, scale, speedMul, mods, attacks: pb.attacks, rage: pb.rage,
@@ -3870,8 +3872,9 @@
           const a = at ? Math.atan2(p.y - b.y, p.x - b.x) + this.rand(-0.3, 0.3) : this.rand(0, Math.PI * 2);
           const sp = this.rand(260, 520) * speed;
           // (Nightmare: it winds up first, an arrow showing which way it will go: `go` is when it sets off)
-          const wait = this.nightmare ? NIGHTMARE.dashTell : 0;
-          b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + wait + this.rand(0.5, 1.1), go: b.t + wait, ang: a };
+          // (and outside Nightmare too, for a shorter moment: `FINALE.dashTell`)
+          const wait = this.nightmare ? NIGHTMARE.dashTell : FINALE.dashTell;
+          b.dash = { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, until: b.t + wait + this.rand(0.5, 1.1), go: b.t + wait, tell: wait, ang: a };
         }
         // (in Classic, where your gun only shoots up, it keeps to the top of the screen like an old arcade boss)
         const low = this.classic ? this.F.h * CLASSIC.bossLow : this.F.h - b.r - 40;
@@ -4807,7 +4810,7 @@
 
   return {
     FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, WARMUP, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, CLASSIC_EXTRAS, STARS, tierFor,
-    NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
+    NIGHTMARE, FINALE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,
     RARITY, RELICS, RELIC_IDS, PACTS, PACT_IDS, MAX_PACTS, SYNERGIES, SYNERGY_IDS, SHOT_SRC, DMG_SOURCES, HATS, HAT_IDS, ticketsFor, LOOT, LOOT_RARITY, LOOT_HAT_IDS, lootRoll, lootOwned,

@@ -274,7 +274,7 @@ test('mutators: the host picks one (or a surprise), every arena in the match pla
 test('quick picks mid-fight, healing high-fives, and a quick shop', () => {
   const a = new R.Arena({ random: seeded(6), hero: 'classic' });
   a.startRound(0);
-  assert.strictEqual(a.hearts, 4, 'Smiley starts with 4 hearts');
+  assert.strictEqual(a.hearts, 5, 'Smiley starts with 5 hearts');
   // a level-up mid-wave deals small cards at the top; flying into one takes it
   a.gainXp(R.xpFor(1));
   assert.ok(a.cards && a.cardRects()[0].quick);
@@ -1812,7 +1812,8 @@ test('Nightmare: the final Aubergine shows an arrow before each dash, its chaser
   c.startBoss();
   c.boss.entering = false;
   c.updateBoss(1 / 60);
-  assert.ok(c.boss.dash.go <= c.boss.t, 'Classic dashes at once');
+  assert.ok(Math.abs(c.boss.dash.go - c.boss.t - R.FINALE.dashTell) < 0.02, 'Classic winds up too');
+  assert.ok(R.FINALE.dashTell < R.NIGHTMARE.dashTell, '(for a shorter moment)');
   assert.strictEqual(b.maxHp, Math.round(c.boss.maxHp * R.NIGHTMARE.finalHp));
   // chasers: a boss's helpers are slower in Nightmare
   const step = (ar) => {
@@ -3348,7 +3349,8 @@ test('⚖️ balance pass: the Zapper reaches a boss, the Angel heals or shields
   assert.strictEqual(an.shield, 1, 'one shield at a time from blessings');
   // Love Missiles never miss, so they come slower and softer than an aimed gun's shots
   assert.ok(R.LOVE.cd[0] > 1 && R.LOVE.dmg < 3);
-  // the mutators (robot games: Glass Cannon and Turbo were the easiest games, Big Bosses by far the hardest)
+  // the mutators (robot games: Glass Cannon and Turbo were the easiest games, Big Bosses the hardest: 1.2× health made
+  // it far the hardest, 4.1 ascents of 8 against 5.3 with none; 1.1× is about 4.8)
   const make = (mutator, hero = 'classic') => new R.Arena({ random: seeded(43), hero, mutator });
   assert.ok(Math.abs(make('glass').might() / make(null).might() - 1.3) < 1e-9);
   assert.strictEqual(make('glass').hearts, make(null).hearts - 1);
@@ -3360,8 +3362,40 @@ test('⚖️ balance pass: the Zapper reaches a boss, the Angel heals or shields
     return a.boss.maxHp;
   };
   const ratio = bossHp('giants') / bossHp(null);
-  assert.ok(ratio > 1.15 && ratio < 1.25, `Big Bosses: ${ratio.toFixed(2)}× health`);
+  assert.strictEqual(R.MUTATORS.giants.bossHp, 1.1);
+  assert.ok(Math.abs(ratio - R.MUTATORS.giants.bossHp) < 0.03, `Big Bosses: ${ratio.toFixed(2)}× health`);
   assert.match(R.MUTATORS.glass.text, /\+30% damage/);
+});
+
+test('⚖️ balance pass 3: the last boss shows its dash in Party too, Smiley has a 5th heart, the Ninja fires faster', () => {
+  // the Sweaty Aubergine winds up each dash (the yellow arrow), in Party and on the Big Screen too
+  for (const wide of [false, true]) {
+    const a = new R.Arena({ random: seeded(71), hero: 'knight', wide });
+    a.startRound(5, 5);
+    a.startBoss();
+    const b = a.boss;
+    assert.strictEqual(b.id, 'aubergine');
+    b.entering = false;
+    b.cd = b.cd.map(() => 99);
+    a.player.inv = 99;
+    a.updateBoss(1 / 60);
+    assert.ok(b.dash && b.dash.go > b.t, 'it winds up first');
+    assert.strictEqual(b.dash.tell, R.FINALE.dashTell, '(the arrow fills up over this long)');
+    const x0 = b.x;
+    const y0 = b.y;
+    for (let i = 0; i < 10; i++) a.updateBoss(1 / 60);
+    assert.ok(b.x === x0 && b.y === y0, 'it holds still while the arrow shows');
+    for (let i = 0; i < 20; i++) a.updateBoss(1 / 60);
+    assert.ok(b.x !== x0 || b.y !== y0, 'then off it goes');
+  }
+  // Smiley (everybody's first hero) has a 5th heart; in Classic and Nightmare the hearts are the mode's own
+  assert.strictEqual(R.HEROES.classic.hearts, 5);
+  assert.strictEqual(new R.Arena({ random: seeded(1), hero: 'classic', classic: true }).maxHearts, R.CLASSIC.hearts);
+  assert.strictEqual(new R.Arena({ random: seeded(1), hero: 'classic', nightmare: true }).maxHearts, R.NIGHTMARE.hearts);
+  // the Ninja fires 15% faster than the other beam heroes
+  const rate = (hero) => new R.Arena({ random: seeded(2), hero }).fireRate();
+  assert.ok(Math.abs(rate('ninja') / rate('classic') - 1.15) < 1e-9);
+  assert.strictEqual(rate('vampire'), rate('classic'));
 });
 
 test('🖥️ Big Screen: Party on a widescreen field, more of everything, the shop in the middle of the strip', () => {
