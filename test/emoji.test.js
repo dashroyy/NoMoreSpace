@@ -3367,7 +3367,7 @@ test('⚖️ balance pass: the Zapper reaches a boss, the Angel heals or shields
   assert.match(R.MUTATORS.glass.text, /\+30% damage/);
 });
 
-test('⚖️ balance pass 3: the last boss shows its dash in Party too, Smiley has a 5th heart, the Ninja fires faster', () => {
+test('⚖️ balance pass 3: the last boss shows its dash in Party too; Smiley, the Ninja, the Archer and the Astronaut', () => {
   // the Sweaty Aubergine winds up each dash (the yellow arrow), in Party and on the Big Screen too
   for (const wide of [false, true]) {
     const a = new R.Arena({ random: seeded(71), hero: 'knight', wide });
@@ -3396,6 +3396,9 @@ test('⚖️ balance pass 3: the last boss shows its dash in Party too, Smiley h
   const rate = (hero) => new R.Arena({ random: seeded(2), hero }).fireRate();
   assert.ok(Math.abs(rate('ninja') / rate('classic') - 1.15) < 1e-9);
   assert.strictEqual(rate('vampire'), rate('classic'));
+  // the Archer fires 20% faster (was 15%), and the Astronaut's Moonrise comes round every 14 s (was 18)
+  assert.ok(Math.abs(rate('archer') / rate('classic') - 1.2) < 1e-9);
+  assert.strictEqual(R.HEROES.astro.special.cd, 14);
 });
 
 test('🖥️ Big Screen: Party on a widescreen field, more of everything, the shop in the middle of the strip', () => {
@@ -3410,13 +3413,36 @@ test('🖥️ Big Screen: Party on a widescreen field, more of everything, the s
   assert.strictEqual(a.player.x, R.WIDE_FIELD.w / 2, 'you start in the middle');
   assert.ok(R.WIDE.hearts >= 1 && a.maxHearts === R.HEROES.knight.hearts + R.WIDE.hearts && a.hearts === a.maxHearts, 'a heart more to start with');
   assert.strictEqual(n.maxHearts, R.HEROES.knight.hearts, '(the usual game: as before)');
-  // a squadron of butterflies forms up in the middle of the sky, on either field (robot runs: one formed up around the
-  // boss dived on you from straight overhead, and knocked out twice as many)
-  for (const arena of [new R.Arena({ hero: 'knight', wide: true, random: seeded(4) }), new R.Arena({ hero: 'knight', random: seeded(4) })]) {
-    arena.spawnFormation(5);
-    const xs = arena.enemies.map((e) => e.slotX);
-    assert.ok(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - arena.F.w / 2) < 1e-6);
+  // a squadron of butterflies forms up in the middle of the sky on the usual field; on the Big Screen, above you (but
+  // never nearer the edge than the usual field's middle), and Lady Bugzilla's squadrons fly along with her. (Robot
+  // runs: formed up in the middle of the wide sky, they dived on you from far off, and her fight knocked out 9%, against
+  // 4% on the usual field; now 4%)
+  const middleOf = (arena) => {
+    const xs = arena.enemies.filter((e) => e.kind === 'butterfly').map((e) => e.slotX);
+    return (Math.min(...xs) + Math.max(...xs)) / 2;
+  };
+  for (const px of [100, 900, 1300]) {
+    const w = new R.Arena({ hero: 'knight', wide: true, random: seeded(4) });
+    const u = new R.Arena({ hero: 'knight', random: seeded(4) });
+    w.player.x = px;
+    u.player.x = Math.min(px, u.F.w - 20);
+    w.spawnFormation(5);
+    u.spawnFormation(5);
+    assert.ok(Math.abs(middleOf(u) - u.F.w / 2) < 1e-6, 'the usual field: the middle');
+    const want = Math.min(Math.max(px, R.FIELD.w / 2), w.F.w - R.FIELD.w / 2);
+    assert.ok(Math.abs(middleOf(w) - want) < 1e-6, `the Big Screen: above you (${px})`);
   }
+  const bz = new R.Arena({ hero: 'knight', wide: true, random: seeded(4) });
+  bz.startBoss();
+  bz.boss.entering = false;
+  bz.boss.x = 500;
+  bz.spawnFormation(5);
+  assert.ok(Math.abs(middleOf(bz) - 500) < 1e-6 && bz.enemies.every((e) => e.escort), "a boss's squadron forms up around it");
+  bz.boss.x = 800;
+  for (const e of bz.enemies) bz.moveButterfly(e, 1 / 60);
+  assert.ok(Math.abs(middleOf(bz) - 800) < 1e-6, '...and flies along with it');
+  // (and a diving butterfly swings sideways less fast there)
+  assert.ok(R.WIDE.dive < 500);
   // more enemies at once; whatever covers the whole field (rain, meteors) as thick as usual; rows centred
   assert.strictEqual(a.many(6), Math.round(6 * R.WIDE.spawn));
   assert.ok(a.many(6) > 6);

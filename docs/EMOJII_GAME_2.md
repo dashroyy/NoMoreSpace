@@ -142,7 +142,7 @@ Two more heroes (12 in all), each starting with one of the new guns, and four sy
   a beat (`NOON.aim`, 0.45 s), then six lavender shots ring out one after another (`NOON.gap`), each going through
   everything on its line (`snipeLine`). With nothing on screen they fan out across the top. Sound: a struck bell and
   a whistle, then six cracks with the odd ricochet.
-- **🧑‍🚀 Astronaut** (🌕 Moon Cannon, 4 hearts). 🌝 **Moonrise** (18 s): a giant moon (`giant`, radius 74) rolls
+- **🧑‍🚀 Astronaut** (🌕 Moon Cannon, 4 hearts). 🌝 **Moonrise** (14 s; was 18): a giant moon (`giant`, radius 74) rolls
   up the whole screen from just in front of you, crushing everything and wiping every bullet it touches, then bursts.
   Sound: a deep rumble that rises into a bright major chord.
 - **Synergies** (10 now):
@@ -434,10 +434,16 @@ User: "continue development and balancing". Robot Party Full games, 256-512 per 
 - **😀 Smiley**, everybody's first hero, was last (60% ascend): a 5th heart → 67%. **🥷 Ninja** was next (59%:
   Shadow Step is a dodge for people, but robots get little out of it): fires 15% faster, like the Archer → 70%.
   (Average is about 70%.)
+- **🧝 Archer** and **🧑‍🚀 Astronaut** were next (66% when every robot flew one): the Archer fires 20% faster (was
+  15%) → 72%; Moonrise every 14 s (was 18) → 70%. Every hero is now within about 63-78% in mixed games (was 60-83%).
+- **🖥️ Big Screen's 🐞 Lady Bugzilla** knocked out 9% (4% in Party): her butterflies formed up over the middle of the
+  wide sky, robots followed her sideways, and the dives came at them from far off (2.2 butterfly hits a fight, 1.3 in
+  Party). A squadron now forms up above you, hers fly along with her, and a dive swings sideways at most 320 px/s
+  (`WIDE.dive`; 500 on the usual field) → 4%. Big Screen now 5.6 of 8 ascend, Party 5.6.
 - **🐘 Big Bosses** boss health ×1.2 → ×1.1 (4.1 → 4.8 ascended; ~5.5 with no twist): still the hard one.
 - Left alone: 🤠 Cowboy and 🧛 Vampire are the strongest (~80%), but a slower High Noon or less lifesteal hardly moved
   them; the weapons are all within 65-77%.
-- Tools: `HERO=ninja` (every robot flies one hero), `HEROK='{"classic":{"hearts":5}}'` (change heroes),
+- Tools: `sim_bz.js` (one boss fight, usual field vs Big Screen, hits by cause), `HERO=ninja` (every robot flies one hero), `HEROK='{"classic":{"hearts":5}}'` (change heroes),
   `SIM=sim_bal_head.js` (the last commit's game, for before and after).
 
 ## Look and animation
@@ -506,6 +512,8 @@ bosses), on a field nearly three times as wide.
   high-five hands, the Smiley's High Five Frenzy, shrines, gift boxes, and the hands and gifts of a surprise. **Nothing moves faster for the wider field**: poos wander to a spot near where
   they are (`roamX`; they used to cross the whole width in the same time, twice as fast), and a butterfly squadron
   swoops in from the sky as far from its formation as on the normal field (it came from the far edge, twice as fast).
+  It forms up above you, Lady Bugzilla's squadrons fly along with her, and a dive swings sideways less fast
+  (`WIDE.dive`; see Balance pass 3).
   The Sweaty Aubergine comes back your way once it is more than `WIDE.leash` normal fields away.
 - **A heart more** to start with (`WIDE.hearts`), and **the Sweaty Aubergine has 85% of its health**
   (`WIDE.finalHp`): your gun fires straight up, and on the wide field you can't keep under it as much.
@@ -525,7 +533,8 @@ bosses), on a field nearly three times as wide.
   health it lasts as long as in Party: now Full 4.9 against 5.2, Quick 5.4 against 5.4. Not doubling the hunters
   took about a fifth off the hits in their waves. Tried and dropped: fencing the Aubergine's dashes into the middle
   of the screen (robots ended up further from it), and earlier: fewer enemies (1.4-1.6×: no better once the quirks were fixed), forming a boss's
-  butterflies up around the boss (they dived on you from straight overhead: twice the knockouts), the Aubergine
+  butterflies up around the boss (they dived on you from straight overhead: twice the knockouts; flying along with
+  her and diving less fast sideways, it works: see Balance pass 3), the Aubergine
   coming back across the sky rather than at you (no change). `sim_bal.js` takes the mode `wide` and other knobs as
   `wide~spawn:2,hearts:1` (any `R.WIDE` key).
 

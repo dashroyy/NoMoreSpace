@@ -36,6 +36,10 @@
     finalHp: 0.85, // ...and has this much of its health (you can't keep under it as much: robot runs, its fight lasted
     // as long as in Party, and as many won it)
     cards: 1.35, // the break's upgrade cards, this much bigger
+    // a butterfly squadron forms up above you (not over the middle of the wide screen, which had them diving at you from
+    // far off), or, called by Lady Bugzilla, flies along with her; and a diving butterfly swings sideways at most this
+    // fast (500 on the normal field). Robot runs: her fight knocked out 9% here and 4% on the normal field; now 4%
+    dive: 320,
   };
   // enemies that come for you (chase you, dive or aim at you), rather than fill the field
   const HUNTERS = new Set(['ghost', 'aub', 'bee', 'butterfly', 'ufo', 'snowman']);
@@ -372,7 +376,7 @@
     classic: { icon: '😀', name: 'Smiley', weapon: 'beam', hearts: 5, special: { icon: '👋', name: 'High Five Frenzy', cd: 20, text: 'Hands rain down: high-five them all' } },
     wizard: { icon: '🧙', name: 'Wizard', weapon: 'zap', hearts: 3, might: 0.15, special: { icon: '☄️', name: 'Meteor Storm', cd: 18, text: 'Meteors hit everything on screen' } },
     knight: { icon: '🤺', name: 'Knight', weapon: 'orbit', also: 'beam', hearts: 5, special: { icon: '🛡️', name: 'Bulwark', cd: 16, text: '3 seconds untouchable, and a shockwave' } },
-    archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 4, rate: 0.15, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
+    archer: { icon: '🧝', name: 'Archer', weapon: 'spread', hearts: 4, rate: 0.2, special: { icon: '🏹', name: 'Arrow Volley', cd: 14, text: 'A storm of piercing arrows' } },
     ninja: { icon: '🥷', name: 'Ninja', weapon: 'beam', hearts: 4, rate: 0.15, special: { icon: '💨', name: 'Shadow Step', cd: 8, text: 'Blink to the pointer, wiping bullets around you' } },
     angel: { icon: '😇', name: 'Angel', weapon: 'hearts', hearts: 4, special: { icon: '✨', name: 'Blessing', cd: 36, text: 'Heal a heart (or a shield, if you have them all)' } },
     vampire: { icon: '🧛', name: 'Vampire', weapon: 'beam', hearts: 4, lifesteal: 45, special: { icon: '🦇', name: 'Bat Swarm', cd: 15, text: 'Ten bats hunt down enemies' } },
@@ -380,7 +384,7 @@
     robo: { icon: '🤖', name: 'Robo', weapon: 'wingmen', hearts: 4, special: { icon: '🔆', name: 'Wave Cannon', cd: 16, text: 'A giant beam melts everything above you' } },
     alien: { icon: '👽', name: 'Alien', weapon: 'rockets', hearts: 4, special: { icon: '🌀', name: 'Time Warp', cd: 22, text: 'Everything but you slows right down for 4 s' } },
     cowboy: { icon: '🤠', name: 'Cowboy', weapon: 'blaster', hearts: 4, special: { icon: '🕛', name: 'High Noon', cd: 16, text: 'Six sights lock on, then six shots ring out' } },
-    astro: { icon: '🧑‍🚀', name: 'Astronaut', weapon: 'moon', hearts: 4, special: { icon: '🌝', name: 'Moonrise', cd: 18, text: 'A giant moon rolls up the whole screen' } },
+    astro: { icon: '🧑‍🚀', name: 'Astronaut', weapon: 'moon', hearts: 4, special: { icon: '🌝', name: 'Moonrise', cd: 14, text: 'A giant moon rolls up the whole screen' } },
   };
   const HERO_IDS = Object.keys(HEROES);
   // (the Cowboy's High Noon) the sights close in for `aim` s, then a shot every `gap` s
@@ -2337,18 +2341,25 @@
       const side = this.random() < 0.5 ? -1 : 1;
       const slotY = this.rand(110, 220);
       const span = Math.min(this.F.w - 120, n * 74);
+      const escort = this.wide && this.boss && !this.boss.entering;
+      const mid = this.wide ? clamp(escort ? this.boss.x : this.player.x, FIELD.w / 2, this.F.w - FIELD.w / 2) : this.F.w / 2; // (see WIDE.dive)
       for (let i = 0; i < n; i++) {
         // (in from its side, as far from the middle as the normal field's edge: on 🖥️ Big Screen that is out of the
         // sky, not the far edge of the wide screen, which had them whipping through the middle twice as fast)
         const y0 = this.wide ? -40 : 40;
-        const e = this.spawn('butterfly', { x: this.F.w / 2 + side * (FIELD.w / 2 + 30), y: y0 });
+        const e = this.spawn('butterfly', { x: mid + side * (FIELD.w / 2 + 30), y: y0 });
         e.side = side;
+        e.mid = mid;
         e.delay = i * 0.22;
         e.k = 0;
         e.sx0 = e.x;
         e.sy0 = y0;
-        e.slotX = this.F.w / 2 - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
+        e.slotX = mid - span / 2 + (n > 1 ? (span * i) / (n - 1) : span / 2);
         e.slotY = slotY + (i % 2) * 34;
+        if (escort) {
+          e.escort = true;
+          e.slotDX = e.slotX - mid;
+        }
         e.stage = 'enter';
       }
     }
@@ -3713,12 +3724,13 @@
 
     moveButterfly(e, dt) {
       const p = this.player;
+      if (e.escort && this.boss) e.slotX = clamp(this.boss.x, FIELD.w / 2, this.F.w - FIELD.w / 2) + e.slotDX;
       if (e.stage === 'enter') {
         if (e.t < e.delay) return;
         e.k = Math.min(1, e.k + dt / 2.2);
         const k = e.k;
         // a swoop: in from the side, down through the middle, and up into its place
-        const cx = this.F.w / 2 - e.side * 140;
+        const cx = (e.mid ?? this.F.w / 2) - e.side * 140;
         const cy = 560;
         e.x = (1 - k) * (1 - k) * e.sx0 + 2 * (1 - k) * k * cx + k * k * e.slotX;
         e.y = (1 - k) * (1 - k) * e.sy0 + 2 * (1 - k) * k * cy + k * k * e.slotY;
@@ -3744,7 +3756,8 @@
         }
       } else if (e.stage === 'dive') {
         // a curving dive at you; off the bottom, it comes back in at the top and returns to its place
-        const want = clamp((p.x - e.x) * 2.2, -500, 500);
+        const cap = this.wide ? WIDE.dive : 500;
+        const want = clamp((p.x - e.x) * 2.2, -cap, cap);
         e.vx += (want - e.vx) * Math.min(1, dt * 2);
         e.vy = Math.min(e.vy + 700 * dt, 300 + Math.min(this.tier, 6) * 15);
         e.x += e.vx * dt;
