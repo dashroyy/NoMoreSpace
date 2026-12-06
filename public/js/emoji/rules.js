@@ -428,6 +428,11 @@
   const POWER_IDS = Object.keys(POWERS);
   const ATTACK_IDS = POWER_IDS.filter((k) => POWERS[k].attack);
 
+  // 🛟 The Warm-up (always the first round) is for warming up: nobody is knocked out in it (user: "you shouldnt die").
+  // A hit that would take your last heart is caught instead (SAVED!: it still costs your multiplier and your streak),
+  // and when the Warm-up is over you go into the next round with every heart back. Not in Nightmare.
+  const WARMUP = { inv: 2.5, room: 220 };
+
   // The lucky boxes (🎁): a box spins like a slot machine before it shows what you got, and the further behind you
   // are, the luckier it is (like the item boxes of a kart race: the leader gets coins and shields, the last place
   // gets the big stuff). The luck: 0 = in the lead, 1 = near the front, 2 = behind, 3 = at the back.
@@ -1297,6 +1302,12 @@
       this.phaseT = 0;
       this.effects = {};
       if (this.passives.heart) this.hearts = Math.min(this.maxHearts, this.hearts + 1); // a breather
+      // 🛟 the Warm-up is over: every heart back, for the real thing
+      if (this.safeRound() && this.hearts < this.maxHearts) {
+        this.hearts = this.maxHearts;
+        this.emit({ type: 'refill', hearts: this.hearts });
+        this.emit({ type: 'sfx', name: 'heal' });
+      }
       // a chest you did not fly into opens by itself; a shrine nobody visited goes away
       for (const k of this.pickups) {
         if (k.kind === 'chest' && !k.gone) this.openChest(k);
@@ -1897,6 +1908,11 @@
       const big = !!POWERS[s.item].big;
       this.emit({ type: 'power', kind: s.item, luck: s.luck, big });
       this.emit({ type: 'sfx', name: big ? 'bigwin' : 'powerup' });
+    }
+
+    // 🛟 the Warm-up: you cannot be knocked out (see WARMUP)
+    safeRound() {
+      return this.round === 0 && !this.nightmare;
     }
 
     // a Mega Burger or a Rainbow Rush: nothing can hurt you
@@ -4398,16 +4414,18 @@
         this.emit({ type: 'sfx', name: 'shield', x: p.x });
         return;
       }
-      this.hearts -= 1;
-      p.inv = 2;
+      // 🛟 (the Warm-up) your last heart is safe: the hit costs everything else, but not that
+      const saved = this.hearts <= 1 && this.safeRound();
+      if (!saved) this.hearts -= 1;
+      p.inv = saved ? WARMUP.inv : 2;
       if (this.boss) this.bossHit = true; // (Nightmare: no flawless heart from this boss)
       if (this.noHitMult() > 1) this.emit({ type: 'multLost', mult: this.noHitMult() });
       this.clean = 0;
-      this.breathingRoom(150);
+      this.breathingRoom(saved ? WARMUP.room : 150);
       p.squash = 1;
       this.chain = 0;
       this.streakSent = 0;
-      this.emit({ type: 'hurt', by, hearts: this.hearts });
+      this.emit({ type: 'hurt', by, hearts: this.hearts, saved });
       if (this.relics.hedgehog) this.spines();
       this.emit({ type: 'shake', n: 16 });
       this.emit({ type: 'sfx', name: 'hurt', x: p.x });
@@ -4745,7 +4763,7 @@
   }
 
   return {
-    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
+    FIELD, DOCK_H, AREA, WIDE_FIELD, WIDE_AREA, WIDE, HUNTERS, WARMUP, PLAYER, DOCK_LIMIT, BUY_HOLD, CARD_HOLD, QUICK_HOLD, CHAIN_WINDOW, BOMBS, CLASSIC, CLASSIC_GUN, tierFor,
     NIGHTMARE, NIGHTMARE_NO_HIT, NIGHTMARE_ATTACKS, TOLD, nightmarePlan,
     stageOrder, planRound, classicPlan, EVENTS, BOSS_MODS, ROSTERS,
     ENEMIES, ENEMY_KINDS, BOSSES, ROUNDS, WEAPONS, WEAPON_IDS, MAX_WEAPONS, PASSIVES, PASSIVE_IDS, MAX_PASSIVES,

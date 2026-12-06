@@ -433,7 +433,15 @@ function handle(e) {
       // say what hit you, so a hit never feels random
       const icon = hitIcon(e.by, a);
       fx.float(`${icon} OUCH!`, a.player.x, a.player.y - 70, { color: '#ff6b81', size: 32, life: 1.1 });
-      if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: a.nightmare ? 'Beat a boss without a hit for ❤️' : a.classic ? 'High-five 👋 to heal' : 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
+      if (e.saved) {
+        // 🛟 (the Warm-up) that would have been your last heart: a lifebuoy catches you instead
+        rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 150, life: 0.6, max: 0.6, color: '125,255,176' });
+        fx.flare(a.player.x, a.player.y, 150, '125,255,176', { life: 0.25 });
+        fx.float('🛟 SAVED!', a.player.x, a.player.y - 120, { color: '#7dffb0', size: 44, life: 1.5 });
+        S.sfx('shield', a.player.x);
+        break;
+      }
+      if (e.hearts === 1) showBanner({ text: 'LAST HEART!', sub: a.safeRound() ? '🛟 You are safe in the Warm-up' : a.nightmare ? 'Beat a boss without a hit for ❤️' : a.classic ? 'High-five 👋 to heal' : 'High-five 👋 to heal · buy ❤️ with a key', icon: '💔', color: '#ff6b81', life: 2.2, y: FIELD.h * 0.3 });
       hud.broken.push({ i: a.hearts, t: 0 }); // the heart you lost breaks in the panel
       fx.burst(a.player.x, a.player.y, 10, ['#ff4d6d', '#ffd0d8'], { speed: 300 });
       fx.flare(a.player.x, a.player.y, 140, '255,70,100', { life: 0.22 });
@@ -445,6 +453,11 @@ function handle(e) {
       break;
     case 'flash':
       screenFx.flash = 1;
+      break;
+    case 'refill':
+      // 🛟 the Warm-up is over: every heart back (said on the ROUND CLEARED banner: the upgrade cards cover the field)
+      if (banner) banner.sub = '❤️ Every heart is back!';
+      else showBanner({ text: 'FULL HEARTS', sub: 'Every heart is back!', icon: '❤️', life: 2.4, color: '#7dffb0' });
       break;
     case 'shieldPop':
       rings.push({ x: a.player.x, y: a.player.y, r0: 30, r1: 120, life: 0.5, max: 0.5, color: '120,220,255' });

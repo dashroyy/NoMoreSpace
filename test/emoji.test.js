@@ -360,6 +360,49 @@ test('a hit gives you room: bullets around you vanish, enemies touching you are 
   assert.ok(main.includes('you have become stone'), 'the ascended ending');
 });
 
+test('🛟 nobody is knocked out in the Warm-up: the last heart is saved, and every heart comes back after it (not in Nightmare)', () => {
+  const lastHit = (opts, round) => {
+    const a = new R.Arena({ random: seeded(8), hero: 'knight', ...opts });
+    a.startRound(round);
+    a.hearts = 1;
+    a.clean = 40;
+    a.chain = 12;
+    a.player.inv = 0;
+    a.hurtPlayer('poo');
+    return a;
+  };
+  for (const opts of [{}, { classic: true }, { wide: true }]) {
+    const a = lastHit(opts, 0);
+    assert.ok(a.alive && a.hearts === 1 && a.phase !== 'dead', `still in the game (${JSON.stringify(opts)})`);
+    assert.ok(a.safeRound());
+    assert.ok(a.player.inv >= R.WARMUP.inv, 'a moment of safety');
+    assert.ok(a.noHitMult() === 1 && a.chain === 0, 'it still costs the multiplier and the streak');
+    const ev = a.drain();
+    assert.ok(ev.some((e) => e.type === 'hurt' && e.saved && e.hearts === 1) && !ev.some((e) => e.type === 'ko'));
+    // the hit before it still takes a heart, as ever
+    a.hearts = 3;
+    a.player.inv = 0;
+    a.hurtPlayer('poo');
+    assert.strictEqual(a.hearts, 2);
+    // and the Warm-up over, every heart is back
+    a.startBreak();
+    assert.strictEqual(a.hearts, a.maxHearts);
+    assert.ok(a.drain().some((e) => e.type === 'refill'));
+  }
+  // after the Warm-up it counts again; and Nightmare never had a safety net
+  for (const [opts, round] of [[{}, 1], [{ nightmare: true }, 0]]) {
+    const a = lastHit(opts, round);
+    assert.ok(!a.alive && a.hearts === 0 && !a.safeRound(), `knocked out (${JSON.stringify(opts)}, round ${round + 1})`);
+  }
+  const b = new R.Arena({ random: seeded(8), hero: 'knight' });
+  b.startRound(1);
+  b.hearts = 1;
+  b.startBreak();
+  assert.strictEqual(b.hearts, 1, 'no free hearts after the other rounds');
+  const game = fs.readFileSync(path.join(ROOT, 'public/js/emoji/game.js'), 'utf8');
+  assert.ok(game.includes("case 'refill'") && game.includes('SAVED!'), 'the game shows both');
+});
+
 test('the no-hit multiplier: points multiply the longer you go without losing a heart; a hit resets it, a shield saves it', () => {
   const a = new R.Arena({ random: seeded(12), hero: 'knight' });
   a.startRound(1);

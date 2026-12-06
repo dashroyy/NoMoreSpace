@@ -339,6 +339,12 @@ An eleventh stage (`ROUNDS[10]`), in Party's shuffled middle only, like Deep Div
   (3× health, score and loot).
 - **Health and healing:** heroes have one more heart than before (up to 8 with upgrades) and a longer moment of
   safety after a hit; every second 👋 high-five heals a heart.
+- **🛟 Nobody is knocked out in the Warm-up** (user: "people are dying too fast" ... "you shouldnt die"): in the first
+  round (every mode but Nightmare) a hit that would take your last heart is caught instead: **🛟 SAVED!**, a green
+  ring and 2.5 s of safety (it still costs your no-hit multiplier and your streak). When the Warm-up is over, every
+  heart comes back ("ROUND CLEARED · ❤️ Every heart is back!"). `R.WARMUP`, `arena.safeRound()`; the hurt event
+  carries `saved`, the break a `refill` event. Robots: nobody out in round 1 (it was rare for them anyway: people
+  get hit far more than robots), 5.4 of 8 ascend in Full.
 - **Upgrades sooner:** early levels need little XP, weapon cards come up more in the first rounds, and a level-up
   mid-fight deals a strip of quick-pick cards at the top: fly into one to take it (or they wait for the break).
 - **Quick shop:** hovering an item buys it in 0.2 s; prices are lower and coins drop more often.
