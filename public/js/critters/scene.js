@@ -1,10 +1,14 @@
 // Star Critters: the 3D world. A floating hex meadow in a sunset sky: your half of the field (front), the other
-// half for whoever you fight, your bench of eight pads, trees and rocks round the edge. Critters are Kenney's Cube
-// Pets (idle, walk, run, eat, dance and gesture animations), grown and haloed as they evolve.
+// half for whoever you fight, your bench of eight pads, trees and rocks round the edge. The critters are built in
+// code (creature.js / designs.js) and the effects are in fx.js; this file keeps them all on the table.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Creature } from './creature.js';
+import * as FX from './fx.js';
+import { bakeStatic } from './bake.js';
+import { SKIN } from './kit.js';
 
+export { FX };
 export const COLS = 7;
 export const ROWS = 8;
 const HX = 2; // a hex is 2 wide (pointy top), rows are 1.732 apart
@@ -22,9 +26,6 @@ let fieldRoot;
 let unitsRoot;
 let fxRoot;
 const loader = new GLTFLoader();
-const models = new Map(); // model name -> { scene, animations }
-const tiles = []; // field tiles: { mesh, c, r }
-const benchPads = [];
 let data = null;
 let labels = null;
 const listeners = { frame: new Set() };
@@ -78,11 +79,12 @@ export async function initScene(el, labelLayer, gameData) {
   fxRoot = new THREE.Group();
   root.add(fieldRoot, unitsRoot, fxRoot);
   scene.add(root);
+  FX.initFx(fxRoot, camera, renderer);
 
   await buildIsland();
   window.addEventListener('resize', resize);
   resize();
-  renderer.setAnimationLoop(frame);
+  renderer.setAnimationLoop(() => frame());
 }
 
 function gltf(url) {
@@ -104,7 +106,19 @@ async function buildIsland() {
     return g.scene;
   };
   [grass, bottom, water, treeA, treeB, trees, rockA, rockC, mountain, hills].forEach(prep);
-  // the field: 7 x 8 hexes; your half a touch brighter
+  // a fresher green than the tile's own, your half a touch brighter (one copy for each half, shared by its tiles)
+  const tinted = new Map();
+  const tint = (m, bright) => {
+    const key = `${m.uuid}|${bright}`;
+    let c = tinted.get(key);
+    if (!c) {
+      c = m.clone();
+      c.color.multiply(new THREE.Color(0.7, 1.0, 0.58)).multiplyScalar(bright ? 1.08 : 0.9);
+      tinted.set(key, c);
+    }
+    return c;
+  };
+  // the field: 7 x 8 hexes
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const t = grass.scene.clone(true);
@@ -112,14 +126,9 @@ async function buildIsland() {
       t.position.copy(p);
       t.scale.set(0.985, 0.5, 0.985);
       t.traverse((o) => {
-        if (o.isMesh) {
-          o.material = o.material.clone();
-          // a fresher green than the tile's own, your half a touch brighter
-          o.material.color.multiply(new THREE.Color(0.7, 1.0, 0.58)).multiplyScalar(r >= 4 ? 1.08 : 0.9);
-        }
+        if (o.isMesh) o.material = tint(o.material, r >= 4);
       });
       fieldRoot.add(t);
-      tiles.push({ mesh: t, c, r });
       // the rock under the island
       const b = bottom.scene.clone(true);
       b.position.set(p.x, -0.5, p.z);
@@ -173,19 +182,21 @@ async function buildIsland() {
   fieldRoot.add(h);
   // the bench: eight wooden pads in front of you
   const padGeo = new THREE.CylinderGeometry(0.9, 1, 0.3, 6);
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.8 });
   for (let i = 0; i < 8; i++) {
-    const pad = new THREE.Mesh(padGeo, new THREE.MeshStandardMaterial({ color: 0xc89a6a, roughness: 0.8 }));
+    const pad = new THREE.Mesh(padGeo, padMat);
     pad.position.copy(benchOf(i)).add(new THREE.Vector3(0, -0.1, 0));
     pad.rotation.y = Math.PI / 6;
     pad.receiveShadow = true;
     pad.castShadow = true;
     fieldRoot.add(pad);
-    benchPads.push(pad);
   }
   const plank = new THREE.Mesh(new THREE.BoxGeometry(17.4, 0.4, 2.6), new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.9 }));
   plank.position.set(0, -0.42, BENCH_Z);
   plank.receiveShadow = true;
   fieldRoot.add(plank);
+  // none of the island ever moves, so glue it into one mesh per material (a few dozen draw calls, not hundreds)
+  if (!/nobake/.test(location.search)) bakeStatic(fieldRoot);
   // clouds drifting round below the island
   for (let i = 0; i < 9; i++) {
     const c = (i % 2 ? cloudBig : cloudSmall).scene.clone(true);
@@ -224,6 +235,7 @@ function resize() {
   camera.fov = portrait ? 50 : 33;
   // two framings: the whole meadow and bench while shopping, closer in on the field for a fight
   views.shop = { pos: new THREE.Vector3(0, portrait ? 31 : 26, portrait ? 27 : 22.5), look: new THREE.Vector3(0, 0, portrait ? 3 : 2.6) };
+  views.dex = { pos: new THREE.Vector3(portrait ? 0 : 1.6, portrait ? 11 : 8.4, portrait ? 21 : 17.5), look: new THREE.Vector3(portrait ? 0 : 1.6, 0.8, portrait ? 0.4 : -0.1) };
   views.fight = { pos: new THREE.Vector3(0, portrait ? 27 : 21, portrait ? 22 : 17.5), look: new THREE.Vector3(0, 0, portrait ? 1.6 : 1.2) };
   const v = views[view];
   camPos.copy(v.pos);
@@ -256,227 +268,291 @@ export function fieldPos(c, r) {
 }
 
 // ---------------------------------------------------------------------------
-// Critters
+// Timers that run on the frame clock (so they behave when the tab is in the background too)
 // ---------------------------------------------------------------------------
-export async function loadPets(list) {
-  await Promise.all(
-    list.map(async (c) => {
-      if (models.has(c.model)) return;
-      const g = await gltf(`/assets/critters/pets/${c.model}.glb`);
-      g.scene.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-      });
-      // every pet is made about the same height
-      const box = new THREE.Box3().setFromObject(g.scene);
-      const size = box.getSize(new THREE.Vector3());
-      const s = 1.55 / Math.max(size.y, size.x * 0.8);
-      models.set(c.model, { scene: g.scene, animations: g.animations, scale: s, lift: -box.min.y * s });
-    }),
-  );
+let timers = [];
+export function later(sec, fn) {
+  timers.push({ t: sec, fn });
+}
+export function clearTimers() {
+  timers = [];
 }
 
-const STAR_SCALE = { 1: 1, 2: 1.22, 3: 1.42 };
+let shakeAmt = 0;
+export function shake(a = 0.3) {
+  shakeAmt = Math.max(shakeAmt, a);
+}
+
+// ---------------------------------------------------------------------------
+// Critters
+// ---------------------------------------------------------------------------
+const easeIn = (t) => t * t;
+const _p = new THREE.Vector3();
 
 export class Actor {
   constructor(critter, star = 1, { label = true } = {}) {
     this.critter = critter;
     this.star = star;
-    const m = models.get(critter.model);
+    this.creature = new Creature(critter.id, star);
+    this.creature.glowColor.set(TYPE_COLORS[critter.type]); // its powers glow in its own colour
     this.group = new THREE.Group();
     this.body = new THREE.Group();
-    this.model = SkeletonUtils.clone(m.scene);
-    this.model.scale.setScalar(m.scale);
-    this.model.position.y = m.lift;
-    // each critter has its own materials, so an evolved one can glow without the others
-    this.mats = [];
-    this.model.traverse((o) => {
-      if (o.isMesh) {
-        o.material = o.material.clone();
-        this.mats.push(o.material);
-      }
-    });
-    this.body.add(this.model);
+    this.body.add(this.creature.holder);
     this.group.add(this.body);
-    this.mixer = new THREE.AnimationMixer(this.model);
-    this.actions = {};
-    for (const clip of m.animations) this.actions[clip.name] = this.mixer.clipAction(clip);
-    this.current = null;
-    this.play('idle');
-    // a coloured disc under it for its element, and a halo once it evolves
-    this.disc = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), new THREE.MeshBasicMaterial({ color: TYPE_COLORS[critter.type], transparent: true, opacity: 0.55 }));
+    this.pos = new THREE.Vector3();
+    this.target = null;
+    this.moving = false;
+    this.facing = 0;
+    this.faceY = 0;
+    this.spinY = 0;
+    this.evolving = 0;
+    this.dead = false;
+    this.dying = null;
+    this.burning = 0;
+    this.rallied = 0;
+    this.shieldMesh = null;
+    this.fireCb = null;
+    this.t = Math.random() * 10;
+    // a coloured disc under it for its element, and a ring once it evolves
+    this.disc = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: TYPE_COLORS[critter.type], transparent: true, opacity: 0.5, depthWrite: false }));
     this.disc.rotation.x = -Math.PI / 2;
     this.disc.position.y = 0.02;
     this.group.add(this.disc);
-    this.halo = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.halo = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 8, 48), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.halo.rotation.x = -Math.PI / 2;
     this.halo.position.y = 0.06;
     this.group.add(this.halo);
-    // evolved looks: a soft aura behind it (⭐⭐), and a floating crown with sparkles circling (⭐⭐⭐)
-    this.aura = new THREE.Mesh(new THREE.SphereGeometry(0.85, 20, 14), new THREE.MeshBasicMaterial({ color: TYPE_COLORS[critter.type], transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.aura.position.y = 0.6;
-    this.body.add(this.aura);
-    this.crown = new THREE.Group();
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffa800, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.14, 12, 1, true), gold);
-    this.crown.add(band);
-    for (let i = 0; i < 5; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), gold);
-      const a = (i / 5) * Math.PI * 2;
-      spike.position.set(Math.cos(a) * 0.27, 0.14, Math.sin(a) * 0.27);
-      this.crown.add(spike);
-    }
-    this.crown.position.y = 1.45;
-    this.body.add(this.crown);
-    this.sparkles = [];
-    for (let i = 0; i < 4; i++) {
-      const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xfff2a8 }));
-      this.body.add(sp);
-      this.sparkles.push(sp);
-    }
-    this.evolving = 0;
-    this.setStar(star);
-    this.pos = new THREE.Vector3();
-    this.target = null;
-    this.hop = 0;
-    this.flash = 0;
-    this.dead = false;
-    this.facing = 0;
+    this.creature.onFire = (kind, a) => this.fireCb && this.fireCb(kind, a);
+    this.creature.onStep = (c, heavy) => {
+      this.group.getWorldPosition(_p);
+      FX.dust(_p, heavy ? 6 : 3, critter.type === 'rock' ? 0xc9b79a : 0xe8dcc0);
+      if (heavy) shake(0.06);
+    };
+    this.creature.onImpact = (kind) => {
+      this.group.getWorldPosition(_p);
+      if (kind === 'slam') {
+        _p.add(new THREE.Vector3(Math.sin(this.faceY), 0, Math.cos(this.faceY)).multiplyScalar(0.8));
+        FX.dust(_p, 8);
+        shake(0.14);
+      } else if (kind === 'land') {
+        FX.dust(_p, 6);
+        FX.ring(_p, TYPE_COLORS[critter.type], 2.0, 0.4);
+      }
+    };
     this.label = label ? makeLabel(critter, star) : null;
+    this.styleRings();
     unitsRoot.add(this.group);
     actors.add(this);
   }
 
+  get height() {
+    return this.creature.height;
+  }
+
+  styleRings() {
+    const r = Math.max(0.55, this.creature.radius * 1.08);
+    this.disc.scale.setScalar(r);
+    this.halo.visible = this.star > 1;
+    this.halo.material.color.set(this.star === 3 ? 0xffd23f : 0xdfe8ff);
+    this.halo.scale.setScalar(r * 1.18);
+  }
+
   setStar(star) {
     this.star = star;
-    this.body.scale.setScalar(STAR_SCALE[star] || 1);
-    this.halo.visible = star > 1;
-    this.halo.material.color.set(star === 3 ? 0xffd23f : 0xdfe8ff);
-    this.halo.scale.setScalar(STAR_SCALE[star] || 1);
-    this.aura.visible = star > 1;
-    this.aura.material.opacity = star === 3 ? 0.26 : 0.16;
-    this.crown.visible = star === 3;
-    for (const sp of this.sparkles) sp.visible = star === 3;
-    // evolved critters glow in their element's colour (gold-tinged at the top)
-    const glow = new THREE.Color(star === 3 ? 0xffc23a : TYPE_COLORS[this.critter.type]);
-    for (const m of this.mats) {
-      m.emissive = glow;
-      m.emissiveIntensity = star === 3 ? 0.28 : star === 2 ? 0.16 : 0;
-    }
+    this.creature.setStage(star);
+    this.styleRings();
     if (this.label) this.label.querySelector('.stars').textContent = '★'.repeat(star);
   }
 
   // the evolution: it glows white and spins, swells, then bursts into its new form
   evolveTo(star) {
-    this.evolving = 1.3;
+    this.evolving = 1.35;
     this.evolveStar = star;
-    this.play('dance', { speed: 2 });
+    this.evolveFrom = this.star;
+    this.creature.setMood('');
   }
 
-  play(name, { once = false, fade = 0.15, speed = 1 } = {}) {
-    const a = this.actions[name];
-    if (!a) return;
-    if (this.current === a && !once) return;
-    a.reset();
-    a.setEffectiveTimeScale(speed);
-    a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
-    a.clampWhenFinished = once;
-    if (this.current && this.current !== a) a.crossFadeFrom(this.current, fade, false);
-    a.play();
-    this.current = a;
-    if (once) {
-      clearTimeout(this.backT);
-      this.backT = setTimeout(() => !this.dead && this.play(this.moving ? 'walk' : 'idle'), (a.getClip().duration / speed) * 1000);
-    }
+  // compatibility with the old clip names
+  play(name) {
+    const c = this.creature;
+    if (name === 'dance') c.setMood('happy');
+    else if (name === 'gesture-negative') c.setMood('sad');
+    else if (name === 'idle') c.setMood('');
+    else if (name === 'gesture-positive') c.pop();
   }
 
   place(v, { jump = false } = {}) {
     this.pos.copy(v);
     this.group.position.copy(v);
     this.target = null;
-    if (jump) this.hop = 1;
+    if (jump) this.creature.pop();
   }
 
   moveTo(v, secs = 0.4) {
     this.target = { from: this.group.position.clone(), to: v.clone(), t: 0, dur: secs };
     this.moving = true;
-    this.play('walk', { speed: 1.4 });
+    this.creature.startMove(secs);
+  }
+
+  // a jump to a new spot (a leap): up and over, landing with a thump
+  leapTo(v, secs = 0.5) {
+    this.target = { from: this.group.position.clone(), to: v.clone(), t: 0, dur: secs, leap: true };
+    this.moving = true;
+    this.creature.startMove(secs);
   }
 
   face(v) {
-    const d = v.clone().sub(this.group.position);
-    if (d.lengthSq() < 0.001) return;
-    this.facing = Math.atan2(d.x, d.z);
+    const dx = v.x - this.group.position.x;
+    const dz = v.z - this.group.position.z;
+    if (dx * dx + dz * dz < 0.001) return;
+    this.facing = Math.atan2(dx, dz);
+  }
+
+  // attack something: turn, play the move, and (at the moment it lets go) call fireCb
+  attack(targetPos, ranged) {
+    this.face(targetPos);
+    this.faceY = this.facing; // snap round: no time to turn in a fight
+    return this.creature.attack(null, { ranged });
+  }
+
+  cast() {
+    return this.creature.cast();
+  }
+
+  hit(fromPos) {
+    const c = this.creature;
+    if (fromPos) {
+      const dx = this.group.position.x - fromPos.x;
+      const dz = this.group.position.z - fromPos.z;
+      const cs = Math.cos(-this.faceY);
+      const sn = Math.sin(-this.faceY);
+      c.hit(dx * cs + dz * sn, -dx * sn + dz * cs);
+    } else c.hit();
+  }
+
+  stun(sec) {
+    this.creature.setStun(sec);
+  }
+  burn(sec) {
+    this.burning = sec;
+  }
+  rally(sec) {
+    this.rallied = sec;
+  }
+  setShield(on) {
+    if (on && !this.shieldMesh) {
+      this.shieldMesh = FX.makeShield(Math.max(0.8, this.creature.radius * 1.15), 0x7fd8ff);
+      this.shieldMesh.position.y = this.height * 0.5;
+      this.group.add(this.shieldMesh);
+    } else if (!on && this.shieldMesh) {
+      this.group.remove(this.shieldMesh);
+      this.shieldMesh.material.dispose();
+      this.shieldMesh = null;
+      this.group.getWorldPosition(_p);
+      FX.ring(_p, 0x7fd8ff, 1.8, 0.35);
+    }
   }
 
   update(dt) {
-    this.mixer.update(dt);
+    this.t += dt;
+    const c = this.creature;
     if (this.target) {
       const tg = this.target;
       tg.t += dt;
       const k = Math.min(1, tg.t / tg.dur);
-      this.group.position.lerpVectors(tg.from, tg.to, k);
-      this.group.position.y = Math.sin(k * Math.PI) * 0.25;
+      this.group.position.lerpVectors(tg.from, tg.to, tg.leap ? easeInOutQ(k) : k);
+      this.group.position.y = tg.leap ? Math.sin(k * Math.PI) * 2.4 : 0;
       this.face(tg.to);
       if (k >= 1) {
         this.target = null;
         this.moving = false;
         this.group.position.y = 0;
-        if (!this.dead) this.play('idle');
+        c.stopMove();
+        if (tg.leap) c.onImpact && c.onImpact('land');
       }
-    }
-    if (this.hop > 0) {
-      this.hop = Math.max(0, this.hop - dt * 3);
-      this.body.position.y = Math.sin((1 - this.hop) * Math.PI) * 0.8;
     }
     // turn smoothly towards where it faces
-    let dr = this.facing - this.body.rotation.y;
+    let dr = this.facing - this.faceY;
     dr = Math.atan2(Math.sin(dr), Math.cos(dr));
-    this.body.rotation.y += dr * Math.min(1, dt * 10);
-    if (this.flash > 0) {
-      this.flash -= dt;
-      const s = (STAR_SCALE[this.star] || 1) * (1 + Math.max(0, this.flash) * 0.6);
-      this.body.scale.set(s, (STAR_SCALE[this.star] || 1) * (1 - Math.max(0, this.flash) * 0.4), s);
-    }
+    this.faceY += dr * Math.min(1, dt * 12);
+    this.body.rotation.y = this.faceY + this.spinY;
+    c.update(dt);
+
+    if (this.evolving > 0) this.evolveStep(dt);
+    if (this.dying) this.dieStep(dt);
+    this.statusStep(dt);
+
+    // the rings under it
     this.halo.rotation.z += dt * (this.star === 3 ? 2 : 1);
-    if (this.star === 3) {
-      this.crown.rotation.y += dt * 1.5;
-      this.crown.position.y = 1.45 + Math.sin(performance.now() / 400) * 0.05;
-      this.sparkles.forEach((sp, i) => {
-        const a = performance.now() / 700 + (i / 4) * Math.PI * 2;
-        sp.position.set(Math.cos(a) * 0.8, 0.5 + Math.sin(a * 2) * 0.3, Math.sin(a) * 0.8);
-        sp.rotation.y += dt * 4;
-      });
-    }
-    if (this.aura.visible) this.aura.scale.setScalar(1 + Math.sin(performance.now() / 300) * 0.06);
-    if (this.evolving > 0) {
-      this.evolving -= dt;
-      const k = 1 - this.evolving / 1.3;
-      const from = STAR_SCALE[this.evolveStar - 1] || 1;
-      const to = STAR_SCALE[this.evolveStar] || 1;
-      // pulsing white light, faster and faster
-      const pulse = 0.5 + 0.5 * Math.sin(k * k * 60);
-      for (const m of this.mats) {
-        m.emissive = new THREE.Color(0xffffff);
-        m.emissiveIntensity = 0.4 + pulse * 0.8;
-      }
-      this.body.rotation.y += dt * (6 + k * 18);
-      this.body.scale.setScalar(from + (to - from) * k + Math.sin(k * Math.PI) * 0.35);
-      this.body.position.y = Math.sin(k * Math.PI) * 0.9;
-      if (this.evolving <= 0) {
-        this.body.position.y = 0;
-        this.setStar(this.evolveStar);
-        ring(this.group.position, this.evolveStar === 3 ? 0xffd23f : 0xffffff, 3.5);
-        puff(this.group.position, this.evolveStar === 3 ? 0xffd23f : TYPE_COLORS[this.critter.type], 30, { speed: 5, up: 5, size: 0.14 });
-        this.play('dance', { once: true });
-      }
+    if (this.shieldMesh) this.shieldMesh.userData.tick(this.t);
+  }
+
+  evolveStep(dt) {
+    const c = this.creature;
+    this.evolving -= dt;
+    const k = 1 - Math.max(0, this.evolving) / 1.35;
+    const col = this.evolveStar === 3 ? 0xffd23f : TYPE_COLORS[this.critter.type];
+    c.setGlow(0xffffff, 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(k * k * 70)));
+    this.spinY += dt * (5 + k * 22);
+    this.body.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.3);
+    this.body.position.y = Math.sin(Math.min(1, k * 1.1) * Math.PI) * 0.9;
+    this.group.getWorldPosition(_p);
+    FX.evolveSwirl(_p, col, k);
+    if (this.evolving <= 0) {
+      this.spinY = 0;
+      this.body.scale.setScalar(1);
+      this.body.position.y = 0;
+      c.setGlow(null, 0);
+      this.setStar(this.evolveStar);
+      c.pop();
+      c.kick(3);
+      FX.evolveBurst(_p, col, this.evolveStar === 3);
+      shake(this.evolveStar === 3 ? 0.35 : 0.2);
     }
   }
 
-  hit() {
-    this.flash = 0.18;
+  statusStep(dt) {
+    const c = this.creature;
+    this.group.getWorldPosition(_p);
+    // an element's own sparkle, stronger for evolved critters
+    const rate = [1.0, 2.6, 5.5][this.star - 1] || 1;
+    if (!this.dying) FX.aura(this.critter.type, _p, c.radius, rate * dt);
+    if (this.burning > 0) {
+      this.burning -= dt;
+      _p.y += 0.5;
+      FX.emit(_p, { n: 1, life: [0.35, 0.6], size: [0.36, 0.06], color: [0xffb52e, 0xd9301a], frame: FX.FR.flame, radius: c.radius * 0.6, flat: true, vel: [0, 1.3, 0], alpha: 0.98, rotRandom: false });
+      if (Math.random() < 0.3) FX.emit(_p, { n: 1, life: [0.6, 0.9], size: [0.2, 0.5], color: [0x553322, 0x222222], frame: FX.FR.smoke, vel: [0, 1.2, 0], alpha: 0.4, radius: 0.3 });
+    }
+    if (this.rallied > 0) {
+      this.rallied -= dt;
+      if (Math.random() < 0.18) FX.emit(_p, { add: true, n: 1, life: [0.6, 0.9], size: [0.18, 0.1], color: [0xffe680, 0xffb52e], frame: FX.FR.star, radius: c.radius * 0.7, flat: true, lift: 0.3, vel: [0, 1, 0], alpha: 1, spin: [-3, 3] });
+    }
+    if (c.stun > 0 && Math.random() < 0.05) FX.emit(_p, { add: true, n: 1, life: 0.5, size: [0.2, 0.05], color: 0xfff3a0, frame: FX.FR.spark, radius: 0.3, lift: this.height, alpha: 1 });
+  }
+
+  die() {
+    if (this.dead) return;
+    this.dead = true;
+    this.label?.remove();
+    this.label = null;
+    this.setShield(false);
+    this.dying = { t: 0 };
+    this.creature.flash = 1;
+    this.creature.setMood('');
+    this.group.getWorldPosition(_p);
+    const th = FX.THEME[this.critter.type];
+    FX.hitFx(this.critter.type, _p, 1.2);
+    FX.emit(_p, { add: true, n: 1, life: 1.1, size: [0.5, 0.5], color: [th.c2, 0xffffff], frame: FX.FR.star, vel: [0, 2.2, 0], lift: this.height, alpha: 1, spin: 4 });
+  }
+
+  dieStep(dt) {
+    const d = this.dying;
+    d.t += dt;
+    const k = Math.min(1, d.t / 0.55);
+    this.body.scale.setScalar(Math.max(0.001, 1 - easeIn(k)));
+    this.spinY += dt * (10 + k * 22);
+    this.body.position.y = Math.sin(k * Math.PI * 0.5) * 1.1;
+    if (k >= 1) this.remove();
   }
 
   remove() {
@@ -484,28 +560,15 @@ export class Actor {
     actors.delete(this);
     unitsRoot.remove(this.group);
     this.label?.remove();
-    clearTimeout(this.backT);
-  }
-
-  die() {
-    this.dead = true;
-    this.label?.remove();
-    this.label = null;
-    const g = this.group;
-    const t0 = performance.now();
-    const spin = () => {
-      const k = (performance.now() - t0) / 450;
-      g.scale.setScalar(Math.max(0.001, 1 - k));
-      g.rotation.y += 0.3;
-      g.position.y = k * 1.2;
-      if (k < 1) requestAnimationFrame(spin);
-      else this.remove();
-    };
-    puff(g.position.clone(), TYPE_COLORS[this.critter.type]);
-    spin();
+    this.creature.dispose();
+    for (const m of [this.disc, this.halo]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
   }
 }
 const actors = new Set();
+const easeInOutQ = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 function makeLabel(critter, star) {
   const el = document.createElement('div');
@@ -525,7 +588,11 @@ export function setBars(actor, { hp, maxHp, shield = 0, mana = null, maxMana = 1
   el.querySelector('.hp b').style.left = `${Math.max(0, (hp / total) * 100)}%`;
   const m = el.querySelector('.mana');
   m.style.display = mana == null ? 'none' : '';
-  if (mana != null) m.querySelector('i').style.width = `${Math.min(100, (mana / maxMana) * 100)}%`;
+  if (mana != null) {
+    m.querySelector('i').style.width = `${Math.min(100, (mana / maxMana) * 100)}%`;
+    m.classList.toggle('full', mana >= maxMana * 0.92);
+  }
+  actor.setShield(shield > 0);
 }
 
 // the little item icons over a critter
@@ -543,37 +610,14 @@ export function setSide(actor, enemy) {
 }
 
 // ---------------------------------------------------------------------------
-// Effects
+// Effects (the real ones are in fx.js; these are the short names the game uses)
 // ---------------------------------------------------------------------------
-const flying = new Set();
-
-// a little glowing ball from one place to another (a shooter's shot, a power)
-export function shoot(from, to, color, { size = 0.16, secs = 0.25, arc = 0.6, icon = null } = {}) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(size, 10, 8), new THREE.MeshBasicMaterial({ color }));
-  m.position.copy(from).add(new THREE.Vector3(0, 0.8, 0));
-  fxRoot.add(m);
-  flying.add({ m, from: m.position.clone(), to: to.clone().add(new THREE.Vector3(0, 0.7, 0)), t: 0, secs, arc });
-  void icon;
-}
-
-const puffs = new Set();
 export function puff(at, color = 0xffffff, n = 14, { speed = 3, size = 0.12, up = 2 } = {}) {
-  for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(size * (0.6 + Math.random() * 0.8), 0), new THREE.MeshBasicMaterial({ color, transparent: true }));
-    m.position.copy(at).add(new THREE.Vector3(0, 0.6, 0));
-    const a = Math.random() * Math.PI * 2;
-    const v = new THREE.Vector3(Math.cos(a) * speed * Math.random(), up * (0.5 + Math.random()), Math.sin(a) * speed * Math.random());
-    fxRoot.add(m);
-    puffs.add({ m, v, life: 0.7, max: 0.7 });
-  }
+  FX.emit(at.clone().add(new THREE.Vector3(0, 0.6, 0)), { add: true, n, life: [0.4, 0.8], size: [size * 3, size], color: [color, 0xffffff], frame: FX.FR.dot, speed: [speed * 0.3, speed], dir: 'sphere', vel: [0, up * 0.4, 0], grav: 3, drag: 1, alpha: 1 });
 }
 
 export function ring(at, color = 0xffffff, radius = 2.5) {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.45, 32), new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.copy(at).add(new THREE.Vector3(0, 0.1, 0));
-  fxRoot.add(m);
-  puffs.add({ m, ring: radius, life: 0.5, max: 0.5 });
+  FX.ring(at, color, radius, 0.5);
 }
 
 // a hex lit up (where a dragged critter would land)
@@ -627,7 +671,7 @@ export function actorAt(clientX, clientY, list) {
   let best = null;
   let bd = 46;
   for (const a of list) {
-    const s = screenOf(a.group.position.clone().add(new THREE.Vector3(0, 0.6, 0)));
+    const s = screenOf(a.group.position.clone().add(new THREE.Vector3(0, a.height * 0.5, 0)));
     const d = Math.hypot(s.x - clientX, s.y - clientY);
     if (d < bd) {
       bd = d;
@@ -644,40 +688,25 @@ export function onFrame(fn) {
   listeners.frame.add(fn);
 }
 
-function frame() {
-  const dt = Math.min(0.05, clock.getDelta());
+function frame(dtOverride = null, doRender = true) {
+  const dt = dtOverride != null ? dtOverride : Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
   for (const fn of listeners.frame) fn(dt, t);
+  if (timers.length) {
+    const due = [];
+    for (const tm of timers) tm.t -= dt;
+    timers = timers.filter((tm) => (tm.t <= 0 ? (due.push(tm), false) : true));
+    for (const tm of due) {
+      try {
+        tm.fn();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  }
   for (const a of actors) a.update(dt);
-  for (const f of flying) {
-    f.t += dt;
-    const k = Math.min(1, f.t / f.secs);
-    f.m.position.lerpVectors(f.from, f.to, k);
-    f.m.position.y += Math.sin(k * Math.PI) * f.arc;
-    if (k >= 1) {
-      fxRoot.remove(f.m);
-      f.m.geometry.dispose();
-      flying.delete(f);
-    }
-  }
-  for (const p of puffs) {
-    p.life -= dt;
-    const k = 1 - p.life / p.max;
-    if (p.ring) {
-      p.m.scale.setScalar(1 + k * p.ring * 4);
-      p.m.material.opacity = 1 - k;
-    } else {
-      p.v.y -= 6 * dt;
-      p.m.position.addScaledVector(p.v, dt);
-      p.m.material.opacity = Math.max(0, p.life / p.max);
-      p.m.rotation.x += dt * 4;
-    }
-    if (p.life <= 0) {
-      fxRoot.remove(p.m);
-      p.m.geometry.dispose();
-      puffs.delete(p);
-    }
-  }
+  FX.ambient(dt);
+  FX.updateFx(dt);
   for (const c of clouds) {
     const d = c.userData.drift;
     d.a += d.s * dt;
@@ -687,7 +716,7 @@ function frame() {
   // labels follow their critters
   for (const a of actors) {
     if (!a.label) continue;
-    const s = screenOf(a.group.position.clone().add(new THREE.Vector3(0, 1.45 * (STAR_SCALE[a.star] || 1) + a.body.position.y, 0)));
+    const s = screenOf(a.group.position.clone().add(new THREE.Vector3(0, a.height + 0.12 + a.body.position.y, 0)));
     a.label.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
   }
   // the camera glides between its framings
@@ -697,78 +726,218 @@ function frame() {
     camPos.lerp(v.pos, k);
     camLook.lerp(v.look, k);
     camera.position.copy(camPos);
+    if (shakeAmt > 0.002) {
+      camera.position.x += (Math.random() - 0.5) * shakeAmt;
+      camera.position.y += (Math.random() - 0.5) * shakeAmt;
+      shakeAmt *= Math.exp(-dt * 7);
+    }
     camera.lookAt(camLook);
   }
-  renderer.render(scene, camera);
+  if (doRender) renderer.render(scene, camera);
 }
 
 // ---------------------------------------------------------------------------
-// Portraits for the shop cards: each critter drawn once, in its idle pose
+// Portraits: each critter drawn once (per evolution stage), in its idle pose
 // ---------------------------------------------------------------------------
 const portraits = new Map();
-export function portrait(critter) {
-  if (portraits.has(critter.id)) return portraits.get(critter.id);
-  const size = 160;
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  r.setSize(size, size);
-  r.outputColorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Scene();
-  s.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.6));
-  const d = new THREE.DirectionalLight(0xffffff, 2);
-  d.position.set(2, 4, 5);
-  s.add(d);
-  const m = models.get(critter.model);
-  const o = SkeletonUtils.clone(m.scene);
-  o.scale.setScalar(m.scale);
-  o.position.y = m.lift - 0.55;
-  o.rotation.y = -0.5;
-  s.add(o);
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
-  cam.position.set(0, 0.55, 2.7);
-  cam.lookAt(0, 0.02, 0);
-  r.render(s, cam);
+let pr = null; // { renderer, scene, cam }
+function portraitRig() {
+  if (pr) return pr;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(160, 160);
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xfff1e0, 0x8877aa, 1.5));
+  const d = new THREE.DirectionalLight(0xfff0d6, 2.2);
+  d.position.set(2.5, 4, 5);
+  sc.add(d);
+  const rim = new THREE.DirectionalLight(0xb9a6ff, 0.7);
+  rim.position.set(-3, 2, -4);
+  sc.add(rim);
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  pr = { renderer, scene: sc, cam };
+  return pr;
+}
+
+// the box (in pixels) round everything that was drawn on a transparent canvas, or null if nothing was
+function alphaBox(canvas) {
+  const S = canvas.width;
+  const t = document.createElement('canvas');
+  t.width = t.height = S;
+  const g = t.getContext('2d', { willReadFrequently: true });
+  g.drawImage(canvas, 0, 0);
+  const d = g.getImageData(0, 0, S, S).data;
+  let x0 = S;
+  let y0 = S;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (d[(y * S + x) * 4 + 3] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  return x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+}
+
+export function portrait(critter, stage = 1) {
+  const key = `${critter.id}:${stage}`;
+  if (portraits.has(key)) return portraits.get(key);
+  const { renderer: r, scene: sc, cam } = portraitRig();
+  const c = new Creature(critter.id, stage);
+  c.holder.rotation.y = -0.55;
+  for (let i = 0; i < 4; i++) c.update(0.016);
+  sc.add(c.holder);
+  // frame it: the whole critter, a little above centre...
+  const h = c.height;
+  const w = c.radius * 2;
+  const dist = (Math.max(h * 1.06, w * 0.95) / 2) / Math.tan((cam.fov * Math.PI) / 360) + c.radius * 0.6;
+  cam.position.set(0, h * 0.5 + h * 0.3, dist);
+  cam.lookAt(0, h * 0.46, 0);
+  // ...then look at where the body really is in that picture (the things that circle it do not count) and zoom to
+  // fill the card, so a long wolf or a small fish is as big on its card as a round chick
+  for (const b of c.rig.orbit || []) b.obj.visible = false;
+  r.render(sc, cam);
+  const box = alphaBox(r.domElement);
+  for (const b of c.rig.orbit || []) b.obj.visible = true;
+  if (box) {
+    const S = r.domElement.width;
+    const half = Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + S * 0.06;
+    cam.setViewOffset(S, S, (box.x0 + box.x1) / 2 - half, (box.y0 + box.y1) / 2 - half, half * 2, half * 2);
+  }
+  r.render(sc, cam);
+  cam.clearViewOffset();
   const url = r.domElement.toDataURL('image/png');
-  r.dispose();
-  r.forceContextLoss?.();
-  portraits.set(critter.id, url);
+  sc.remove(c.holder);
+  c.dispose();
+  portraits.set(key, url);
   return url;
 }
 
-export function makeAllPortraits(list) {
-  // one renderer for all of them (browsers limit how many WebGL canvases may exist)
-  const size = 160;
-  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  r.setSize(size, size);
-  r.outputColorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Scene();
-  s.add(new THREE.HemisphereLight(0xffffff, 0x8877aa, 1.6));
-  const d = new THREE.DirectionalLight(0xffffff, 2);
-  d.position.set(2, 4, 5);
-  s.add(d);
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
-  cam.position.set(0, 0.55, 2.7);
-  cam.lookAt(0, 0.02, 0);
-  for (const c of list) {
-    const m = models.get(c.model);
-    const o = SkeletonUtils.clone(m.scene);
-    o.scale.setScalar(m.scale);
-    o.position.y = m.lift - 0.55;
-    o.rotation.y = -0.5;
-    s.add(o);
-    r.render(s, cam);
-    portraits.set(c.id, r.domElement.toDataURL('image/png'));
-    s.remove(o);
-  }
-  r.dispose();
-  r.forceContextLoss?.();
+export function makeAllPortraits(list, stage = 1) {
+  for (const c of list) portrait(c, stage);
 }
 
-export { THREE, data as sceneData, camera, viewShift };
+export { THREE, data as sceneData, camera, viewShift, Creature };
 
 // tests (and recording the trailer) can draw frames by hand when the page is hidden: /critters?test
 if (new URLSearchParams(location.search).has('test')) {
   window.__critters = {
     frame: () => frame(),
+    // run the clock by hand: exactly `secs` seconds in steps of dt, drawing only the last frame
+    step(secs, dt = 1 / 60) {
+      const n = Math.max(1, Math.round(secs / dt));
+      for (let i = 0; i < n; i++) frame(dt, i === n - 1);
+    },
+    // a contact sheet of every critter (at a stage) to look at
+    sheet(stage = 1, ids = null, cols = 8, size = 150) {
+      document.getElementById('sheet')?.remove();
+      const box = document.createElement('div');
+      box.id = 'sheet';
+      box.style.cssText = `position:fixed;inset:0;z-index:99;background:#fff7e8;display:grid;grid-template-columns:repeat(${cols},1fr);gap:2px;padding:6px;align-content:start;font:700 12px sans-serif;overflow:auto`;
+      for (const c of (data.critters || []).filter((x) => !ids || ids.includes(x.id))) {
+        const d = document.createElement('div');
+        d.style.cssText = 'text-align:center';
+        d.innerHTML = `<img src="${portrait(c, stage)}" width=${size} height=${size}><br>${c.evo ? c.evo[stage - 1] : c.name}`;
+        box.append(d);
+      }
+      document.body.append(box);
+      return box.children.length;
+    },
+    // a filmstrip of an animation: [id, stage, anim, frames, seconds]
+    film(id, stage = 1, anim = 'attack', n = 8, secs = 0.6, size = 140) {
+      const { renderer: r, scene: sc, cam } = portraitRig();
+      const c = new Creature(id, stage);
+      c.holder.rotation.y = -0.55;
+      for (let i = 0; i < 3; i++) c.update(0.016);
+      sc.add(c.holder);
+      const h = c.height;
+      const dist = (Math.max(h * 1.35, c.radius * 2.6) / 2) / Math.tan((cam.fov * Math.PI) / 360) + c.radius;
+      cam.position.set(0, h * 0.6, dist);
+      cam.lookAt(0, h * 0.45, 0);
+      if (anim === 'attack') c.attack(null, { ranged: false });
+      if (anim === 'spit') c.attack('spit', { ranged: true });
+      if (anim === 'cast') c.cast();
+      if (anim === 'hit') c.hit(0.3, -1);
+      if (anim === 'walk') c.startMove(0.42);
+      if (anim === 'dance') c.setMood('happy');
+      if (anim === 'sad') c.setMood('sad');
+      if (anim === 'stun') c.setStun(5);
+      if (anim === 'pop') c.pop();
+      if (anim === 'taunt') c.taunt();
+      const urls = [];
+      const dt = secs / n;
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 4; k++) c.update(dt / 4);
+        r.render(sc, cam);
+        urls.push(r.domElement.toDataURL('image/png'));
+      }
+      sc.remove(c.holder);
+      c.dispose();
+      document.getElementById('sheet')?.remove();
+      const box = document.createElement('div');
+      box.id = 'sheet';
+      box.style.cssText = `position:fixed;inset:0;z-index:99;background:#fff7e8;display:grid;grid-template-columns:repeat(${Math.min(n, 8)},1fr);gap:2px;padding:6px;align-content:start;font:700 12px sans-serif`;
+      urls.forEach((u, i) => {
+        const d = document.createElement('div');
+        d.style.cssText = 'text-align:center';
+        d.innerHTML = `<img src="${u}" width=${size * 1.5} height=${size * 1.5}><br>${(i * dt).toFixed(2)}s`;
+        box.append(d);
+      });
+      document.body.append(box);
+      return urls.length;
+    },
+    closeSheet: () => document.getElementById('sheet')?.remove(),
+    // species down the side, the three stages across
+    sheet3(ids, size = 250, cols = 3) {
+      document.getElementById('sheet')?.remove();
+      const box = document.createElement('div');
+      box.id = 'sheet';
+      box.style.cssText = `position:fixed;inset:0;z-index:99;background:#fff7e8;display:grid;grid-template-columns:repeat(${cols},1fr);gap:0;padding:2px;align-content:start;font:700 11px sans-serif;overflow:auto`;
+      for (const id of ids) for (const st of [1, 2, 3]) {
+        const c = data.byId[id];
+        const d = document.createElement('div');
+        d.style.cssText = 'text-align:center';
+        d.innerHTML = `<img src="${portrait(c, st)}" width=${size} height=${size}><br>${c.evo[st - 1]}`;
+        box.append(d);
+      }
+      document.body.append(box);
+      return box.children.length;
+    },
+    // put critters on the real field to judge size and look: [[id, stage, col, row], ...]
+    lineup(list, face = 0) {
+      for (const a of [...actors]) a.remove();
+      const out = [];
+      for (const [id, stage, c, r] of list) {
+        const crit = data.byId[id];
+        const a = new Actor(crit, stage, { label: false });
+        a.place(worldOf(c, r), { jump: false });
+        a.facing = face;
+        a.faceY = face;
+        out.push(a);
+      }
+      return out.length;
+    },
+    // park the camera anywhere (to look closely at an effect)
+    cam(px, py, pz, lx, ly, lz) {
+      views.test = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) };
+      view = 'test';
+      camPos.copy(views.test.pos);
+      camLook.copy(views.test.look);
+    },
+    actors: () => [...actors],
+    // what the last frame cost the graphics card: draw calls, triangles
+    info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries }),
+    // critters built from now on are baked into a few skinned meshes (true) or left as dozens of plain ones (false)
+    skin: (on) => (SKIN.on = !!on),
+    view: (name) => setView(name),
     // where a field hex (your half: r 0-3) or a bench pad is on screen
     at: (where) => screenOf((where.bench != null ? benchOf(where.bench) : worldOf(where.c, where.r + 4)).clone().add(new THREE.Vector3(0, 0.6, 0))),
     run(secs) {

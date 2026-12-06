@@ -13,10 +13,9 @@ const { CrittersGame } = require('../server/critters/engine');
 
 const ROOT = path.join(__dirname, '..');
 
-test('the critters: 24 of them, each with a model, three evolved names, an element, a job and a power', () => {
+test('the critters: 24 of them, each with three evolved names, an element, a job and a power', () => {
   assert.strictEqual(D.CRITTERS.length, 24);
   for (const c of D.CRITTERS) {
-    assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', `${c.model}.glb`)), c.model);
     assert.strictEqual(c.evo.length, 3, c.id);
     assert.strictEqual(new Set(c.evo).size, 3, `${c.id}: three different names`);
     assert.ok(D.TYPES[c.type] && D.ROLES[c.role], c.id);
@@ -81,6 +80,195 @@ test('team bonuses count different critters, and charms count as one more', () =
   assert.strictEqual(s.level.blaze, 1);
   assert.strictEqual(synergies(units, ['charm_blaze']).count.blaze, 3);
   assert.strictEqual(synergies([...units, unit(4, 'fox', 1, 3, 0), unit(5, 'tiger', 1, 4, 0)], []).level.blaze, 2);
+});
+
+test('burning: a hit with charcoal sets the target alight once, and again only after the burn has run out', () => {
+  const A = { units: [{ ...unit(1, 'chick', 1, 3, 3), items: ['charcoal'] }], treats: [] };
+  const B = { units: [unit(11, 'crab', 3, 3, 3)], treats: [] };
+  const burns = fight(A, B, 5).events.filter((e) => e.k === 'burn');
+  assert.ok(burns.length >= 1, 'the crab caught fire');
+  for (const e of burns) assert.deepStrictEqual([e.u, e.d], [11, 3]);
+  for (let i = 1; i < burns.length; i++) assert.ok(burns[i].t - burns[i - 1].t >= 2.9, 'a burning critter is not set alight again');
+  const calm = fight({ units: [unit(1, 'chick', 1, 3, 3)], treats: [] }, B, 5).events;
+  assert.ok(!calm.some((e) => e.k === 'burn'), 'no charcoal, no burn');
+});
+
+// ---------------------------------------------------------------------------
+// How they look: the critters are built in code (public/js/critters/), so the designs and their animation can be
+// checked here in Node, without a browser.
+// ---------------------------------------------------------------------------
+const loadClient = (file) => import(require('url').pathToFileURL(path.join(ROOT, 'public/js/critters', file)).href);
+
+test('every critter has three built designs, and each evolution is a new, bigger body', async () => {
+  const { DESIGNS } = await loadClient('designs.js');
+  const { GAITS, ATTACKS } = await loadClient('creature.js');
+  const THREE = await import('three');
+  const looks = new Map();
+  for (const c of D.CRITTERS) {
+    assert.ok(DESIGNS[c.id], `${c.id} has a design`);
+    const sizes = [1, 2, 3].map((stage) => {
+      const rig = DESIGNS[c.id].build(stage);
+      const who = `${c.id} (stage ${stage})`;
+      for (const part of ['hips', 'squash', 'head']) assert.ok(rig.parts[part], `${who} has a ${part} to animate`);
+      const meshes = rig.pieces; // (when it is done they are baked into a few skinned meshes: see Kit.skinUp)
+      assert.ok(meshes >= 12, `${who} is built from ${meshes} pieces`);
+      assert.ok(rig.height > 0.5 && rig.height < 8 && rig.radius > 0.3 && rig.radius < 4, `${who} is a sensible size`);
+      assert.ok(GAITS.includes(rig.params.gait), `${who} walks in a way that exists: ${rig.params.gait}`);
+      assert.ok(ATTACKS.includes(rig.params.attack), `${who} attacks in a way that exists: ${rig.params.attack}`);
+      const d = new THREE.Box3().setFromObject(rig.root).getSize(new THREE.Vector3());
+      const look = [meshes, Object.keys(rig.parts).length, d.x, d.y, d.z].map((n) => Number(n).toFixed(2)).join('|');
+      assert.ok(!looks.has(look), `${who} looks just like ${looks.get(look)}`);
+      looks.set(look, who);
+      return d.x * d.y * d.z;
+    });
+    assert.ok(sizes[1] > sizes[0] && sizes[2] > sizes[1], `${c.id} grows with every evolution`);
+  }
+  assert.strictEqual(looks.size, 72);
+});
+
+// A phone pays for every mesh it draws, so a built critter is baked into a few skinned meshes (Kit.skinUp). This builds
+// each one both ways, bends every joint the same way, and checks no piece of the baked one is anywhere else.
+test('baking a critter into a few skinned meshes puts every piece exactly where the plain one has it', async () => {
+  const { DESIGNS } = await loadClient('designs.js');
+  const { SKIN } = await loadClient('kit.js');
+  const THREE = await import('three');
+  // every vertex of a rig, where it is in the world (a skinned one is turned by its bone, as the graphics card would)
+  const cloud = (rig) => {
+    rig.root.updateMatrixWorld(true);
+    const out = [];
+    rig.root.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      let toWorld = () => o.matrixWorld;
+      if (o.isSkinnedMesh) {
+        const sk = o.skeleton;
+        const per = sk.bones.map((b, i) => {
+          const m = new THREE.Matrix4().multiplyMatrices(b.matrixWorld, sk.boneInverses[i]);
+          return new THREE.Matrix4().multiplyMatrices(o.matrixWorld, new THREE.Matrix4().multiplyMatrices(o.bindMatrixInverse, m.multiply(o.bindMatrix)));
+        });
+        const idx = o.geometry.attributes.skinIndex;
+        toWorld = (i) => per[idx.getX(i)];
+      }
+      for (let i = 0; i < pos.count; i++) out.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(toWorld(i)));
+    });
+    return out;
+  };
+  const cell = (p) => `${Math.floor(p.x / 0.02)},${Math.floor(p.y / 0.02)},${Math.floor(p.z / 0.02)}`;
+  // how far the worst of every fifth vertex of a is from its nearest vertex in b
+  const furthest = (a, b) => {
+    const grid = new Map();
+    for (const p of b) {
+      const k = cell(p);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(p);
+    }
+    const nearest = (p) => {
+      let best = Infinity;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        const near = grid.get(`${Math.floor(p.x / 0.02) + dx},${Math.floor(p.y / 0.02) + dy},${Math.floor(p.z / 0.02) + dz}`);
+        if (!near) continue;
+        for (const q of near) {
+          best = Math.min(best, p.distanceTo(q));
+          if (best < 1e-4) return best;
+        }
+      }
+      return best;
+    };
+    let worst = 0;
+    for (let i = 0; i < a.length; i += 5) worst = Math.max(worst, nearest(a[i]));
+    return worst;
+  };
+  try {
+    for (const [id, stage] of [['chick', 1], ['dog', 2], ['caterpillar', 2], ['polar', 3]]) {
+      const rigs = [false, true].map((on) => {
+        SKIN.on = on;
+        const rig = DESIGNS[id].build(stage);
+        // the same bend for the same joint in both (squashes included, so lighting and normals get tested elsewhere)
+        Object.keys(rig.parts).sort().forEach((name, i) => {
+          const o = rig.parts[name];
+          o.rotation.x += 0.5 * Math.sin(i * 1.7);
+          o.rotation.z += 0.4 * Math.cos(i * 2.3);
+          o.scale.multiplyScalar(1 + 0.2 * Math.sin(i * 0.9));
+          o.position.y += 0.05 * Math.sin(i);
+        });
+        return rig;
+      });
+      const [plain, baked] = rigs;
+      assert.strictEqual(plain.skinned.length, 0, `${id}: the plain build has no skinned meshes`);
+      assert.ok(baked.skinned.length >= 3 && baked.skeleton.bones.length >= 8, `${id}: baked into skinned meshes on a skeleton`);
+      let meshes = [0, 0];
+      plain.root.traverse((o) => o.isMesh && meshes[0]++);
+      baked.root.traverse((o) => o.isMesh && meshes[1]++);
+      assert.ok(meshes[1] * 2 < meshes[0], `${id}: ${meshes[0]} meshes became ${meshes[1]}`);
+      const a = cloud(plain);
+      const b = cloud(baked);
+      assert.strictEqual(a.length, b.length, `${id}: the same number of vertices`);
+      const gap = Math.max(furthest(a, b), furthest(b, a));
+      assert.ok(gap < 0.003, `${id}: a baked piece is ${gap.toFixed(4)} away from where it should be`);
+    }
+  } finally {
+    SKIN.on = true;
+  }
+});
+
+test('the animation keeps every critter in one piece: walking, attacking, powers, hits, dancing and slumping', async () => {
+  const { Creature, TIMING } = await loadClient('creature.js');
+  const THREE = await import('three');
+  for (const c of D.CRITTERS) {
+    for (const stage of [1, 2, 3]) {
+      const cr = new Creature(c.id, stage);
+      const fired = [];
+      cr.onFire = (kind) => fired.push(kind);
+      const run = (secs) => {
+        for (let i = 0; i < Math.round(secs / 0.02); i++) {
+          cr.update(0.02);
+          for (const o of cr.rest) {
+            const all = [o.position.x, o.position.y, o.position.z, o.rotation.x, o.rotation.y, o.rotation.z, o.scale.x, o.scale.y, o.scale.z];
+            assert.ok(all.every(Number.isFinite), `${c.id} ${stage}: ${o.name || 'a part'} went wrong`);
+            assert.ok(o.scale.x > 0 && o.scale.y > 0 && o.scale.z > 0, `${c.id} ${stage}: ${o.name || 'a part'} vanished`);
+          }
+        }
+      };
+      run(1);
+      cr.startMove(0.5);
+      run(0.7);
+      cr.stopMove();
+      run(0.3);
+      cr.attack(undefined, { ranged: false });
+      run(TIMING.attack.dur + 0.2);
+      cr.attack(undefined, { ranged: true });
+      run(TIMING.attack.dur + 0.2);
+      cr.cast();
+      run(TIMING.cast.dur + 0.2);
+      cr.hit(1, 0);
+      run(0.5);
+      cr.setStun(0.5);
+      run(0.7);
+      cr.setMood('happy');
+      run(1.5);
+      cr.setMood('sad');
+      run(1.5);
+      cr.setMood('');
+      cr.pop();
+      run(0.7);
+      cr.taunt();
+      run(1.2);
+      assert.deepStrictEqual(fired, ['attack', 'attack', 'cast'], `${c.id} ${stage}: each move lets go exactly once`);
+      assert.ok(cr.muzzle(new THREE.Vector3()).toArray().every(Number.isFinite), `${c.id}: a muzzle to fire from`);
+      cr.dispose();
+    }
+  }
+});
+
+test('the Critterdex is on the home screen and every critter is in it', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public/critters.html'), 'utf8');
+  assert.match(html, /id="screen-dex"/);
+  const main = fs.readFileSync(path.join(ROOT, 'public/js/critters/main.js'), 'utf8');
+  assert.match(main, /dexbtn/);
+  assert.match(main, /initDex\(/);
+  const dex = fs.readFileSync(path.join(ROOT, 'public/js/critters/dex.js'), 'utf8');
+  for (const move of ['attack', 'power', 'walk', 'win', 'hit', 'evolve']) assert.ok(dex.includes(`data-do="${move}"`), move);
+  assert.ok(dex.includes('D.critters'), 'it lists every critter in the data');
 });
 
 // a match with two people, in the shop, with money to spend
@@ -275,7 +463,9 @@ test('the arcade page lists Star Critters, counts its matches and takes you back
   const net = fs.readFileSync(path.join(ROOT, 'public/js/critters/net.js'), 'utf8');
   const key = /SEAT_KEY = '([\w-]+)'/.exec(net)[1];
   assert.ok(hub.includes(`'${key}'`));
-  for (const f of ['LICENSE-Kenney.txt', 'Textures/colormap.png']) assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/pets', f)), f);
+  // the meadow is KayKit's (CC0) and its licence sits beside it; the critters themselves are built in code
+  assert.ok(fs.existsSync(path.join(ROOT, 'public/assets/critters/hex/LICENSE-KayKit.txt')));
+  assert.deepStrictEqual(fs.readdirSync(path.join(ROOT, 'public/assets/critters')), ['hex'], 'no model files left over');
 });
 
 test.after(() => server.close());

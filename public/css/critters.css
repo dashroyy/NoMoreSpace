@@ -1723,3 +1723,182 @@ input:focus {
     animation: none !important;
   }
 }
+
+/* ---------------- the Critterdex ---------------- */
+.home-links {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+}
+.dex-top {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dex-nav {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  background: var(--paper);
+  font-size: 22px;
+  cursor: pointer;
+}
+.dex-nav:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+.dex-title {
+  min-width: 260px;
+  text-align: center;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 4px 18px 8px;
+}
+.dex-no {
+  font-size: 14px;
+  color: var(--soft);
+}
+.dex-name {
+  font-family: var(--title);
+  font-size: 34px;
+  line-height: 1.05;
+}
+.dex-tags {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.dex-side {
+  position: absolute;
+  right: 14px;
+  top: 96px;
+  width: 270px;
+  display: grid;
+  gap: 10px;
+}
+.dex-power,
+.dex-stats,
+.dex-beats {
+  background: rgba(255, 250, 242, 0.94);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 8px 12px;
+}
+.dex-power {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.dex-stats {
+  display: grid;
+  gap: 4px;
+}
+.dex-stats > div {
+  display: grid;
+  grid-template-columns: 44px 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+}
+.dex-stats b {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dex-beats {
+  font-size: 15px;
+  text-align: center;
+}
+.dex-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px 12px 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  background: linear-gradient(rgba(59, 42, 90, 0), rgba(59, 42, 90, 0.35));
+}
+.dex-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.dex-btns .btn.berry {
+  background: linear-gradient(#ff8fb3, #ff4f86);
+  color: #fff;
+  text-shadow: 0 2px 0 var(--ink);
+}
+.dex-strip {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 6px 4px;
+}
+.dex-chip {
+  flex: none;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border-radius: 14px;
+  border: 3px solid var(--ink);
+  background: color-mix(in srgb, var(--tc) 35%, #fffaf2);
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  overflow: hidden;
+}
+.dex-chip img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.dex-chip.on {
+  outline: 4px solid var(--sun);
+  transform: translateY(-4px);
+}
+.dex-names {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.dex-nm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-size: 16px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 1px 12px;
+  will-change: transform;
+}
+@media (max-width: 900px), (orientation: portrait) {
+  .dex-side {
+    display: none;
+  }
+  .dex-title {
+    min-width: 0;
+  }
+  .dex-name {
+    font-size: 26px;
+  }
+}

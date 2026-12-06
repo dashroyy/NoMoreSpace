@@ -3,10 +3,11 @@ import { store, socket, send, onState, saved, loadData, SEAT_KEY } from './net.j
 import * as S from './sound.js';
 import * as W from './scene.js';
 import { initGame, render, clearGame, powerText } from './game.js';
+import { initDex, openDex, dexOpen } from './dex.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#screen-game'), results: $('#screen-results') };
+const screens = { home: $('#screen-home'), lobby: $('#screen-lobby'), game: $('#screen-game'), results: $('#screen-results'), dex: $('#screen-dex') };
 let shown = null;
 let D = null;
 
@@ -60,7 +61,7 @@ function renderHome() {
           <input id="code" maxlength="4" placeholder="CODE" value="${esc(joinCode)}" autocomplete="off" spellcheck="false" />
           <button class="btn sky">Join</button>
         </form>
-        <button id="howto" class="link">❓ How to play</button>
+        <div class="home-links"><button id="howto" class="link">❓ How to play</button><button id="dexbtn" class="link">📖 Critterdex</button></div>
       </div>
     </div>`;
   const name = () => {
@@ -77,6 +78,11 @@ function renderHome() {
     attempt(() => send('join', { code, name: name(), token: saved.get('token.' + code) }));
   });
   $('#howto').addEventListener('click', howTo);
+  $('#dexbtn').addEventListener('click', () => {
+    S.unlock();
+    show('dex');
+    openDex();
+  });
 }
 
 function howTo() {
@@ -228,9 +234,16 @@ socket.on('connect', () => {
 async function boot() {
   D = await loadData();
   await W.initScene($('#stage'), $('#labels'), D);
-  await W.loadPets(D.critters);
   W.makeAllPortraits(D.critters);
   initGame({ data: D, toast });
+  initDex({
+    data: D,
+    el: screens.dex,
+    close: () => {
+      renderHome();
+      show('home');
+    },
+  });
   onState(onStateChange);
   renderHome();
   show('home');
