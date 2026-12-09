@@ -134,7 +134,7 @@ export const DANCE_EMOTES = new Set(['dance', 'scooby', 'scuba', 'floss', 'robot
 // Text sprites (name labels, speech bubbles)
 // ---------------------------------------------------------------------------
 
-export function makeTextSprite(text, { color = '#ffffff', size = 34, bg = null, maxWidth = 360, padding = 14, scale = 0.012, border = null } = {}) {
+export function makeTextSprite(text, { color = '#ffffff', size = 34, bg = null, maxWidth = 360, padding = 14, scale = 0.012, border = null, bold = false } = {}) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   // terminal font: VT323 is small for its size, so draw it bigger and shrink the sprite to match
@@ -143,7 +143,9 @@ export function makeTextSprite(text, { color = '#ffffff', size = 34, bg = null, 
   padding *= k;
   size = Math.round(size * k);
   maxWidth *= k;
-  ctx.font = `600 ${size}px 'Chakra Petch', VT323, ui-monospace, monospace`;
+  // bold: a chunky, easy-to-read face for speech bubbles and claim badges
+  const face = bold ? `700 ${size}px 'Chakra Petch', system-ui, sans-serif` : null;
+  ctx.font = face || `600 ${size}px 'Chakra Petch', VT323, ui-monospace, monospace`;
   // a little air between letters: VT323 is narrow and gets hard to read when small
   const spacing = `${Math.round(size * 0.05)}px`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = spacing;
@@ -163,7 +165,7 @@ export function makeTextSprite(text, { color = '#ffffff', size = 34, bg = null, 
   const height = lines.length * size * 1.25 + padding * 2;
   canvas.width = Math.ceil(width);
   canvas.height = Math.ceil(height);
-  ctx.font = `${size}px VT323, ui-monospace, monospace`;
+  ctx.font = face || `${size}px VT323, ui-monospace, monospace`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = spacing;
   if (bg) {
     ctx.fillStyle = bg;
@@ -192,7 +194,7 @@ export function makeTextSprite(text, { color = '#ffffff', size = 34, bg = null, 
   lines.forEach((l, i) => fillTextIcons(ctx, l, width / 2, padding + i * size * 1.25));
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true, toneMapped: false }));
   sprite.scale.set(width * scale, height * scale, 1);
   sprite.renderOrder = 10;
   return sprite;
@@ -817,6 +819,8 @@ export class Avatar {
     this.clearExtras();
     if (this.label) disposeTree(this.label);
     if (this.bubble) disposeTree(this.bubble);
+    if (this.claimTag) disposeTree(this.claimTag);
+    if (this.handSign) disposeTree(this.handSign);
     this.root.removeFromParent();
     this.pet?.removeFromParent();
   }
@@ -837,10 +841,56 @@ export class Avatar {
 
   say(text) {
     if (this.bubble) disposeTree(this.bubble);
-    this.bubble = makeTextSprite(text, { color: '#14102a', bg: 'rgba(245,242,255,0.95)', size: 34, maxWidth: 440, scale: 0.0108 });
-    this.bubble.position.y = 2.85 + this.bubble.scale.y / 2;
+    this.bubble = makeTextSprite(text, { color: '#0c0920', bg: 'rgba(255,255,255,0.97)', border: '#14102a', size: 30, maxWidth: 420, scale: 0.0108, bold: true });
     this.bubble.userData.until = performance.now() + 5500;
     this.root.add(this.bubble);
+    this.stackSigns();
+  }
+
+  // The role this player claims, as a badge over their head: "🔧 Engineer".
+  setClaim(icon, name) {
+    const key = icon ? `${icon} ${name}` : '';
+    if ((this.claimKey || '') === key) return;
+    this.claimKey = key;
+    if (this.claimTag) disposeTree(this.claimTag);
+    this.claimTag = null;
+    if (key) {
+      this.claimTag = makeTextSprite(key, { color: '#ffe9a8', bg: 'rgba(14,10,34,0.9)', border: '#ffc94a', size: 28, maxWidth: 520, padding: 10, scale: 0.0115, bold: true });
+      this.claimTag.material.opacity = this.ghost ? 0.55 : 1;
+      this.claimTag.userData.base = this.claimTag.scale.clone();
+      this.claimTag.userData.t = 0; // pops in
+      this.root.add(this.claimTag);
+    }
+    this.stackSigns();
+  }
+
+  // A big raised hand over the head: this player votes YES.
+  setHand(up) {
+    if (!!this.handSign === !!up) return;
+    if (this.handSign) disposeTree(this.handSign);
+    this.handSign = null;
+    if (up) {
+      this.handSign = makeTextSprite('✋', { size: 80, padding: 4, scale: 0.0125 });
+      this.handSign.userData.base = this.handSign.scale.clone();
+      this.handSign.userData.t = 0;
+      this.root.add(this.handSign);
+      this.burst(16, 0xffe14f, 1.6, 2.6);
+    }
+    this.stackSigns();
+  }
+
+  // Name, then claim badge, then hand, then speech bubble, stacked upwards.
+  // The camera looks down on the crew, so heights shrink on screen while the signs
+  // (which always face the camera) do not: space them out more than their size.
+  stackSigns() {
+    const K = 1.7;
+    let y = 2.4 + ((this.label ? this.label.scale.y : 0.4) / 2 + 0.06) * K;
+    for (const s of [this.claimTag, this.handSign, this.bubble]) {
+      if (!s) continue;
+      const h = (s.userData.base || s.scale).y;
+      s.position.y = y + (h / 2) * K;
+      y += (h + 0.06) * K;
+    }
   }
 
   setVisible(v) {
@@ -861,6 +911,7 @@ export class Avatar {
     setOutlinesVisible(this.body, !on); // a ghost is see-through: no line round it
     if (this.pet) this.pet.visible = !on && this.root.visible;
     if (this.label) this.label.material.opacity = on ? 0.55 : 1;
+    if (this.claimTag) this.claimTag.material.opacity = on ? 0.55 : 1;
   }
 
   // ---------- animation ----------
@@ -1406,6 +1457,16 @@ export class Avatar {
       disposeTree(w.sprite);
       return false;
     });
+
+    // claim badges pop in; raised hands pop in and wave
+    for (const s of [this.claimTag, this.handSign]) {
+      if (!s) continue;
+      s.userData.t += dt;
+      const g = Math.min(1, s.userData.t / 0.22);
+      const k = g < 1 ? 1.35 * Math.sin((g * Math.PI) / 2) : 1 + 0.35 * Math.max(0, 1 - (s.userData.t - 0.22) / 0.2);
+      s.scale.copy(s.userData.base).multiplyScalar(k);
+      if (s === this.handSign) s.material.rotation = Math.sin(time * 7 + this.walkPhase) * 0.18;
+    }
 
     // blinking eyes, chest buttons and antenna light
     this.blinkAt -= dt;

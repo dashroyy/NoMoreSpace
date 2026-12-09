@@ -225,7 +225,12 @@ export class World {
       if (a.name !== shown.name || a.labelColor !== labelColor) {
         a.setName(shown.name, labelColor);
         a.labelColor = labelColor;
+        a.stackSigns();
       }
+      // their claimed role as a badge over the head (a disguise wears its victim's claim too)
+      const claim = state.phase !== 'lobby' && state.claims?.[shown.id];
+      const claimed = claim?.role && this.data?.roles?.[claim.role];
+      a.setClaim(claimed ? claimed.icon : claim?.text ? '💬' : null, claimed ? claimed.name : claim?.text ? 'Has a claim' : '');
       if (!p.alive && !a.ghost && !a.deathState && !a.pendingDeath) a.setGhost(true);
       if (p.alive && a.ghost) {
         // back from the dead (the Magician's trick)
@@ -242,7 +247,11 @@ export class World {
       }
     }
     this.lastState = state;
-    for (const a of this.avatars.values()) if (a.label) a.label.visible = !this.blackout;
+    for (const a of this.avatars.values()) {
+      if (a.label) a.label.visible = !this.blackout;
+      if (a.claimTag) a.claimTag.visible = !this.blackout;
+    }
+    this.syncHands(state);
     this.playerCount = state.players.length;
     if (this.seatCount !== this.playerCount) {
       this.ship.setSeats(this.playerCount);
@@ -917,12 +926,35 @@ export class World {
     if (this.spot) {
       const a = this.avatars.get(this.spot.userData.id);
       if (a) this.spot.position.set(a.root.position.x, 0, a.root.position.z);
-      this.spot.children[0].material.opacity = 0.16 + Math.sin(t * 3) * 0.04;
+      const { cone, ring } = this.spot.userData;
+      if (cone) cone.material.opacity = 0.16 + Math.sin(t * 3) * 0.04;
+      if (ring) {
+        const k = (t * 0.8) % 1; // a ring of light keeps spreading out from the nominee's feet
+        ring.scale.setScalar(0.6 + k * 1.4);
+        ring.material.opacity = 0.85 * (1 - k);
+      }
     }
   }
 
-  setSpotlight(id) {
-    if ((this.spot?.userData.id || null) === (id || null)) return;
+  // Votes you can see: a raised hand over everyone voting YES. During a vote only your
+  // own hand shows; while the clock hand sweeps round, each YES pops up as it is revealed;
+  // the result keeps the hands up for a few seconds.
+  syncHands(state) {
+    const nom = state.nomination;
+    const last = state.lastNomination;
+    const showLast = !nom && last && ['nominations', 'dusk'].includes(state.phase) && Date.now() - (last.at || 0) < 7000;
+    for (const [id, a] of this.avatars) {
+      let up = false;
+      if (nom) up = !!nom.hands?.[id] && (!!nom.locked?.[id] || id === this.myId);
+      else if (showLast) up = (last.voters || []).includes(id);
+      a.setHand(up && !this.blackout);
+    }
+  }
+
+  // kind 'words': a tall cone of light (last words); 'trial': no cone (it would hide them
+  // from the camera), a warm pool and rings of light rippling out from their feet.
+  setSpotlight(id, kind = 'words') {
+    if ((this.spot?.userData.id || null) === (id || null) && (this.spot?.userData.kind || null) === (id ? kind : null)) return;
     if (this.spot) {
       this.scene.remove(this.spot);
       this.spot.traverse((o) => {
@@ -935,15 +967,27 @@ export class World {
     const g = new THREE.Group();
     const cone = new THREE.Mesh(
       new THREE.CylinderGeometry(0.9, 1.6, 9, 24, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
     );
     cone.position.y = 4.5;
-    g.add(cone);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+    if (kind === 'words') {
+      g.add(cone);
+      g.userData.cone = cone;
+    } else {
+      cone.geometry.dispose();
+      cone.material.dispose();
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.35, 40), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.04;
+      g.add(ring);
+      g.userData.ring = ring;
+    }
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.6, 28), new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.38, depthWrite: false, blending: THREE.AdditiveBlending }));
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = 0.03;
     g.add(pool);
     g.userData.id = id;
+    g.userData.kind = kind;
     this.scene.add(g);
     this.spot = g;
   }

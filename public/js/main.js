@@ -246,7 +246,8 @@ async function boot() {
     }
     world.setHallucination(state.you?.fx || null, state.phase, (m) => addChat(m));
     world.setShipEvent(state.shipEvent);
-    world.setSpotlight(state.phase === 'lastwords' ? state.lastWords?.id : null);
+    if (state.phase === 'lastwords') world.setSpotlight(state.lastWords?.id || null, 'words');
+    else world.setSpotlight(state.nomination?.nominee || null, 'trial');
 
     // clue in the windows
     if (JSON.stringify(state.clue) !== JSON.stringify(prev?.clue)) {

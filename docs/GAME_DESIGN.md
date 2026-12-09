@@ -492,6 +492,16 @@ Tests: `test/animations.test.js` (every emote has an animation, a tile, a sound 
 - **Panels arrive** instead of popping in: the modal, the vote panel and the emote picker (tiles pop in one after another).
 - **The reveal's close-ups** keep a medium distance, so the camera is never inside a big character.
 
+## 9e. Show, don't tell at the bridge table
+
+The meeting and the vote used to be told in small chat text. Now you can see them:
+
+- **Claim badges over heads**: the role a player claims floats over their name as a gold badge, e.g. *🔧 Engineer* (a note with no role shows *💬 Has a claim*). A disguised player wears the claim of the person they look like. The bridge table's claim icons are bigger too, in a gold ring.
+- **Raised hands**: while the clock hand sweeps round, every YES pops up as a big waving ✋ over that player (your own hand shows as soon as you vote). The hands stay up for a few seconds after the result.
+- **The nominee glows**: whoever is on trial stands in a warm pool of light with rings rippling out from their feet. Last words keep the tall spotlight cone.
+- **Readable speech bubbles**: bold dark text on white with a dark edge, and no colour grading on any text over heads. Names, badges, hands and bubbles stack upwards without covering each other.
+- **Liars caught on the reveal**: when the masks come off, each player's claim is checked: *✅ Just as they claimed*, or *🤥 They claimed 📡 Comms Officer!* with a buzzer and a big **LIAR!** over them. (The Space Drunk claiming the role they believed is not a lie.)
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).

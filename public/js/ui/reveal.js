@@ -176,11 +176,15 @@ export class Reveal {
     for (const [id, c] of this.cast) {
       const r = R[c.startRole];
       const drunkNote = c.startRole === 'drunk' && c.believed ? ` They thought they were the ${roleName(c.believed)}… but they were the Space Drunk the whole time! 🍾` : '';
+      // what they told the crew: caught lying, or honest all along
+      const claimed = s.claims?.[id]?.role;
+      const lied = claimed && claimed !== c.startRole && !(c.startRole === 'drunk' && claimed === c.believed);
+      const claimNote = !claimed || drunkNote ? '' : lied ? `  🤥 They claimed ${R[claimed]?.icon || ''} ${roleName(claimed)}!` : '  ✅ Just as they claimed.';
       steps.push({
-        dur: 1.6,
+        dur: lied ? 2.6 : 1.6,
         focus: id,
-        caption: `${c.p.name} was ${r.type === 'parasite' ? '' : 'the '}${r.name}! ${r.icon}${drunkNote}`,
-        enter: () => this.unmask(id),
+        caption: `${c.p.name} was ${r.type === 'parasite' ? '' : 'the '}${r.name}! ${r.icon}${drunkNote}${claimNote}`,
+        enter: () => { this.unmask(id); if (lied) setTimeout(() => { sfx('buzz'); this.cast.get(id)?.avatar.pop('🤥 LIAR!', '#ff5a7a', 60); }, 700); },
       });
     }
 

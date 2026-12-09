@@ -553,7 +553,7 @@ body.blackout .minimap { opacity: 0.35; }
 .action.claim { border-color: rgba(155, 227, 107, 0.55); }
 .claim-post { display: flex; gap: 6px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
 .claim-post input { flex: 1; min-width: 180px; }
-.seat .claim-tag { position: absolute; bottom: -2px; right: -6px; font-size: 0.8rem; filter: drop-shadow(0 0 3px #000); }
+.seat .claim-tag { position: absolute; bottom: -4px; right: -12px; font-size: 1.15rem; line-height: 1; padding: 2px; border-radius: 50%; background: rgba(14,10,34,0.92); border: 2px solid #ffc94a; filter: drop-shadow(0 0 3px #000); }
 .daylog input[type=search] { width: 100%; margin: 6px 0 10px; }
 .log-list { margin: 4px 0 10px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 0.86rem; }
 .msg.lastwords { font-size: 1.05rem; color: #ffe3a3; }
