@@ -510,6 +510,13 @@ The meeting and the vote used to be told in small chat text. Now you can see the
 - **Rematch stays on screen**: the button row is sticky at the bottom. On phones the other buttons become one row of icons.
 - **Night screen**: short labels (`🌙 Ready 5/7`, `📌 Pin it`, `🎯 Right guess = +1 point`, one-line role notes); the longer explanations moved into tooltips.
 
+## 9g. A lobby you can set up without reading
+
+- Hats and pets are 48px picture tiles; the name shows on hover, and items still to earn are greyed with a 🔒 badge (`chip` in `public/js/ui/lobby.js`, `.look-tile` in `nms-menu.css`).
+- Scripts are 2×2 icon tiles with a player count (`👥 5+`); the blurb is the tooltip, and the full rules stay behind "How this script plays".
+- The team split is coloured chips (`teamChips`: `3 Crew  1 Drifter  1 Saboteur  1 Parasite`); settings have short labels (`🐢 Relaxed`, `🎲 Pick roles myself`, `📢 Public ship`).
+- The bio prompt, seat-order note, WASD tip and host note moved into tooltips.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).

@@ -171,6 +171,22 @@ body:has(#nm-splash:not(.out)) #screen-home { opacity: 0; pointer-events: none; 
 #screen-lobby .lobby-setup > button.primary.big { position: sticky; bottom: -2px; z-index: 2; padding: 18px 22px; font-size: 1.15rem; box-shadow: 0 -14px 20px -4px rgba(10, 13, 28, 0.95), 0 0 26px rgba(108, 240, 255, 0.45); }
 #screen-lobby #lobby-wait { font-size: 1.05rem; }
 
+/* less reading in the lobby: hats and pets are big picture tiles (name on hover), scripts are 2×2 tiles */
+#screen-lobby .chip.look-tile { position: relative; width: 48px; height: 48px; padding: 0; display: grid; place-items: center; font-size: 1.7rem; line-height: 1; border-radius: 10px; }
+#screen-lobby .chip.look-tile.selected { box-shadow: 0 0 0 3px var(--phosphor), 0 0 14px rgba(108, 240, 255, 0.5); }
+#screen-lobby .chip.look-tile.locked { opacity: 0.45; filter: grayscale(0.8); }
+#screen-lobby .chip.look-tile .lock { position: absolute; right: -4px; bottom: -4px; font-size: 0.85rem; font-style: normal; }
+#screen-lobby .script-cards { grid-template-columns: 1fr 1fr; }
+#screen-lobby .script-card { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 12px 8px; }
+#screen-lobby .script-card .script-ico { font-size: 2.6rem; }
+#screen-lobby .script-card b { font-size: 1rem; }
+#screen-lobby .bio-q { display: block; font-size: 1.1rem; }
+#screen-lobby .bio-q b { display: inline; }
+#screen-lobby .script-card.selected, #screen-lobby .script-card.selected:disabled { opacity: 1; filter: none; color: var(--text); box-shadow: 0 0 0 2px var(--amber), 0 0 16px rgba(255, 181, 71, 0.35); }
+#screen-lobby .team-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#screen-lobby .team-chip { padding: 4px 10px; border: 2px solid; font-size: 1rem; background: rgba(255, 255, 255, 0.04); }
+#screen-lobby .team-chip b { font-size: 1.2rem; }
+
 /* ---------- the in-game menu ---------- */
 body.has-menu #btn-settings, body.has-menu #btn-wiki, body.has-menu #btn-tts, body.has-menu #btn-help, body.has-menu #btn-pause { display: none !important; }
 .menu-btn { font-size: 1.25rem; }

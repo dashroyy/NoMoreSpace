@@ -53,13 +53,16 @@ export function renderLobby(state) {
       el('button', { className: `swatch ${mine.suit === id ? 'selected' : ''} ${taken.has(id) ? 'taken' : ''}`, style: { background: hex }, title: id, disabled: taken.has(id), onclick: () => setLook({ suit: id }) }),
     ));
     // unlockable items show a lock and how to earn them (progress.js)
+    // a big picture per item; the name is the tooltip (and a lock badge for ones still to earn)
     const chip = (id, selected, label, pick) => {
       const open = isUnlocked(id);
+      const [icon, ...words] = label.split(' ');
+      const name = id === 'none' ? 'None' : words.join(' ') || label;
       return el('button', {
-        className: `chip ${selected ? 'selected' : ''} ${open ? '' : 'locked'}`,
-        title: open ? '' : `🔒 ${UNLOCKS[id].hint}`,
+        className: `chip look-tile ${selected ? 'selected' : ''} ${open ? '' : 'locked'}`,
+        title: open ? name : `🔒 ${name}: ${UNLOCKS[id].hint}`, 'aria-label': name,
         onclick: () => (open ? pick() : problem(`🔒 ${UNLOCKS[id].label}: ${UNLOCKS[id].hint} to unlock it.`)),
-      }, open ? label : `🔒 ${label.replace(/^\S+ /, '')}`);
+      }, id === 'none' ? '🚫' : icon, open ? null : el('i', { className: 'lock' }, '🔒'));
     };
     clear($('pick-hat'), ...data.hats.map((h) => chip(h, mine.hat === h, HAT_LABELS[h] || h, () => setLook({ hat: h }))));
     clear($('pick-visor'), ...Object.entries(data.visors).map(([id, hex]) => {
@@ -102,28 +105,29 @@ export function renderLobby(state) {
       : 'The host (👑) will launch the ship when everyone is ready.';
     return;
   }
-  wait.textContent = state.mode === 'captain' ? 'You are the Captain: you will see everything and run the game.' : 'You are the host. ARIA (the autopilot) will run the game; you play too.';
+  wait.textContent = '';
+  wait.title = state.mode === 'captain' ? 'You are the Captain: you will see everything and run the game.' : 'You are the host. ARIA (the autopilot) will run the game; you play too.';
   const script = scriptInfo(state.script);
   const needed = Math.max(data.minPlayers, script.minPlayers);
   const enough = n >= needed;
   const dist = data.distribution[n];
-  const counts = dist ? `${dist[0]} Crew · ${dist[1]} Drifters · ${dist[2]} Saboteurs · 1 ${script.demons.length > 1 ? 'Demon' : 'Parasite'}` : '';
   const pace = el('select', { onchange: (e) => send('pace', { pace: Number(e.target.value) }).catch((er) => problem(er.message)) },
-    el('option', { value: 1.3, selected: state.pace === 1.3 }, '🐢 Relaxed (long chats)'),
-    el('option', { value: 1, selected: state.pace === 1 }, '⏱️ Standard (~1h for 10)'),
+    el('option', { value: 1.3, selected: state.pace === 1.3 }, '🐢 Relaxed'),
+    el('option', { value: 1, selected: state.pace === 1 }, '⏱️ Standard'),
     el('option', { value: 0.7, selected: state.pace === 0.7 }, '⚡ Quick'),
   );
   const picking = !!rolePicks;
-  const roleToggle = el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: picking, onchange: (e) => { rolePicks = e.target.checked ? [...(state.customRoles || [])] : null; if (!rolePicks) send('roles', { roles: null }).catch(() => {}); renderLobby(store.state); } }), 'Hand-pick the roles (otherwise ARIA deals a balanced random set)');
+  const roleToggle = el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: picking, onchange: (e) => { rolePicks = e.target.checked ? [...(state.customRoles || [])] : null; if (!rolePicks) send('roles', { roles: null }).catch(() => {}); renderLobby(store.state); } }), '🎲 Pick roles myself');
+  roleToggle.title = 'Otherwise ARIA deals a balanced random set.';
   clear(setup,
     el('h3', {}, '🚀 Launch settings'),
     el('label', {}, 'Pace', pace),
-    el('div', { className: 'hint' }, enough ? `${n} players: ${counts}${n <= 4 ? ' (Short Haul: quick game)' : ''}` : `${script.name} needs at least ${needed} players to launch.`),
+    enough && dist ? teamChips(dist, script, n) : el('div', { className: 'hint warn' }, `👥 ${n}/${needed}`),
     roleToggle,
     picking ? rolePicker(state, n) : null,
     state.practice ? null : el('label', { className: 'check', title: 'Anyone can find this ship under "Public ships" on the title screen and join.' },
       el('input', { type: 'checkbox', checked: !!state.isPublic, onchange: (e) => send('public', { on: e.target.checked }).catch((er) => problem(er.message)) }),
-      '📢 Open to the public (strangers can find and join)'),
+      '📢 Public ship'),
     el('button', { className: 'secondary', onclick: () => send('shuffle-seats').catch((e) => problem(e.message)) }, '🔀 Shuffle seats'),
     // robot crewmates fill empty seats
     el('div', { className: 'row robot-row' },
@@ -139,6 +143,14 @@ export function renderLobby(state) {
       },
     }, enough ? '🚀 Launch the ship' : `Waiting for crew (${n}/${needed})`),
   );
+}
+
+// How the ship splits up, as coloured chips: "4 Crew  1 Drifter  1 Saboteur  1 Parasite"
+function teamChips(dist, script, n) {
+  const T = store.data.types;
+  const parts = [['crew', dist[0]], ['drifter', dist[1]], ['saboteur', dist[2]], ['parasite', 1]].filter(([, k]) => k > 0);
+  return el('div', { className: 'team-chips', title: n <= 4 ? 'Short Haul: a quick game' : '' },
+    ...parts.map(([t, k]) => el('span', { className: 'team-chip', style: { color: T[t]?.color, borderColor: T[t]?.color } }, el('b', {}, k), ` ${t === 'parasite' && script.demons.length > 1 ? 'Demon' : T[t]?.name || t}`)));
 }
 
 function rolePicker(state, n) {
@@ -173,7 +185,7 @@ function renderScript(state, ctl) {
   const card = (s) => el('button', {
     className: `script-card ${s.id === mine.id ? 'selected' : ''}`, disabled: !ctl || s.id === mine.id, title: s.blurb,
     onclick: () => send('script', { id: s.id }).then(() => { rolePicks = null; sfx('pop'); }).catch((e) => problem(e.message)),
-  }, el('span', { className: 'script-ico' }, s.icon), el('b', {}, s.name), el('small', {}, s.tagline), el('small', { className: 'script-min' }, s.minPlayers > 3 ? `${s.minPlayers}+ players` : 'any group size'));
+  }, el('span', { className: 'script-ico' }, s.icon), el('b', {}, s.name), el('small', { className: 'script-min' }, s.minPlayers > 3 ? `👥 ${s.minPlayers}+` : '👥 any'));
   clear(box,
     el('h3', {}, '🎭 Script'),
     ctl ? el('div', { className: 'script-cards' }, ...scripts.map(card)) : el('div', { className: 'script-current' }, el('span', { className: 'script-ico' }, mine.icon), el('div', {}, el('b', {}, mine.name), el('small', {}, mine.tagline))),

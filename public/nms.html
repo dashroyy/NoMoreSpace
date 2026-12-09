@@ -50,10 +50,9 @@
           </div>
         </div>
         <div id="lobby-wardrobe">
-          <label class="bio-field">Finish the sentence: <b id="lobby-bio-name">You</b> is…
+          <label class="bio-field" title="Finish the sentence. ARIA will work it into the story if you get eaten."><span class="bio-q">💬 <b id="lobby-bio-name">You</b> is…</span>
             <input id="lobby-bio" maxlength="48" placeholder="allergic to zero gravity" autocomplete="off" />
           </label>
-          <p class="hint">ARIA will work it into the story if you get eaten.</p>
           <h3>Your spacesuit</h3>
           <div class="eyebrow">Colour</div>
           <div id="pick-suit" class="swatches"></div>
@@ -63,14 +62,12 @@
           <div id="pick-visor" class="swatches"></div>
           <div class="eyebrow">Pet</div>
           <div id="pick-pet" class="chips"></div>
-          <p class="hint">Walk around with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to show off your look.</p>
         </div>
         <div id="lobby-captain-note" class="hint" hidden>You are the Captain. You don't play: you run the game from the Command Station. Players set up their suits here.</div>
       </div>
 
       <div class="lobby-right card">
-        <h3>Crew manifest <span id="lobby-count" class="muted"></span></h3>
-        <p class="hint" id="lobby-seat-hint">Seat order matters: neighbours at the bridge table are used by some roles.</p>
+        <h3 title="Seat order matters: neighbours at the bridge table are used by some roles.">Crew manifest <span id="lobby-count" class="muted"></span></h3>
         <ol id="lobby-players" class="lobby-players"></ol>
         <div id="lobby-shipname" class="lobby-shipname" hidden></div>
         <div id="lobby-script" class="lobby-script"></div>
