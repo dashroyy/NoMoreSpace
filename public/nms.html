@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="/css/fonts.css" />
     <link rel="stylesheet" href="/css/typography.css" />
     <link rel="stylesheet" href="/css/nms-menu.css" />
+    <link rel="stylesheet" href="/css/report.css" />
     <script type="importmap">
       { "imports": { "three": "/vendor/three/three.module.min.js", "three/addons/": "/vendor/three-addons/" } }
     </script>
@@ -205,15 +206,14 @@
         <div class="card night-action" id="night-action"></div>
         <div class="card night-draw">
           <div class="draw-head">
-            <h3>🎨 Paint the ship walls</h3>
-            <span class="hint">Your drawing appears somewhere on the ship tomorrow. Whatever you've drawn is pinned up for you when the night ends.</span>
+            <h3 title="Your drawing appears somewhere on the ship tomorrow. Whatever you've drawn is pinned up for you when the night ends.">🎨 Paint the walls</h3>
           </div>
           <canvas id="draw-canvas" width="320" height="240"></canvas>
           <div class="draw-tools" id="draw-tools"></div>
           <div class="row draw-actions">
-            <label class="check"><input type="checkbox" id="draw-signed" /> Sign my name</label>
+            <label class="check" title="Sign my name"><input type="checkbox" id="draw-signed" /> ✍️ Sign</label>
             <button id="draw-clear" class="small ghost">Clear</button>
-            <button id="draw-send" class="small primary">Pin it to the wall</button>
+            <button id="draw-send" class="small primary">📌 Pin it</button>
           </div>
         </div>
         <div class="card night-guess night-action" id="night-guess" hidden></div>

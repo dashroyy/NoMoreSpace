@@ -88,7 +88,7 @@ function renderGuess(state) {
   const living = state.players.filter((p) => p.alive);
   clear(box,
     el('h3', {}, '🔮 Who dies tonight?'),
-    el('p', { className: 'hint' }, 'Guess who the Parasite will strike (or that everyone survives). A right guess is a point on the season.'),
+    el('p', { className: 'hint', title: 'Guess who dies tonight (or that everyone survives). A right guess is a point on the season.' }, '🎯 Right guess = +1 point'),
     el('div', { className: 'pick-list' },
       el('button', { className: `pick ${current === 'none' ? 'chosen' : ''}`, onclick: () => pick('none') }, '😮 Nobody'),
       ...living.map((p) => el('button', { className: `pick ${current === p.id ? 'chosen' : ''}`, onclick: () => pick(p.id) },

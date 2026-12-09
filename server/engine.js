@@ -2021,35 +2021,36 @@ class Game {
     };
     const evil = (p) => teamOf(p.role) === 'infiltrators';
     const out = [];
-    const add = (p, icon, title, why) => p && out.push({ id: p.id, icon, title, why });
+    // stat: a short number + icon that the results screen shows big (the sentence in why is only shown on tap)
+    const add = (p, icon, title, why, stat = '') => p && out.push({ id: p.id, icon, title, why, stat });
     // Best Liar: the evil player the crew trusted most
     const liars = players.filter(evil).sort((a, b) => n(s.yesReceived, a) - n(s.yesReceived, b) || Number(b.alive) - Number(a.alive));
-    if (liars[0]) add(liars[0], '🎭', 'Best Liar', `${n(s.yesReceived, liars[0])} YES vote${n(s.yesReceived, liars[0]) === 1 ? '' : 's'} against them all game, as ${ROLES[liars[0].role].name.startsWith('The ') ? ROLES[liars[0].role].name : `the ${ROLES[liars[0].role].name}`}.`);
+    if (liars[0]) add(liars[0], '🎭', 'Best Liar', `${n(s.yesReceived, liars[0])} YES vote${n(s.yesReceived, liars[0]) === 1 ? '' : 's'} against them all game, as ${ROLES[liars[0].role].name.startsWith('The ') ? ROLES[liars[0].role].name : `the ${ROLES[liars[0].role].name}`}.`, `${n(s.yesReceived, liars[0])} ✋`);
     const sharp = most(s.yesOnEvil, 1, (p) => !evil(p));
-    add(sharp, '🕵️', 'Sharpest Eye', `Voted to airlock evil ${n(s.yesOnEvil, sharp)} time${n(s.yesOnEvil, sharp) === 1 ? '' : 's'}.`);
+    add(sharp, '🕵️', 'Sharpest Eye', `Voted to airlock evil ${n(s.yesOnEvil, sharp)} time${n(s.yesOnEvil, sharp) === 1 ? '' : 's'}.`, `${n(s.yesOnEvil, sharp)} 🎯`);
     const wrong = most(s.yesOnGood, 2, (p) => !evil(p));
-    add(wrong, '🤦', 'Wrong Every Time', `Voted to airlock good crewmates ${n(s.yesOnGood, wrong)} times.`);
+    add(wrong, '🤦', 'Wrong Every Time', `Voted to airlock good crewmates ${n(s.yesOnGood, wrong)} times.`, `${n(s.yesOnGood, wrong)} ❌`);
     const sus = most(s.yesReceived, 2);
-    add(sus, '👀', 'Most Suspicious', `${n(s.yesReceived, sus)} YES votes against them.`);
+    add(sus, '👀', 'Most Suspicious', `${n(s.yesReceived, sus)} YES votes against them.`, `${n(s.yesReceived, sus)} ✋`);
     const trigger = most(s.nominations, 2);
-    add(trigger, '☝️', 'Trigger Happy', `Nominated ${n(s.nominations, trigger)} people.`);
+    add(trigger, '☝️', 'Trigger Happy', `Nominated ${n(s.nominations, trigger)} people.`, `${n(s.nominations, trigger)} ☝️`);
     const chatty = most(s.chat, 5);
-    add(chatty, '🗣️', 'Chatterbox', `${n(s.chat, chatty)} messages sent.`);
+    add(chatty, '🗣️', 'Chatterbox', `${n(s.chat, chatty)} messages sent.`, `${n(s.chat, chatty)} 💬`);
     if (players.length >= 4) {
       const quiet = players.slice().sort((a, b) => n(s.chat, a) - n(s.chat, b))[0];
-      if (quiet && quiet !== chatty && n(s.chat, quiet) <= 3) add(quiet, '🤐', 'Strong Silent Type', `Only ${n(s.chat, quiet)} message${n(s.chat, quiet) === 1 ? '' : 's'} all game.`);
+      if (quiet && quiet !== chatty && n(s.chat, quiet) <= 3) add(quiet, '🤐', 'Strong Silent Type', `Only ${n(s.chat, quiet)} message${n(s.chat, quiet) === 1 ? '' : 's'} all game.`, `${n(s.chat, quiet)} 💬`);
     }
     const worker = most(s.tasks, 2);
-    add(worker, '🛠️', 'Hardest Worker', `${n(s.tasks, worker)} tasks done.`);
-    for (const id of s.hallucinated) add(this.get(id), '🦆', 'Talked to the Ducks', 'Saw things that were not there (thanks, Holo-Jester).');
+    add(worker, '🛠️', 'Hardest Worker', `${n(s.tasks, worker)} tasks done.`, `${n(s.tasks, worker)} 🛠️`);
+    for (const id of s.hallucinated) add(this.get(id), '🦆', 'Talked to the Ducks', 'Saw things that were not there (thanks, Holo-Jester).', '🦆🦆🦆');
     // Psychic: the ghost who first bet on the Parasite (and stuck with it)
     const parasites = this.parasiteIds();
     const psychic = Object.entries(this.predictions).filter(([, b]) => parasites.has(b.id)).sort((a, b) => a[1].since - b[1].since)[0];
-    if (psychic) add(this.get(psychic[0]), '👻', 'Psychic', `Called it from beyond the grave: bet on ${this.name(psychic[1].id)} on day ${psychic[1].day || 1}.`);
+    if (psychic) add(this.get(psychic[0]), '👻', 'Psychic', `Called it from beyond the grave: bet on ${this.name(psychic[1].id)} on day ${psychic[1].day || 1}.`, `🎯 ${this.name(psychic[1].id)}`);
     const seer = most(this.guessScore, 2);
-    add(seer, '🔮', 'Clairvoyant', `Guessed who would die (or that nobody would) ${n(this.guessScore, seer)} nights.`);
+    add(seer, '🔮', 'Clairvoyant', `Guessed who would die (or that nobody would) ${n(this.guessScore, seer)} nights.`, `${n(this.guessScore, seer)} 🌙`);
     const spooky = most(s.haunts, 2);
-    add(spooky, '🎃', 'Poltergeist', `Haunted the ship ${n(s.haunts, spooky)} times.`);
+    add(spooky, '🎃', 'Poltergeist', `Haunted the ship ${n(s.haunts, spooky)} times.`, `${n(s.haunts, spooky)} 🎃`);
     return out;
   }
 

@@ -915,6 +915,10 @@ test('claims, the day log and the end-of-game awards', () => {
   assert.ok(titles.includes('Chatterbox'));
   assert.ok(titles.includes('Hardest Worker'));
   assert.ok(titles.includes('Best Liar'));
+  // every award carries one short number + icon for the results screen (the sentence is only shown on tap)
+  for (const a of g.awards) assert.ok(a.stat && a.stat.length <= 16, `${a.title} has a short stat`);
+  assert.strictEqual(g.awards.find((a) => a.title === 'Chatterbox').stat, '6 💬');
+  assert.strictEqual(g.awards.find((a) => a.title === 'Hardest Worker').stat, '2 🛠️');
   const sum = g.summary();
   assert.strictEqual(sum.winner, 'crew');
   assert.strictEqual(sum.roles.length, 5);

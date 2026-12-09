@@ -502,6 +502,14 @@ The meeting and the vote used to be told in small chat text. Now you can see the
 - **Readable speech bubbles**: bold dark text on white with a dark edge, and no colour grading on any text over heads. Names, badges, hands and bubbles stack upwards without covering each other.
 - **Liars caught on the reveal**: when the masks come off, each player's claim is checked: *✅ Just as they claimed*, or *🤥 They claimed 📡 Comms Officer!* with a buzzer and a big **LIAR!** over them. (The Space Drunk claiming the role they believed is not a lie.)
 
+## 9f. The results screen and the night, with less reading
+
+- **Game-over report** (`showSummary` in `public/js/ui/reveal.js`, styles in `public/css/report.css`, loaded last): the winners' role icons hop in a row above the title; every crew card has a big role icon, a 👻 if they died, a gold glow if their team won, a YOU tag, a `old ➜ new` icon pair if their role changed, and their award icons.
+- **Awards** are tiles with a big icon, the winner and one short number (`stat`, worked out next to `why` in `computeAwards`, e.g. `7 🛠️`). The sentence (`why`) only shows when you tap the tile.
+- The suspicion web has a two-word legend (➜ Caught evil / ➜ Hit crew) instead of a paragraph; ghost bets are green/red chips.
+- **Rematch stays on screen**: the button row is sticky at the bottom. On phones the other buttons become one row of icons.
+- **Night screen**: short labels (`🌙 Ready 5/7`, `📌 Pin it`, `🎯 Right guess = +1 point`, one-line role notes); the longer explanations moved into tooltips.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).

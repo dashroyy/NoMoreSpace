@@ -64,7 +64,8 @@ function renderReady(state) {
   const count = `${new Set([...(state.ready || []), ...(state.afk || [])]).size}/${state.readyNeeded || 0}`;
   btn.disabled = needsChoice;
   btn.classList.toggle('on', !!you.ready);
-  btn.textContent = needsChoice ? '🌙 Make your choice first' : you.ready ? `✓ Ready for dawn ${count} (tap to wait)` : `🌙 I'm done: ready for dawn ${count}`;
+  btn.textContent = needsChoice ? '🌙 Choose first' : you.ready ? `✓ Ready ${count}` : `🌙 Ready ${count}`;
+  btn.title = you.ready ? 'Tap to wait after all' : 'When everyone is ready, dawn comes early.';
   updateNightNote();
 }
 
@@ -73,8 +74,9 @@ function updateNightNote() {
   const note = $('night-ready-note');
   if (!note || !state || state.phase !== 'night') return;
   const left = state.phaseEndsAt ? Math.max(0, state.phaseEndsAt - serverNow()) : null;
-  const wait = left == null ? '' : ` Dawn comes by itself in ${formatTime(left)}.`;
-  note.textContent = state.you?.ready ? `Waiting for everyone else.${wait}` : `When everyone is ready, dawn comes early.${wait}`;
+  // the big clock at the top already counts down; this only says what Ready did
+  note.textContent = state.you?.ready ? '⏳ Waiting for the others…' : '';
+  note.title = left == null ? '' : `Dawn comes by itself in ${formatTime(left)}.`;
 }
 
 // Pin whatever is on the canvas. auto: nobody pressed the button (the night is ending, or they pressed Ready).
@@ -104,10 +106,10 @@ export function flushDrawing() {
 function nightNote(r, state) {
   if (!r) return 'Sleep tight.';
   if (r.type === 'parasite' && !state.you.prompt && state.night > 1 && state.you.role === 'husk') return '🧟 Somebody died today, so you go hungry tonight.';
-  if (r.type === 'parasite' && !state.you.prompt) return 'The Parasite does not hunt on the first night. Plan your cover story: check your role card (R) for safe bluffs if you have them.';
-  if (r.night?.other && !r.night.first && state.night === 1) return 'You wake from tomorrow night onwards. For now: sleep, plan, and maybe paint.';
-  if (r.night?.first || r.night?.other) return 'If your role learns something, it will appear at dawn (and in your role card, R).';
-  return 'Your role does not wake at night. Sleep tight, or paint something unsettling for the crew to find tomorrow…';
+  if (r.type === 'parasite' && !state.you.prompt) return '🤫 No hunting tonight. Plan your cover story (R).';
+  if (r.night?.other && !r.night.first && state.night === 1) return '😴 You wake from tomorrow night.';
+  if (r.night?.first || r.night?.other) return '🌅 Your news comes at dawn.';
+  return '😴 You sleep tonight. 🎨 Paint something?';
 }
 
 export function renderNight(state) {
@@ -268,5 +270,5 @@ function resetDrawing() {
   const g = canvas.getContext('2d');
   g.fillStyle = BG;
   g.fillRect(0, 0, canvas.width, canvas.height);
-  $('draw-send').textContent = 'Pin it to the wall';
+  $('draw-send').textContent = '📌 Pin it';
 }

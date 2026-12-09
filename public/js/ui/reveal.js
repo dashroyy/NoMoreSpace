@@ -544,17 +544,27 @@ export class Reveal {
     box.hidden = false;
     $('reveal-caption').textContent = '';
     const crewWon = s.winner === 'crew';
+    const cast = [...this.cast.values()];
+    const winners = cast.filter((c) => (c.team === 'crew') === crewWon);
+    const awardsOf = (id) => (s.awards || []).filter((a) => a.id === id);
     clear(box,
-      el('h2', {}, crewWon ? themeInfo(s.script).crewWinTitle : themeInfo(s.script).evilWinTitle),
-      el('p', { className: 'hint' }, s.winReason),
-      el('div', { className: 'summary-grid' }, ...[...this.cast.values()].map((c) => {
+      // the winners' role icons in a row say who won before any words do
+      el('div', { className: `rs-head ${crewWon ? 'crew' : 'evil'}` },
+        el('div', { className: 'rs-winners' }, ...winners.map((c) => el('span', { title: c.p.name }, R[c.finalRole].icon))),
+        el('h2', {}, crewWon ? themeInfo(s.script).crewWinTitle : themeInfo(s.script).evilWinTitle),
+        s.winReason ? el('p', { className: 'rs-why' }, s.winReason) : null,
+      ),
+      el('div', { className: 'summary-grid' }, ...cast.map((c) => {
         const r = R[c.finalRole];
-        return el('div', { className: `summary-card ${c.team} ${c.p.alive ? '' : 'dead'}` },
-          el('span', { className: 'ico' }, r.icon),
+        const won = (c.team === 'crew') === crewWon;
+        const changed = c.startRole !== c.finalRole;
+        return el('div', { className: `summary-card ${c.team} ${c.p.alive ? '' : 'dead'} ${won ? 'won' : ''} ${c.p.id === store.me ? 'me' : ''}`, title: `${r.name}${changed ? ` (was ${R[c.startRole].name})` : ''}` },
+          el('span', { className: 'ico' }, r.icon, c.p.alive ? null : el('i', { className: 'rip' }, '👻')),
           el('b', {}, c.p.name),
-          el('span', {}, r.name + (c.startRole !== c.finalRole ? ` (was ${R[c.startRole].name})` : '')),
-          c.startRole === 'drunk' && c.believed ? el('span', { className: 'hint' }, `thought: ${R[c.believed].name}`) : null,
-          el('span', { className: 'hint' }, c.p.alive ? 'Survived' : '👻 Died'),
+          el('span', { className: 'role' }, r.name),
+          changed ? el('span', { className: 'was' }, `${R[c.startRole].icon} ➜ ${r.icon}`) : null,
+          c.startRole === 'drunk' && c.believed ? el('span', { className: 'was' }, `💭 ${R[c.believed].icon}`) : null,
+          awardsOf(c.p.id).length ? el('span', { className: 'medals' }, ...awardsOf(c.p.id).map((a) => el('span', { title: a.title }, a.icon))) : null,
         );
       })),
       awardsBox(s),
@@ -563,14 +573,14 @@ export class Reveal {
       lastWordsBox(s),
       this.unlocked?.length ? el('div', { className: 'unlocked' }, `🎁 New for your spacesuit: ${this.unlocked.join(', ')}!`) : null,
       seasonTable(s.season),
-      el('div', { className: 'row' },
+      el('div', { className: 'row rs-actions' },
         s.isReplay
           ? el('button', { className: 'primary', onclick: () => (location.href = '/nms') }, '🚀 Play No More Space')
           : el('button', { className: 'primary', onclick: () => send('rematch').catch(() => {}) }, '🔁 Rematch (same crew)'),
-        el('button', { onclick: () => openShareCard(s) }, '📸 Share card'),
-        s.replayId ? el('button', { onclick: () => copyReplayLink(s.replayId) }, '🔗 Copy replay link') : null,
-        el('button', { onclick: () => this.start(this.state) }, '🎬 Watch again'),
-        el('button', { className: 'ghost', onclick: () => (s.isReplay ? (location.href = '/') : this.stop()) }, 'Close'),
+        el('button', { title: 'Share card', onclick: () => openShareCard(s) }, '📸', el('span', { className: 'lbl' }, ' Share card')),
+        s.replayId ? el('button', { title: 'Copy replay link', onclick: () => copyReplayLink(s.replayId) }, '🔗', el('span', { className: 'lbl' }, ' Copy replay link')) : null,
+        el('button', { title: 'Watch again', onclick: () => this.start(this.state) }, '🎬', el('span', { className: 'lbl' }, ' Watch again')),
+        el('button', { className: 'ghost', title: 'Close', onclick: () => (s.isReplay ? (location.href = '/') : this.stop()) }, '✖', el('span', { className: 'lbl' }, ' Close')),
       ),
     );
   }
@@ -779,11 +789,12 @@ function suspicionWeb(s) {
   players.forEach((p) => {
     const [x, y] = where.get(p.id);
     root.append(svg('circle', { cx: x, cy: y, r: 14, fill: store.data.suits[p.cosmetics?.suit] || '#888', stroke: isEvil(p.id) ? '#ff5a77' : '#6cf0ff', 'stroke-width': 3 }));
-    root.append(svg('text', { x, y: y + (y > C ? 30 : -20), 'text-anchor': 'middle', 'font-size': 14, fill: '#e3e8ff' }, `${store.data.roles[p.role]?.icon || ''} ${p.name}`));
+    root.append(svg('text', { x, y: y + (y > C ? 30 : -20), 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: '#e3e8ff' }, `${store.data.roles[p.role]?.icon || ''} ${p.name}`));
   });
   return el('div', { className: 'web' },
     el('h3', {}, '🕸️ The suspicion web'),
-    el('p', { className: 'hint' }, 'Every YES vote of the game, from voter to nominee. Green arrows hit an evil player, red ones a good one. Rings: red = evil, blue = good.'),
+    el('div', { className: 'web-legend', title: 'Every YES vote of the game, from voter to nominee' },
+      el('span', { className: 'good' }, '➜ Caught evil'), el('span', { className: 'bad' }, '➜ Hit crew')),
     root,
   );
 }
@@ -796,7 +807,7 @@ function betsBox(s) {
   const isParasite = (id) => s.players.find((p) => p.id === id)?.role === 'parasite';
   return el('div', { className: 'bets' },
     el('h3', {}, '🔮 Ghost bets'),
-    ...bets.map((b) => el('div', { className: 'hint' }, `👻 ${name(b.id)} bet on ${name(b.target)} (day ${b.day || 1}) ${isParasite(b.target) ? '✔' : '✘'}`)),
+    el('div', { className: 'bet-chips' }, ...bets.map((b) => el('span', { className: `bet ${isParasite(b.target) ? 'right' : 'wrong'}`, title: `Day ${b.day || 1}` }, `👻 ${name(b.id)} ➜ ${name(b.target)} ${isParasite(b.target) ? '✔' : '✘'}`))),
   );
 }
 
@@ -814,9 +825,13 @@ function awardsBox(s) {
   const name = (id) => s.players.find((p) => p.id === id)?.name || '?';
   return el('div', { className: 'awards' },
     el('h3', {}, '🏅 Awards'),
-    el('div', { className: 'award-grid' }, ...list.map((a) => el('div', { className: 'award' },
+    // big icon, who, and one number; the full sentence only when tapped
+    el('div', { className: 'award-grid' }, ...list.map((a) => el('button', { className: 'award', title: a.why, onclick: (e) => e.currentTarget.classList.toggle('open') },
       el('span', { className: 'ico' }, a.icon),
-      el('div', {}, el('b', {}, a.title), el('div', {}, name(a.id)), el('small', { className: 'hint' }, a.why)),
+      el('b', {}, a.title),
+      el('span', { className: 'aw-name' }, name(a.id)),
+      a.stat ? el('span', { className: 'aw-stat' }, a.stat) : null,
+      el('small', { className: 'aw-why' }, a.why),
     ))),
   );
 }
