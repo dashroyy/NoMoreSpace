@@ -312,7 +312,7 @@ kbd {
 @media (max-width: 820px) {
   body { font-size: 16px; }
   .timer { font-size: 1.45rem; }
-  .horizon { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+  /* (the top bar's phone layout lives in report.css, which loads last) */
   .action { font-size: 0.66rem; letter-spacing: 0.05em; }
   button.small { font-size: 0.66rem; }
   .logo { font-size: clamp(1.4rem, 8vw, 2.2rem); }

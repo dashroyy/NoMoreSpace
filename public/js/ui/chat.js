@@ -1,7 +1,7 @@
 // Text chat. By day you only hear people in the same room or nearby
 // (proximity chat). During meetings everyone hears everyone. At night only
 // the infiltrators can talk, on their secret channel.
-import { $, el, buzz } from '../util.js';
+import { $, el, buzz, isTouch } from '../util.js';
 import { send, store, socket } from '../store.js';
 import { sfx } from '../audio.js';
 import { speak } from '../tts.js';
@@ -38,7 +38,13 @@ export function initChat() {
     if (!text) return;
     send('chat', { text, channel: tab === 'evil' ? 'evil' : 'near' })
       .then((r) => {
-        if (r.channel === 'near' && r.heard === 0) systemLine('🔇 Nobody heard that. Press M (🚀 Rooms) to teleport to someone, then chat.');
+        if (r.channel === 'near' && r.heard === 0) {
+          systemLine(isTouch() ? '🔇 Nobody heard · 🚀' : '🔇 Nobody heard · 🚀 M');
+          // point at the Rooms button
+          const rooms = $('btn-rooms');
+          rooms?.classList.add('on');
+          setTimeout(() => rooms?.classList.remove('on'), 3000);
+        }
       })
       .catch(() => {});
     input.value = '';

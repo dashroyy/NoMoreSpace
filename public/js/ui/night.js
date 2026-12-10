@@ -48,6 +48,64 @@ const INSTRUCTIONS = {
   cuckoo: () => 'Choose a victim. (Once per game, if you choose a Drifter, you die instead and THEY become the Cuckoo.)',
 };
 
+// The night action as a picture: [icon, VERB, effect]. The full sentence above stays as the ⓘ / tooltip, so no
+// rule is lost; the strip leaves out "(not yourself)", "once per game" and "not twice" (the tiles and chips show those).
+const ACTIONS = {
+  medic: ['🛡️', 'SHIELD', '🔪✖ tonight'],
+  parasite: ['🔪', 'KILL', ''],
+  scanner: ['🔍', 'SCAN', '🦑? → 🌅'],
+  poisoner: ['☠️', 'POISON', '💀 end of tomorrow'],
+  hacker: ['⚡', 'GLITCH', 'ability ✖ tonight + tomorrow'],
+  jester: ['🃏', 'PRANK', '👻🐋 fakes all tomorrow'],
+  droid: ['🤖', 'MASTER', '🗳️ only when they vote'],
+  reflection: ['🪞', 'KILL', 'all Crew info is false'],
+  liontamer: ['🦁', 'TAME', 'right? 🦑 stopped, learns you'],
+  palmreader: ['🖐️', 'READ', '😇 role or 😈 role: 1 is true'],
+  stagehand: ['🎭', 'WATCH', '# woken tonight → 🌅'],
+  magician: ['🎩', 'REVIVE', 'Crew → ✨ alive at 🌅'],
+  knifethrower: ['🔪', 'THROW', '💀 even if 🛡️'],
+  headtraitor: ['🗡️', 'MURDER', '🛡️ stops it'],
+  seer: ['🔮', 'LOOK', 'Traitor? → they learn you'],
+  guardian: ['🛡️', 'GUARD', '🗡️✖ tonight'],
+  recruiter: ['✉️', 'RECRUIT', '🌅 envelope: join or refuse'],
+  blackmailer: ['🤐', 'GAG', 'tomorrow ☝️✖ 🗳️✖'],
+  hexer: ['🪄', 'HEX', '☝️ tomorrow → 💀 (secret)'],
+  carrier: ['🦠', 'INFECT', '💥 next night · 💉 cures'],
+  vaccinator: ['💉', 'VACCINATE', '🤒 cured · else immune tonight'],
+  tracer: ['🧪', 'TEST', '# infected → 🌅'],
+  donor: ['🩸', 'DONATE', 'they are cured, you catch it'],
+  bioterrorist: ['☣️', 'INFECT', 'like the Carrier'],
+  quack: ['🤒', 'FAKE FEVER', 'told fever, NOT infected'],
+  quartermaster: ['⚖️', 'COMPARE', 'same team? → 🌅'],
+  pathfinder: ['🧭', 'TRACK', '🚪 rooms they visited today'],
+  framer: ['🖼️', 'FRAME', 'looks like 🦑 to all checks'],
+  pickpocket: ['👛', 'PICK', '📜 copy of their message'],
+  pharmacist: ['💊', 'SPOIL', '💉✖ 🛡️✖ tonight'],
+  airlocktech: ['🔧', 'RIG', '🚪 airlocked → survives'],
+  mutagen: ['🧬', 'MUTATE', '🤒 → 💥 tonight'],
+  blacksmith: ['🛡️', 'FORGE', 'stops 1 murder'],
+  avenger: ['⚔️', 'AVENGE', '💀 tonight'],
+  singularity: ['🌀', 'DEVOUR', ''],
+  fireeater: ['🔥', 'BURN', ''],
+  jackpot: ['🎰', 'SPIN', '🌅 each picks LIVE or DIE'],
+  mould: ['🍄', 'KILL', 'spores break Crew neighbours'],
+  husk: ['🧟', 'FEED', 'nobody died today'],
+  count: ['🧛', 'BITE', '1st bite: Faithful → Traitor'],
+  cuckoo: ['🐦', 'KILL', '1×: a Drifter → you die, they become the Cuckoo'],
+};
+function actionFor(prompt, r) {
+  if (prompt.role === 'leech') return store.state?.night === 1 ? { icon: '🩸', verb: 'LATCH', effect: 'ability ✖ · you can\'t die while they live' } : { icon: '🩸', verb: 'FEED', effect: '' };
+  if (prompt.role === 'singularity' && prompt.charged) return { icon: '🌀', verb: 'DEVOUR', effect: '🌀 charged: 3 victims' };
+  const a = ACTIONS[prompt.role];
+  return a ? { icon: a[0], verb: a[1], effect: a[2] } : { icon: r?.icon || '🌙', verb: 'CHOOSE', effect: '' };
+}
+// roles that can pick themselves for a special move: that tile goes last, dashed, with what it does
+const SELF_MOVE = {
+  parasite: ['🔄 Jump host', '💀 → 🦑'],
+  reflection: ['🔄 Jump host', '💀 → 🪞'],
+  singularity: ['🌀 Charge up', '0 tonight → 3 tomorrow'],
+};
+
 let chosen = [];
 let lastNight = null;
 let dirty = false; // something has been drawn that is not pinned up yet
@@ -128,6 +186,7 @@ export function renderNight(state) {
   if (you.blackbox && !you.blackbox.done) {
     return renderPicker(box, state, {
       icon: '📼', title: 'Your Black Box activates!', text: 'You were killed in the night. With your last flicker of power, choose a player to learn their role.', choose: 1, target: 'any', notSelf: false,
+      act: { icon: '📼', verb: 'LEARN A ROLE', effect: '' },
     });
   }
   if (!you.alive) {
@@ -143,41 +202,74 @@ export function renderNight(state) {
     return;
   }
   if (prompt.done) {
-    const names = (prompt.chosen || []).map((id) => state.players.find((p) => p.id === id)?.name).join(' & ');
-    clear(box, el('div', { className: 'role-line' }, el('span', { className: 'ico' }, r.icon), el('div', {}, el('h3', {}, r.name), el('div', { className: 'hint' }, names ? `You chose ${names}. Now wait for dawn…` : 'You are saving it for another night. Now wait for dawn…'))));
+    // the chosen players as tokens stamped with the action, then a lock and a slow ⏳
+    const act = actionFor(prompt, r);
+    const picks = (prompt.chosen || []).map((id) => state.players.find((p) => p.id === id)).filter(Boolean);
+    clear(box,
+      el('div', { className: 'role-line' }, el('span', { className: 'ico' }, r.icon), el('h3', {}, r.name)),
+      el('div', { className: 'act-done', title: picks.length ? `You chose ${picks.map((p) => p.name).join(' & ')}. Now wait for dawn…` : 'You are saving it for another night. Now wait for dawn…' },
+        picks.length
+          ? picks.map((p) => el('span', { className: 'act-token' }, el('i', { style: { background: suitHex(p) } }, el('em', {}, act.icon)), el('b', {}, p.name)))
+          : el('span', { className: 'once-chip' }, '💤 1×'),
+        el('span', { className: 'act-wait' }, '🔒 ⏳')));
     return;
   }
-  renderPicker(box, state, { icon: r.icon, title: r.name, text: INSTRUCTIONS[prompt.role]?.(prompt) || 'Choose.', choose: prompt.choose, target: prompt.target, notSelf: prompt.notSelf, once: prompt.once });
+  renderPicker(box, state, { icon: r.icon, title: r.name, text: INSTRUCTIONS[prompt.role]?.(prompt) || 'Choose.', choose: prompt.choose, target: prompt.target, notSelf: prompt.notSelf, once: prompt.once, act: actionFor(prompt, r), self: !prompt.charged && SELF_MOVE[prompt.role], lastPick: prompt.lastPick });
 }
 
-function renderPicker(box, state, { icon, title, text, choose, target, notSelf, once }) {
+let showRule = false; // the ⓘ toggle: the full sentence under the strip
+let shownSlots = []; // what the slots showed last render, so only a newly filled one pops
+
+function renderPicker(box, state, opts) {
+  const { icon, title, text, choose, target, notSelf, once, act = { icon, verb: 'CHOOSE', effect: '' }, self = null, lastPick = null } = opts;
   const you = state.you;
   const options = state.players.filter((p) => (target === 'any' || (target === 'dead' ? !p.alive : p.alive)) && !(notSelf && p.id === you.id));
-  const list = el('div', { className: 'pick-list' }, ...options.map((p) =>
-    el('button', {
-      className: `pick ${chosen.includes(p.id) ? 'chosen' : ''} ${p.alive ? '' : 'dead'}`,
-      onclick: () => {
-        if (chosen.includes(p.id)) chosen = chosen.filter((x) => x !== p.id);
-        else {
-          chosen.push(p.id);
-          if (chosen.length > choose) chosen.shift();
-        }
-        sfx('click');
-        renderPicker(box, store.state, { icon, title, text, choose, target, notSelf, once });
-      },
-    }, el('span', { className: 'dot', style: { background: suitHex(p) } }), `${p.name}${p.id === you.id ? ' (you)' : ''}${p.alive ? '' : ' 👻'}`),
-  ));
+  const redraw = () => renderPicker(box, store.state, opts);
+  const toggle = (id) => {
+    if (chosen.includes(id)) chosen = chosen.filter((x) => x !== id);
+    else {
+      chosen.push(id);
+      if (chosen.length > choose) chosen.shift();
+    }
+    sfx('click');
+    redraw();
+  };
+  const tile = (p) => {
+    const last = !!lastPick && p.id === lastPick;
+    return el('button', {
+      className: `pick ${chosen.includes(p.id) ? 'chosen' : ''} ${p.alive ? '' : 'dead'} ${last ? 'last' : ''}`, disabled: last,
+      title: last ? 'Picked last night: not twice in a row' : '', onclick: () => toggle(p.id),
+    }, el('span', { className: 'dot', style: { background: suitHex(p) } }), `${p.name}${p.id === you.id ? ' (you)' : ''}${p.alive ? '' : ' 👻'}`,
+    last ? el('span', { className: 'last-badge', title: 'Picked last night' }, '🚫🌙') : null);
+  };
+  // a self-move (jump host, charge up) is its own dashed tile at the end, saying what it does
+  const selfTile = self && options.some((p) => p.id === you.id)
+    ? el('button', { className: `pick self-move ${chosen.includes(you.id) ? 'chosen' : ''}`, title: text, onclick: () => toggle(you.id) }, self[0], el('small', {}, self[1]))
+    : null;
+  const list = el('div', { className: 'pick-list' }, ...options.filter((p) => !(selfTile && p.id === you.id)).map(tile), selfTile);
+  const slots = el('span', { className: 'slots' }, ...Array.from({ length: choose }, (_, i) => {
+    const p = chosen[i] && state.players.find((x) => x.id === chosen[i]);
+    return el('i', { className: p ? `on${shownSlots[i] !== chosen[i] ? ' pop' : ''}` : '', style: p ? { background: suitHex(p) } : null });
+  }));
+  shownSlots = [...chosen];
   const confirm = el('button', {
     className: 'primary', disabled: chosen.length !== choose,
     onclick: () => {
       send('choose', { targets: chosen }).then(() => sfx('lock')).catch((e) => problem(e.message));
     },
-  }, chosen.length === choose ? 'Confirm' : `Pick ${choose - chosen.length} more`);
+  }, chosen.length === choose ? `🔒 ${act.verb}` : `${choose - chosen.length} ○`);
   // a once-per-game ability can be saved for another night
-  const save = once ? el('button', { className: 'ghost small', onclick: () => send('choose', { targets: [] }).then(() => sfx('click')).catch((e) => problem(e.message)) }, 'Not tonight (save it for later)') : null;
+  const save = once ? el('button', { className: 'ghost small', title: 'Not tonight: save it for later', onclick: () => send('choose', { targets: [] }).then(() => sfx('click')).catch((e) => problem(e.message)) }, '💤 Save it') : null;
   clear(box,
-    el('div', { className: 'role-line' }, el('span', { className: 'ico' }, icon), el('div', {}, el('h3', {}, title), el('div', { className: 'hint' }, once ? 'If you don\'t choose, you simply save it for another night.' : 'If you don\'t choose in time, ARIA picks at random.'))),
-    el('p', {}, text),
+    el('div', { className: 'role-line' }, el('span', { className: 'ico' }, icon), el('h3', {}, title),
+      once
+        ? el('span', { className: 'once-chip', title: 'Once per game. If you don\'t choose, you simply save it for another night.' }, '1×')
+        : el('span', { className: 'rnd-chip', title: 'If you don\'t choose in time, ARIA picks at random.' }, '🎲')),
+    el('div', { className: 'act-strip', title: text },
+      el('span', { className: 'act-ico' }, act.icon), el('b', { className: 'act-verb' }, act.verb), slots,
+      el('button', { className: 'small ghost act-info', title: text, 'aria-label': 'What does this do?', onclick: () => { showRule = !showRule; redraw(); } }, 'ⓘ')),
+    act.effect ? el('div', { className: 'act-effect' }, act.effect) : null,
+    showRule ? el('p', { className: 'act-rule' }, text) : null,
     options.length ? list : el('p', { className: 'hint' }, 'Nobody to choose yet.'),
     confirm,
     save,

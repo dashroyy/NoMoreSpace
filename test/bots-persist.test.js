@@ -90,7 +90,7 @@ test('who dies tonight: right guesses score, the Parasite never does', () => {
   g.submitChoice(role('scanner').id, [role('comms').id, role('medic').id], 500);
   g.resolveNight(1000);
   g.applyDraft(2000);
-  assert.deepStrictEqual(g.viewFor(role('comms').id).you.lastGuess, { night: 1, guess: 'none', correct: true });
+  assert.deepStrictEqual(g.viewFor(role('comms').id).you.lastGuess, { night: 1, guess: 'none', correct: true, scored: true });
   assert.strictEqual(g.guessScore[role('comms').id], 1);
   assert.strictEqual(g.guessScore[role('medic').id], undefined);
   // night 2: the Parasite kills the engineer; it guessed its own victim, but that doesn't count

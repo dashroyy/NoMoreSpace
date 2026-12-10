@@ -598,6 +598,7 @@ class Game {
     return {
       role: p.believed, choose: Math.min(charged ? 3 : def.choose + fool, Math.max(1, pool)), notSelf: charged || !!def.notSelf, target: def.target || TARGET_RULE[p.believed] || 'alive',
       once: !!def.once, notRepeat: !!def.notRepeat, charged: charged || undefined,
+      lastPick: def.notRepeat ? p.lastPick || null : undefined, // (their own pick, so the tile can be greyed out)
     };
   }
 
@@ -2537,7 +2538,7 @@ class Game {
       }
     }
     this.checkWin();
-    this.dusk = { id: p.id, cause, anim: 'airlock', story };
+    this.dusk = { id: p.id, cause, anim: 'airlock', story, unmask }; // unmask: the Citadel shows the side on the dusk card
     this.setPhase('dusk', this.dur('dusk'), now);
   }
 
@@ -2887,7 +2888,7 @@ class Game {
     const died = deaths.map((x) => x.id);
     for (const [pid, guess] of Object.entries(this.deathGuesses)) {
       const correct = guess === 'none' ? died.length === 0 : died.includes(guess);
-      this.lastGuess[pid] = { night: this.night, guess, correct };
+      this.lastGuess[pid] = { night: this.night, guess, correct, scored: correct && pid !== parasiteId };
       if (correct && pid !== parasiteId) this.guessScore[pid] = (this.guessScore[pid] || 0) + 1;
     }
     this.deathGuesses = {};

@@ -14,6 +14,8 @@ import { rememberBio } from './extras.js';
 const REACT_PHASES = ['dawn', 'meeting', 'nominations', 'lastwords', 'dusk'];
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
 const NEXT_PART = { roam: 'the emergency meeting', meeting: 'nominations', nominations: 'dusk' };
+// what the 10-second countdown leads to, as a picture under the number
+const NEXT_ICON = { roam: '🚨', meeting: '☝️', nominations: '🌇' };
 const HAUNT_LABELS = { flicker: ['💡', 'Flicker the lights'], crate: ['📦', 'Drop a crate'], cackle: ['🎃', 'Make a pumpkin cackle'] };
 const ACTIVE_EVERY_MS = 15_000;
 
@@ -248,8 +250,7 @@ function updateCountdown() {
   const secs = Math.ceil(left / 1000);
   if (warned !== state.phaseEndsAt) {
     warned = state.phaseEndsAt;
-    sfx('warn');
-    toast(`⏳ 10 seconds until ${NEXT_PART[state.phase]}. Wrap it up!`, 'vote', 4000);
+    sfx('warn'); // (no toast: the big number itself, and the icon of what comes next, are the warning)
   }
   if (secs !== lastSecond) {
     lastSecond = secs;
@@ -259,7 +260,9 @@ function updateCountdown() {
     box.classList.add('pop');
   }
   box.hidden = false;
-  box.textContent = secs;
+  box.title = `10 seconds until ${NEXT_PART[state.phase]}`;
+  box.classList.toggle('hot', secs <= 5);
+  clear(box, el('span', { className: 'cd-num' }, secs), NEXT_ICON[state.phase] ? el('span', { className: 'cd-next' }, NEXT_ICON[state.phase]) : null);
 }
 
 // ---------------------------------------------------------------------------

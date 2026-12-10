@@ -10,6 +10,7 @@ import { renderVote, openNominate, votesTodayList } from './vote.js';
 import { claimTag, updateClaimButton } from './social.js';
 import { badgeFor } from './notebook.js';
 import { fillTextIcons, strokeTextIcons } from '../icons.js';
+import { uiZoom } from './settings.js';
 
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
 const READY_PHASES = ['dawn', ...DAY_PHASES]; // (the night has its own Ready button, in the night panel)
@@ -139,6 +140,72 @@ export function setSelectMode(mode) {
 }
 
 // ---------------------------------------------------------------------------
+// The top bar's stat chips (built once, updated in place so the dawn count-up can run)
+// ---------------------------------------------------------------------------
+
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+let stats = null;
+let doomAnim = false;
+// The doom % shown before nightfall. It is held through the night (the night's step is applied at dawn, as
+// the ship lurches), so dawn always counts up from it, even on a night nobody died.
+let heldDoom = null;
+export function shownDoom() {
+  return heldDoom;
+}
+
+function horizonStats() {
+  const box = $('hud-horizon');
+  if (stats && stats.doom.isConnected) return stats;
+  stats = {
+    doom: el('span', { className: 'stat doom' }, el('span', { className: 'ico' }), el('b'), el('span', { className: 'doom-bar' }, el('i'))),
+    alive: el('span', { className: 'stat alive' }, '🧑‍🚀', el('b')),
+    votes: el('span', { className: 'stat votes' }, '🗳️', el('b')),
+    pot: el('span', { className: 'stat pot', hidden: true }, '💰', el('b')),
+    sick: el('span', { className: 'stat sick infected-badge', hidden: true }, '🤒'),
+  };
+  box.replaceChildren(stats.doom, stats.alive, stats.votes, stats.pot, stats.sick);
+  return stats;
+}
+
+// Dawn: the doom % jumps up big, counts up, and a red +N% floats away (instead of a "the ship lurches" toast).
+// Called as the phase changes (before the top bar re-renders), so the old number is held until the lurch lands.
+export function bumpDoom(from, to, delay = 400) {
+  if (!(to > from)) return;
+  const st = horizonStats();
+  const b = st.doom.querySelector('b');
+  doomAnim = true;
+  b.textContent = `${from}%`;
+  setTimeout(() => {
+    const plus = el('span', { className: 'doom-plus' }, `+${to - from}%`);
+    st.doom.append(plus);
+    setTimeout(() => plus.remove(), 1400);
+    // no count-up while the tab is hidden (animation frames are paused) or for reduced motion
+    if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      b.textContent = `${to}%`;
+      doomAnim = false;
+      return;
+    }
+    // and never leave the chip stuck mid-count if frames stop (the tab is hidden part-way)
+    setTimeout(() => {
+      if (!doomAnim) return;
+      b.textContent = `${heldDoom ?? to}%`;
+      doomAnim = false;
+    }, 1500);
+    st.doom.classList.remove('bump');
+    void st.doom.offsetWidth;
+    st.doom.classList.add('bump');
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / 900);
+      b.textContent = `${Math.round(from + (to - from) * k)}%`;
+      if (k < 1) requestAnimationFrame(step);
+      else doomAnim = false;
+    };
+    requestAnimationFrame(step);
+  }, delay);
+}
+
+// ---------------------------------------------------------------------------
 // Render (called on every state change)
 // ---------------------------------------------------------------------------
 
@@ -149,14 +216,28 @@ export function renderHud(state) {
   const alive = state.aliveCount;
   const hole = Math.round(blackHoleProgress(state) * 100);
   const theme = themeInfo(state.script);
-  $('hud-horizon').replaceChildren(el('span', { title: theme.doomTip }, `${theme.doomIcon} ${hole}% · `), el('b', {}, `${alive} alive`), ` · ${state.threshold} ${theme.banishVotes}`);
-  // the Citadel's Prize Pot
-  if (state.pot != null) $('hud-horizon').append(el('span', { title: 'The Prize Pot: every mission you complete adds star-gold. The winners split it.' }, ` · 💰 ${state.pot.toLocaleString('en-US')}`));
-  // the Outbreak: you can see that you are infected, and when you burst
-  const sick = state.you?.infected;
-  if (sick) {
-    $('hud-horizon').append(el('span', { className: 'infected-badge', style: { color: '#7dff3a', fontWeight: 'bold' }, title: `You are infected! You burst when night ${sick.bursts} ends unless a Vaccinator cures you. Your abilities malfunction until then.` }, ' · 🤒 INFECTED'));
+  // the top bar as icon chips with big numbers: doom %, alive, votes to banish (+ the Citadel's pot,
+  // the Outbreak's 🤒); the sentences are the tooltips
+  const st = horizonStats();
+  st.doom.querySelector('.ico').textContent = theme.doomIcon;
+  const night = state.phase === 'night' && heldDoom != null;
+  const show = night ? heldDoom : hole;
+  if (!night) heldDoom = hole;
+  if (!doomAnim) st.doom.querySelector('b').textContent = `${show}%`;
+  st.doom.querySelector('.doom-bar i').style.width = `${show}%`;
+  st.doom.title = `${theme.doomTip}\n${theme.lurch.replace('{pct}', hole)}`;
+  st.alive.querySelector('b').textContent = alive;
+  st.alive.title = `${alive} alive`;
+  st.votes.querySelector('b').textContent = state.threshold;
+  st.votes.title = `${state.threshold} ${theme.banishVotes}`;
+  st.pot.hidden = state.pot == null;
+  if (state.pot != null) {
+    st.pot.querySelector('b').textContent = COMPACT.format(state.pot);
+    st.pot.title = `The Prize Pot: ${state.pot.toLocaleString('en-US')} star-gold. Every mission you complete adds more; the winners split it.`;
   }
+  const sick = state.you?.infected;
+  st.sick.hidden = !sick;
+  if (sick) st.sick.title = `You are infected! You burst when night ${sick.bursts} ends unless a Vaccinator cures you. Your abilities malfunction until then.`;
   document.body.classList.toggle('horizon-close', state.phase !== 'lobby' && alive <= 4);
   // the Observation Array: the first half of the bar is the clue, the second half a bonus clue
   const charge = state.charge || 0;
@@ -167,10 +248,16 @@ export function renderHud(state) {
   box.querySelector('i').textContent = `${charge}/${needed}`;
   box.classList.toggle('full', charge >= needed);
   box.classList.toggle('over', charge >= needed * 2);
-  if (box.dataset.charge !== undefined && Number(box.dataset.charge) < charge) {
+  const before = box.dataset.charge === undefined ? null : Number(box.dataset.charge);
+  if (before !== null && before < charge) {
     box.classList.remove('pulse');
     void box.offsetWidth;
     box.classList.add('pulse');
+    // the milestones pop off the bar instead of a toast (a reconnect, with no "before", stamps nothing)
+    const half = Math.ceil(needed / 2);
+    if (before < needed * 2 && charge >= needed * 2) stampCharge(box, '✨ ×2', 'over');
+    else if (before < needed && charge >= needed) stampCharge(box, '🔭 ✓', 'full');
+    else if (before < half && charge >= half && charge < needed) stampCharge(box, '½ 🔭', 'half');
   }
   box.dataset.charge = charge;
   box.title = charge >= needed * 2
@@ -448,7 +535,7 @@ function bigMapClick(e) {
 }
 
 function initial(name) {
-  return String(name || '?').trim().charAt(0).toUpperCase();
+  return ([...String(name || '?').trim()][0] || '?').toUpperCase(); // (a whole emoji, not half of one)
 }
 
 // Dark letters on light suits, light letters on dark ones.
@@ -502,4 +589,17 @@ export function phaseBanner(title, subtitle = '', ms = 3500) {
   b.style.animation = '';
   clearTimeout(phaseBanner.t);
   phaseBanner.t = setTimeout(() => (b.hidden = true), ms);
+}
+
+// A big stamp that pops out of the Observation Array bar when it hits a milestone.
+function stampCharge(box, text, kind) {
+  sfx('chime');
+  box.classList.remove('stamp');
+  void box.offsetWidth;
+  box.classList.add('stamp');
+  const r = box.getBoundingClientRect();
+  const z = uiZoom();
+  const stamp = el('div', { className: `charge-stamp ${kind}`, style: { left: `${(r.left + r.width / 2) / z}px`, top: `${(r.bottom + 6) / z}px` } }, text);
+  document.body.append(stamp);
+  setTimeout(() => stamp.remove(), 1600);
 }

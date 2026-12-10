@@ -1,12 +1,12 @@
 // Entry point: connects the server, the 3D world and all the UI pieces.
 import { $, el, clear, problem, toast, typeText, isTouch } from './util.js';
-import { socket, store, onState, send, role, player, isCaptain, serverNow, themeInfo, scriptInfo } from './store.js';
+import { socket, store, onState, send, role, player, isCaptain, serverNow, themeInfo, scriptInfo, suitHex } from './store.js';
 import { unlockAudio, sfx, setAmbient, setMusicScript, setSound, soundEnabled, setMusic, musicEnabled } from './audio.js';
 import { World, blackHoleProgress } from './world/world.js';
 import { initChat, addChat, updateChatVisibility, clearChat, systemLine } from './ui/chat.js';
 import { openShareCard } from './ui/sharecard.js';
 import { initModal, openRoleCard, refreshRoleCard } from './ui/rolecard.js';
-import { initHud, renderHud, setUsePrompt, phaseBanner, titleCard } from './ui/hud.js';
+import { initHud, renderHud, setUsePrompt, phaseBanner, titleCard, bumpDoom, shownDoom } from './ui/hud.js';
 import { initLobby, renderLobby, resetLobbyPicks } from './ui/lobby.js';
 import { initDrawing, renderNight, flushDrawing } from './ui/night.js';
 import { openTask } from './ui/tasks.js';
@@ -366,13 +366,15 @@ function onPhaseChange(state, prev, world, reveal) {
       // every night the ship drifts closer to the black hole (or the Great Grin)
       world.lurch();
       setTimeout(() => sfx('creak'), 300);
-      const theme = themeInfo(state.script);
-      setTimeout(() => toast(`${theme.doomIcon} ${theme.lurch.replace('{pct}', Math.round(blackHoleProgress(state) * 100))}`, 'death', 6000), 1800);
+      // the doom % in the top bar jumps and counts up as the ship lurches (its sentence is the chip's tooltip)
+      const doomFrom = shownDoom() ?? (prev ? Math.round(blackHoleProgress(prev) * 100) : null);
+      const doomTo = Math.round(blackHoleProgress(state) * 100);
+      if (doomFrom != null) bumpDoom(doomFrom, doomTo, 400);
       const dawn = state.dawn;
       if (dawn) {
         const names = dawn.deaths.map((d) => player(d.id)?.name).filter(Boolean);
         const back = (dawn.revived || []).map((id) => player(id)?.name).filter(Boolean);
-        showStory(dawn.story, [...names.map((n) => `💀 ${n}`), ...back.map((n) => `✨ ${n}`)], 9000 + dawn.story.length * 60); // up for most of the dawn
+        showStory(dawn.story, obitRow(dawn), 9000 + dawn.story.length * 60, null, true, true); // up for most of the dawn
         if (back.length) setTimeout(() => sfx('fanfare'), 1600);
         if (dawn.deaths.length) {
           setTimeout(() => sfx('death'), 1200);
@@ -383,7 +385,7 @@ function onPhaseChange(state, prev, world, reveal) {
         const r = role(state.you?.role);
         if (r) toast(`You are ${r.type === 'parasite' ? '' : 'the '}${r.name} ${r.icon}. Press R for your role card and tips.`, store.data.types[r.type].team === 'crew' ? 'info' : 'evil', 9000);
       }
-      titleCard(`☀️ Day ${state.day}`, dawn?.deaths.length ? `${dawn.deaths.length} did not wake up` : 'Everyone made it through the night', { accent: dawn?.deaths.length ? '#ff6b81' : '#ffd27a' });
+      titleCard(`☀️ Day ${state.day}`, dawn?.deaths.length ? `💀 ×${dawn.deaths.length}` : '😮 0 💀', { accent: dawn?.deaths.length ? '#ff6b81' : '#ffd27a' });
       break;
     }
     case 'roam':
@@ -419,7 +421,7 @@ function onPhaseChange(state, prev, world, reveal) {
       } else {
         showStory(dusk?.story || `Nobody is ${themeInfo(state.script).banishedVerb} today.`, [], 5000);
       }
-      titleCard(dusk?.survived ? (dusk.cause === 'jam' ? '🤝 The hatch jams!' : dusk.cause === 'leech' ? '🩸 It crawls back in!' : dusk.cause === 'tech' ? '🔧 The hatch is rigged!' : '🤸 The net holds!') : '🌇 Dusk', dusk?.survived ? `${player(dusk.id)?.name} survives ${themeInfo(state.script).banishPlace}` : dusk?.id ? `${player(dusk.id)?.name} is ${themeInfo(state.script).banishedVerb}` : `Nobody is ${themeInfo(state.script).banishedVerb}`, { accent: dusk?.id && !dusk.survived ? '#ff8a3a' : '#c9a0ff', ms: 3000 });
+      titleCard(dusk?.survived ? (dusk.cause === 'jam' ? '🤝 The hatch jams!' : dusk.cause === 'leech' ? '🩸 It crawls back in!' : dusk.cause === 'tech' ? '🔧 The hatch is rigged!' : '🤸 The net holds!') : '🌇 Dusk', dusk?.survived ? `${player(dusk.id)?.name} survives ${themeInfo(state.script).banishPlace}` : dusk?.id ? `${player(dusk.id)?.name} is ${themeInfo(state.script).banishedVerb}${dusk.unmask ? ` · ${dusk.unmask === 'traitor' ? '🗡️ TRAITOR' : '🛡️ FAITHFUL'}` : ''}` : `Nobody is ${themeInfo(state.script).banishedVerb}`, { accent: dusk?.id && !dusk.survived ? '#ff8a3a' : '#c9a0ff', ms: 3000 });
       break;
     }
     case 'ended': {
@@ -476,11 +478,17 @@ function announceChanges(state, prev, world) {
     $('btn-role').classList.add('on');
     setTimeout(() => $('btn-role').classList.remove('on'), 6000);
   }
-  // public log lines
+  // public log lines. Each event is shown once, where it happens: no toast for a nomination or a vote
+  // result (the vote panel shows them), for the airlocking (the dusk card and cloud), or for the
+  // Observation Array (its bar stamps the milestones). The chat log and the day log keep every line.
   const lastPrev = prev.log.at(-1)?.at || 0;
+  const nomLanded = !!state.lastNomination && state.lastNomination.at !== prev.lastNomination?.at;
+  const duskName = state.phase === 'dusk' && prev.phase !== 'dusk' && state.dusk?.id ? player(state.dusk.id)?.name : null;
+  const repeats = (l) => (l.kind === 'vote' && nomLanded && l.phase === 'nominations')
+    || (!!duskName && l.kind === 'death' && (l.text === `${duskName} is airlocked.` || l.text.startsWith(`${duskName} is banished... and was`)))
+    || (l.kind === 'system' && l.text.startsWith('📡 '));
   for (const line of state.log.filter((l) => l.at > lastPrev)) {
-    // (no toast for a nomination: the vote panel shows who nominated whom, in big letters)
-    if (['vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
+    if (!repeats(line) && ['vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
     if (line.kind === 'shot') sfx('shot');
   }
   // vote clock ticks
@@ -514,13 +522,19 @@ function announceChanges(state, prev, world) {
 // Story cloud bubble
 // ---------------------------------------------------------------------------
 
-function showStory(text, chips = [], ms = 8000, author = null, read = true) {
+// chips: strings (small pills) or nodes (the dawn's big death tokens). obits: the dawn layout, where the
+// tokens come first and the joke is clamped to a few lines (TTS and the day log still have all of it).
+function showStory(text, chips = [], ms = 8000, author = null, read = true, obits = false) {
   if (!text) return;
   if (read) speak(text, { kind: 'story' });
   const state = store.state;
-  $('story-author').textContent = author || (state?.mode === 'captain' && state.captain ? `☁️ Captain ${state.captain.name} says` : `☁️ ${scriptInfo(state?.script).narrator || 'ARIA, ship AI'}, reports`);
+  // the author line only when it says something: a Captain's story, or whose last words these are
+  const by = author || (state?.mode === 'captain' && state.captain ? `☁️ Captain ${state.captain.name} says` : '');
+  $('story-author').textContent = by;
+  $('story-author').hidden = !by;
+  document.querySelector('#story .cloud').classList.toggle('has-obits', obits);
   typeText($('story-text'), text, 18);
-  clear($('story-deaths'), ...chips.map((c) => el('span', {}, c)));
+  clear($('story-deaths'), ...chips.map((c) => (typeof c === 'string' ? el('span', {}, c) : c)));
   $('story').hidden = false;
   clearTimeout(showStory.t);
   showStory.t = setTimeout(hideStory, Math.min(28000, ms));
@@ -528,6 +542,20 @@ function showStory(text, chips = [], ms = 8000, author = null, read = true) {
 
 function hideStory() {
   $('story').hidden = true;
+}
+
+// Dawn: who died, as big suit-coloured tokens with a 💀 stamped on (✨ for the revived), or a 😮 on a quiet night.
+function obitRow(dawn) {
+  const token = (id, kind) => {
+    const p = player(id);
+    if (!p) return null;
+    return el('div', { className: `obit ${kind}`, dataset: { id } },
+      el('div', { className: 'obit-token', style: { background: suitHex(p) } }, ([...p.name.trim()][0] || '?').toUpperCase()),
+      el('div', { className: 'obit-stamp' }, kind === 'back' ? '✨' : '💀'),
+      el('div', { className: 'obit-name' }, p.name));
+  };
+  const row = [...dawn.deaths.map((d) => token(d.id, 'dead')), ...(dawn.revived || []).map((id) => token(id, 'back'))].filter(Boolean);
+  return row.length ? row : [el('div', { className: 'obit quiet', dataset: { id: 'none' } }, el('div', { className: 'obit-token' }, '😮'), el('div', { className: 'obit-name' }, '0 💀'))];
 }
 
 // ---------------------------------------------------------------------------

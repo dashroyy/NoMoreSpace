@@ -71,8 +71,28 @@ export function renderSession(state, prev) {
   const g = you.lastGuess;
   if (g && state.phase === 'dawn' && shownGuess !== `${state.code}:${g.night}`) {
     shownGuess = `${state.code}:${g.night}`;
-    setTimeout(() => toast(g.correct ? '🔮 You called it! +1 point on the season.' : '🔮 Your guess was wrong this time.', g.correct ? 'info' : 'vote', 6000), 2500);
-    if (g.correct) setTimeout(() => sfx('chime'), 2500);
+    setTimeout(() => markGuess(g), 2500);
+  }
+}
+
+// Last night's guess lands on the dawn's death tokens: a 🔮 and +1 on the right one, or a grey 🔮 ✗.
+function markGuess(g) {
+  const deaths = document.getElementById('story-deaths');
+  const shown = deaths && !document.getElementById('story').hidden;
+  if (!shown) {
+    toast(g.correct ? (g.scored ? '🔮 ✓ +1' : '🔮 ✓') : '🔮 ✗', g.correct ? 'info' : 'vote', 3000);
+    if (g.correct) sfx('chime');
+    return;
+  }
+  const target = [...deaths.querySelectorAll('.obit')].find((o) => o.dataset.id === String(g.guess));
+  if (g.correct && target) {
+    sfx('chime');
+    target.append(el('div', { className: 'obit-guess', title: g.scored ? 'You called it! +1 point on the season.' : 'You called it!' }, '🔮'), g.scored ? el('div', { className: 'guess-plus' }, '+1') : null);
+  } else if (g.correct) {
+    sfx('chime');
+    deaths.append(el('span', { className: 'obit-miss hit', title: g.scored ? 'You called it! +1 point on the season.' : 'You called it!' }, g.scored ? '🔮 ✓ +1' : '🔮 ✓'));
+  } else {
+    deaths.append(el('span', { className: 'obit-miss', title: 'Your guess was wrong this time.' }, '🔮 ✗'));
   }
 }
 

@@ -87,3 +87,118 @@
 .vote-panel .yes-chips span { padding: 2px 8px; border: 1px solid rgba(255, 225, 79, 0.6); background: rgba(255, 225, 79, 0.1); font-size: 0.95rem; }
 /* while the vote panel is open, toasts queue up under it (vote.js sets --vote-bottom) */
 body.vote-open .toasts { top: var(--vote-bottom, 112px) !important; bottom: auto !important; }
+
+/* ---------- the 10-second countdown: the number, and a picture of what comes next ---------- */
+.countdown { display: flex; flex-direction: column; align-items: center; }
+.countdown .cd-next { font-size: 2rem; line-height: 1.2; text-shadow: none; }
+.countdown.hot { color: var(--danger); text-shadow: 0 0 18px rgba(255, 46, 77, 0.9); }
+
+/* ---------- Observation Array milestones pop off the bar ---------- */
+.charge i { font-size: 1rem; font-weight: 700; }
+.charge.stamp { animation: charge-stamp 0.7s ease-out; }
+@keyframes charge-stamp { 0% { transform: scale(1); } 35% { transform: scale(1.4); } 100% { transform: scale(1); } }
+.charge-stamp { position: fixed; z-index: 40; transform: translateX(-50%); pointer-events: none; font-size: 1.8rem; font-weight: 900; color: #e3e8ff; text-shadow: 0 2px 8px #000; white-space: nowrap; zoom: var(--ui-zoom, 1); animation: stamp-fly 1.6s ease-out forwards; }
+.charge-stamp.full { color: #6cf0ff; }
+.charge-stamp.over { color: #ffd23f; }
+@keyframes stamp-fly { 0% { transform: translateX(-50%) scale(2); opacity: 0; } 15% { transform: translateX(-50%) scale(1); opacity: 1; } 70% { opacity: 1; } 100% { transform: translateX(-50%) translateY(30px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .charge.stamp { animation: none; }
+  .charge-stamp { animation: stamp-fade 1s ease-out forwards; }
+  @keyframes stamp-fade { from { opacity: 1; } to { opacity: 0; } }
+}
+
+/* ---------- the top bar: icon chips with big numbers ---------- */
+.horizon { display: flex; gap: 10px; justify-content: center; align-items: center; color: var(--text); font-size: 1.1rem; letter-spacing: 0; }
+.horizon .stat { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); font-family: var(--font-body); font-size: 1.1rem; }
+.horizon .stat[hidden] { display: none; }
+.horizon .stat b { font-size: 1.25rem; font-weight: 800; color: var(--text); }
+.horizon .doom-bar { width: 46px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.horizon .doom-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff9a3a, #ff2e4d); transition: width 0.9s; }
+body.horizon-close .horizon .stat.alive b { color: var(--danger); }
+.horizon .stat.sick { color: #7dff3a; animation: sick-pulse 1.2s ease-in-out infinite; }
+@keyframes sick-pulse { 50% { box-shadow: 0 0 12px rgba(125, 255, 58, 0.7); } }
+.horizon .stat.doom.bump { animation: doom-bump 1.2s ease-out; }
+@keyframes doom-bump { 0% { transform: scale(1); } 20% { transform: scale(1.8); box-shadow: 0 0 22px rgba(255, 46, 77, 0.9); } 100% { transform: scale(1); } }
+.horizon .doom-plus { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); color: #ff5a77; font-weight: 900; font-size: 1.3rem; pointer-events: none; animation: doom-plus 1.4s ease-out forwards; }
+@keyframes doom-plus { 0% { opacity: 0; transform: translate(-50%, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 28px); } }
+@media (prefers-reduced-motion: reduce) {
+  .horizon .stat.sick, .horizon .stat.doom.bump { animation: none; }
+  .horizon .doom-plus { animation: stamp-fade 1.4s ease-out forwards; }
+}
+@media (max-width: 820px) {
+  .horizon { gap: 4px; }
+  .horizon .stat { padding: 0 5px; font-size: 1rem; }
+  .horizon .stat b { font-size: 1.1rem; }
+  .horizon .doom-bar { display: none; }
+}
+
+/* ---------- dawn: who died comes first, as big tokens; the joke is clamped ---------- */
+.cloud .cloud-author[hidden] { display: none; }
+.cloud.has-obits .cloud-deaths { justify-content: center; gap: 18px; margin: 0 0 12px; }
+.cloud.has-obits .cloud-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.obit { position: relative; display: flex; flex-direction: column; align-items: center; }
+.obit-token { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; font-size: 2.2rem; font-weight: 900; color: #fff; text-shadow: 0 2px 3px #000; border: 4px solid #2a1030; background: #3a2c5a; }
+.obit.back .obit-token { border-color: #ffd27a; box-shadow: 0 0 22px #ffd27a; }
+.obit.quiet .obit-token { background: #e9e4ff; text-shadow: none; }
+.obit-stamp { position: absolute; top: -10px; right: -14px; font-size: 2.4rem; animation: obit-stamp 0.45s 1.2s both cubic-bezier(0.3, 1.8, 0.5, 1); }
+@keyframes obit-stamp { from { transform: scale(1.6) rotate(-20deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+.obit-name { font-size: 1.5rem; font-weight: 800; margin-top: 4px; color: #1b1530; }
+.obit-guess { position: absolute; bottom: 18px; left: -12px; font-size: 1.8rem; animation: obit-stamp 0.45s both cubic-bezier(0.3, 1.8, 0.5, 1); }
+.guess-plus { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); font-size: 1.4rem; font-weight: 900; color: #1f9d55; animation: doom-plus 1.4s ease-out forwards; }
+.cloud-deaths span.obit-miss { align-self: center; background: transparent; color: #8a84a8; font-size: 1.2rem; padding: 0; }
+.cloud-deaths span.obit-miss.hit { color: #1f9d55; }
+@media (max-width: 820px) {
+  .obit-token { width: 56px; height: 56px; font-size: 1.7rem; }
+  .obit-name { font-size: 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obit-stamp, .obit-guess { animation: none; }
+}
+
+/* ---------- night action: icon + VERB + target slots, the effect in a few symbols ---------- */
+#night-action .role-line { display: flex; align-items: center; gap: 10px; }
+#night-action .role-line h3 { margin: 0; flex: 1; }
+.once-chip, .rnd-chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-weight: 900; font-size: 1rem; }
+.once-chip { background: #ffd23f; color: #000; }
+.rnd-chip { background: rgba(255, 255, 255, 0.1); }
+.act-strip { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; }
+.act-strip .act-ico { font-size: 2.5rem; line-height: 1; }
+.act-strip .act-verb { font-size: 1.8rem; letter-spacing: 0.06em; }
+.act-strip .slots { display: inline-flex; gap: 6px; }
+.act-strip .slots i { width: 22px; height: 22px; border-radius: 50%; border: 3px dashed rgba(255, 255, 255, 0.55); display: inline-block; }
+.act-strip .slots i.on { border-style: solid; border-color: #fff; }
+.act-strip .slots i.pop { animation: slot-pop 0.3s ease-out; }
+@keyframes slot-pop { from { transform: scale(1.6); } }
+.act-strip .act-info { margin-left: auto; font-size: 1.1rem; }
+.act-effect { font-size: 1.2rem; margin: 2px 0 10px; }
+.act-rule { font-size: 1rem; opacity: 0.85; margin: 0 0 10px; }
+#night-action .pick-list { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+#night-action .pick { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; text-align: center; font-size: 1.05rem; position: relative; }
+#night-action .pick .dot { width: 36px; height: 36px; }
+#night-action .pick.last { opacity: 0.4; }
+#night-action .pick .last-badge { position: absolute; top: 2px; right: 4px; font-size: 0.9rem; }
+#night-action .pick.self-move { border: 2px dashed var(--line); font-weight: 700; }
+#night-action .pick.self-move.chosen { border-style: solid; border-color: var(--accent); background: rgba(108, 240, 255, 0.2); }
+#night-action .pick.self-move small { font-size: 0.95rem; opacity: 0.85; }
+#night-action > .primary { font-size: 1.2rem; }
+.act-done { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.act-token { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.act-token i { position: relative; width: 44px; height: 44px; border-radius: 50%; display: block; border: 3px solid #fff; }
+.act-token i em { position: absolute; right: -12px; bottom: -8px; font-style: normal; font-size: 1.5rem; }
+.act-token b { font-size: 1.1rem; }
+.act-wait { font-size: 1.6rem; animation: act-wait 2s ease-in-out infinite; }
+@keyframes act-wait { 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .act-wait, .act-strip .slots i.pop { animation: none; } }
+
+/* ---------- rooms menu: task badges, picture labels, no rule paragraphs ---------- */
+.rooms-head .rules-q { margin-left: 6px; cursor: help; font-size: 1.1rem; }
+.room-row .room-task { font-size: 1.5rem; margin-left: auto; }
+.room-row .room-task.todo { animation: task-pulse 1.4s ease-in-out infinite; }
+@keyframes task-pulse { 50% { transform: scale(1.18); } }
+.room-row .room-go { font-size: 1.4rem; }
+.room-row.empty { opacity: 0.7; }
+.room-who.corridor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 1.1rem; }
+.whisper-head { font-size: 1.4rem; margin: 8px 0 4px; cursor: help; }
+#chat-who.flash { animation: who-flash 0.8s ease-out; }
+@keyframes who-flash { 0% { background: rgba(108, 240, 255, 0.55); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .room-row .room-task.todo, #chat-who.flash { animation: none; } }

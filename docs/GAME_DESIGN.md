@@ -524,6 +524,14 @@ The meeting and the vote used to be told in small chat text. Now you can see the
 - The result shows a big `✋ 3 / 4`, a two-word outcome (`☠️ On the block!` / `🛟 Safe`) and the YES voters as chips.
 - While the panel is open, toasts queue under it (`keepToastsClear` sets `--vote-bottom`), so they never cover the nominee's name.
 
+## 9i. Fewer sentences: the top bar, dawn, the night action and the rooms menu
+
+- **Top bar:** icon chips with big numbers (`🕳️ 40%` with a mini bar, `🧑‍🚀 5`, `🗳️ 3`, `💰` pot, `🤒` infected), built in `horizonStats` in `public/js/ui/hud.js`. At dawn the doom % holds the old value and then counts up with a `+N%` float (`bumpDoom`); the "the black hole lurches" toast is gone. Charge-bar milestones stamp `½ 🔭`, `🔭 ✓` and `✨ ×2` on the bar instead of toasting.
+- **Dawn:** the cloud starts with who died, as 72px suit-coloured tokens with a 💀 stamped on (✨ gold for the Magician's revive, `😮 0 💀` on a quiet night). The joke follows, cut to 4 lines on screen; TTS and the day log keep all of it. The "ARIA reports" line is gone (the Captain's line stays). The title card reads `💀 ×2`. Your "Who dies tonight?" guess lands on the tokens as a 🔮 with `+1`, or a grey `🔮 ✗`, instead of a toast.
+- **Night action:** `icon VERB ○○` with one slot per target (filled in the target's colour), plus a few symbols for the effect (`🛡️ SHIELD ○` / `🔪✖ tonight`). The full sentence sits behind ⓘ and in the tooltip. `1×` / `🎲` chips replace the "saved for later" and "ARIA picks at random" lines. A self-move (Parasite/Reflection jump host, Singularity charge) is a dashed tile at the end. Not-twice roles (Guardian, Vaccinator…) see last night's tile greyed with 🚫🌙; the server sends that player only their own `lastPick`. When locked in, the screen shows the chosen tokens stamped with the action icon, then `🔒 ⏳`.
+- **Rooms menu:** `🚀 Rooms ❔` with no paragraphs. Each room shows 🛠️ (task to do, pulsing) or ✅, `📍` for where you are and 🔒/🔐 for locked rooms; empty rooms are dimmed. Teleporting no longer writes a chat line; the who-bar flashes and reads `🩺 Medbay · 👂 Bo, Ana` or `· 🔇`. Talking to nobody gives one short `🔇 Nobody heard · 🚀 M` and pulses the Rooms button.
+- **No repeat toasts:** the countdown shows the next phase's icon and turns red under 5 s (no "Wrap it up!" toast). Vote results, airlock lines and 📡 system lines already shown on screen are not toasted again. The dusk title card adds `🗡️ TRAITOR` / `🛡️ FAITHFUL` when someone is unmasked.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).
