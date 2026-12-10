@@ -64,3 +64,26 @@
   .reveal-summary .summary-card b { font-size: 1rem; overflow-wrap: anywhere; }
   .reveal-summary .award-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 }
+
+/* ---------- the vote panel: who's up, a dot per voter, the YES count to beat ---------- */
+.vote-panel .vote-title { font-size: 1.35rem; display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.vote-panel .vote-title .nominator { font-size: 1.05rem; opacity: 0.85; }
+.vote-panel .vote-title .vote-arrow { opacity: 0.6; }
+.vote-panel .vote-title .nominee { font-size: 1.45rem; }
+.vote-panel .vote-meter { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; padding: 4px 0; }
+.vote-panel .vm-dots { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+.vote-panel .vm-dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 0.85rem; line-height: 1; border: 2px solid rgba(255, 255, 255, 0.35); background: transparent; transition: background 0.2s, transform 0.2s; }
+.vote-panel .vm-dot.cast { background: rgba(255, 255, 255, 0.85); border-color: #fff; }
+.vote-panel .vm-dot.yes { background: #ffe14f; border-color: #ffe14f; transform: scale(1.2); }
+.vote-panel .vm-dot.no { opacity: 0.3; }
+.vote-panel .vm-need { font-size: 1.25rem; color: #ffe9a8; }
+.vote-panel .vm-need.met { color: #ff5a77; }
+.vote-panel .vm-beat { font-size: 1rem; color: var(--danger); }
+.vote-panel .vote-score { font-size: 2.2rem; font-weight: 700; line-height: 1; color: #ffe9a8; }
+.vote-panel .vote-score small { font-size: 1.2rem; opacity: 0.7; }
+.vote-panel .vote-score.block { color: #ff5a77; }
+.vote-panel .vote-outcome { font-size: 1.2rem; font-weight: 700; }
+.vote-panel .yes-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.vote-panel .yes-chips span { padding: 2px 8px; border: 1px solid rgba(255, 225, 79, 0.6); background: rgba(255, 225, 79, 0.1); font-size: 0.95rem; }
+/* while the vote panel is open, toasts queue up under it (vote.js sets --vote-bottom) */
+body.vote-open .toasts { top: var(--vote-bottom, 112px) !important; bottom: auto !important; }

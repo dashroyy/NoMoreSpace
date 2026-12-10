@@ -5,6 +5,7 @@
 import { $, el, clear, formatTime, problem } from '../util.js';
 import { store, send, serverNow, player, themeInfo } from '../store.js';
 import { sfx } from '../audio.js';
+import { uiZoom } from './settings.js';
 
 let pickOpen = false;
 let picked = null;
@@ -89,7 +90,7 @@ export function renderVote(state) {
     const options = state.players.filter((p) => p.alive && !p.nominated);
     clear(picker,
       el('div', { className: 'rooms-head' }, el('b', {}, themeInfo().banishQuestion), el('button', { className: 'small ghost', onclick: () => { pickOpen = false; renderVote(store.state); } }, '✕')),
-      el('div', { className: 'hint' }, `You can nominate once per day, and each player can only be nominated once. They need ${needed(state)} YES votes to go on the block.`),
+      el('div', { className: 'hint', title: 'You can nominate once per day, and each player can only be nominated once.' }, `✋ ${needed(state)} YES = on the block`),
       el('div', { className: 'room-list' }, ...options.map((p) =>
         el('button', { className: `room-row ${picked === p.id ? 'here' : ''}`, onclick: () => { picked = p.id; renderVote(store.state); } },
           el('span', { className: 'room-ico' }, p.id === you.id ? '🙋' : '🧑‍🚀'),
@@ -105,15 +106,19 @@ export function renderVote(state) {
   const last = state.lastNomination;
   const showResult = !nom && last && ['nominations', 'dusk'].includes(state.phase) && serverNow() - last.at < 7000;
   panel.hidden = !nom && !showResult;
+  keepToastsClear(panel);
   if (panel.hidden) return;
 
   if (!nom) {
     const yesNames = last.voters.map(name);
+    // the score first, big; who voted YES as chips; the long explanation is a tooltip
+    const verb = themeInfo().banishedVerb;
     clear(panel,
       el('div', { className: 'vote-stage' }, '🗳️ RESULT'),
-      el('div', { className: 'vote-title' }, el('b', {}, name(last.nominee)), ` got ${last.votes} vote${last.votes === 1 ? '' : 's'} (${last.threshold} needed)`),
-      el('div', { className: `vote-outcome ${last.result}` }, { block: `☠️ On the block! ${themeInfo().banishedVerb[0].toUpperCase()}${themeInfo().banishedVerb.slice(1)} at dusk unless someone gets more votes.`, tie: '⚖️ A tie: nobody is on the block.', safe: '🛟 Safe for now.' }[last.result]),
-      el('div', { className: 'hint' }, yesNames.length ? `✋ YES: ${yesNames.join(', ')}` : 'Nobody voted YES.'),
+      el('div', { className: 'vote-title' }, el('b', { className: 'nominee' }, name(last.nominee))),
+      el('div', { className: `vote-score ${last.result}` }, `✋ ${last.votes}`, el('small', {}, ` / ${last.threshold}`)),
+      el('div', { className: `vote-outcome ${last.result}`, title: last.result === 'block' ? `${verb[0].toUpperCase()}${verb.slice(1)} at dusk unless someone gets more votes.` : '' }, { block: '☠️ On the block!', tie: '⚖️ A tie: nobody on the block', safe: '🛟 Safe' }[last.result]),
+      yesNames.length ? el('div', { className: 'yes-chips' }, ...yesNames.map((n) => el('span', {}, `✋ ${n}`))) : null,
     );
     return;
   }
@@ -129,7 +134,6 @@ export function renderVote(state) {
   const voter = canVote(state);
   const counting = nom.stage === 'count';
   const yesRevealed = Object.entries(nom.hands).filter(([id, up]) => up && nom.locked[id]).length;
-  const eligible = state.players.filter((p) => p.connected && (p.alive || p.ghostVote)).length;
   const speaker = (nom.stage === 'accuse' && nom.nominator === you.id) || (nom.stage === 'defend' && nom.nominee === you.id);
 
   let note = null;
@@ -139,21 +143,43 @@ export function renderVote(state) {
 
   clear(panel,
     el('div', { className: 'vote-stage' }, stageText, ' ', el('span', { id: 'vote-timer', className: 'vote-timer' }, '')),
-    el('div', { className: 'vote-title' }, el('b', {}, name(nom.nominator)), ' nominates ', el('b', { className: 'nominee' }, name(nom.nominee))),
+    el('div', { className: 'vote-title', title: `${name(nom.nominator)} nominates ${name(nom.nominee)}` }, el('span', { className: 'nominator' }, `☝️ ${name(nom.nominator)}`), el('span', { className: 'vote-arrow' }, ' ➜ '), el('b', { className: 'nominee' }, name(nom.nominee))),
     voter ? el('div', { className: 'vote-buttons' },
-      el('button', { className: `vote-btn yes ${mine === true ? 'on' : ''}`, disabled: counting, onclick: () => vote(true) }, '✋ YES', el('small', {}, themeInfo().banishYes), el('kbd', {}, 'Y')),
-      el('button', { className: `vote-btn no ${cast && !mine ? 'on' : ''}`, disabled: counting, onclick: () => vote(false) }, '🙅 NO', el('small', {}, 'spare them'), el('kbd', {}, 'N')),
+      el('button', { className: `vote-btn yes ${mine === true ? 'on' : ''}`, disabled: counting, title: 'You can change your mind until the count. No vote = NO.', onclick: () => vote(true) }, '✋ YES', el('small', {}, themeInfo().banishYes), el('kbd', {}, 'Y')),
+      el('button', { className: `vote-btn no ${cast && !mine ? 'on' : ''}`, disabled: counting, title: 'You can change your mind until the count. No vote = NO.', onclick: () => vote(false) }, '🙅 NO', el('small', {}, 'spare them'), el('kbd', {}, 'N')),
     ) : null,
-    el('div', { className: 'hint' },
-      counting
-        ? `✋ ${yesRevealed} YES so far · needs ${needed(state)}${state.block?.id ? ` (to beat ${name(state.block.id)})` : ''}`
-        : `${nom.cast?.length || 0} of ${eligible} have voted · needs ${needed(state)} YES${state.block?.id ? ` to beat ${name(state.block.id)}` : ''}`),
-    voter && !counting ? el('div', { className: 'hint' }, cast ? 'You can still change it' : 'No vote = NO') : null,
+    voteMeter(state, nom, counting, yesRevealed),
     note ? el('div', { className: 'hint' }, note) : null,
     speaker ? el('button', { className: 'small', onclick: () => send('done-speaking').catch(() => {}) }, '🎤 I\'m done speaking') : null,
     you.isController && !counting && !speaker ? el('button', { className: 'small ghost', onclick: () => send('done-speaking').catch(() => {}) }, '⏩ Skip ahead') : null,
   );
   tickTimer();
+}
+
+// Toasts stack under the vote panel while it is open, instead of covering its top rows.
+function keepToastsClear(panel) {
+  document.body.classList.toggle('vote-open', !panel.hidden);
+  if (panel.hidden) return;
+  requestAnimationFrame(() => {
+    document.body.style.setProperty('--vote-bottom', `${Math.round(panel.getBoundingClientRect().bottom / uiZoom()) + 8}px`);
+  });
+}
+
+// One dot per voter (grey = not yet, white = voted, ✋ = a revealed YES) and the YES count to beat.
+function voteMeter(state, nom, counting, yesRevealed) {
+  const voters = state.players.filter((p) => p.connected && (p.alive || p.ghostVote));
+  const need = needed(state);
+  const beat = state.block?.id ? ` to beat ${name(state.block.id)}` : '';
+  const dot = (p) => {
+    const shown = counting && nom.locked?.[p.id];
+    const kind = shown ? (nom.hands[p.id] ? 'yes' : 'no') : nom.cast?.includes(p.id) ? 'cast' : 'wait';
+    return el('span', { className: `vm-dot ${kind}`, title: p.name }, kind === 'yes' ? '✋' : '');
+  };
+  return el('div', { className: 'vote-meter', title: counting ? `${yesRevealed} YES so far, ${need} needed${beat}` : `${nom.cast?.length || 0} of ${voters.length} have voted; ${need} YES needed${beat}` },
+    el('span', { className: 'vm-dots' }, ...voters.map(dot)),
+    el('b', { className: `vm-need ${counting && yesRevealed >= need ? 'met' : ''}` }, counting ? `✋ ${yesRevealed}/${need}` : `✋ ${need} needed`),
+    state.block?.id ? el('small', { className: 'vm-beat' }, `☠️ beat ${name(state.block.id)}`) : null,
+  );
 }
 
 // Today's nominations, for the bridge table panel.

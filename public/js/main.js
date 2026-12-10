@@ -479,7 +479,8 @@ function announceChanges(state, prev, world) {
   // public log lines
   const lastPrev = prev.log.at(-1)?.at || 0;
   for (const line of state.log.filter((l) => l.at > lastPrev)) {
-    if (['nominate', 'vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
+    // (no toast for a nomination: the vote panel shows who nominated whom, in big letters)
+    if (['vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
     if (line.kind === 'shot') sfx('shot');
   }
   // vote clock ticks

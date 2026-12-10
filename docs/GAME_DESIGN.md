@@ -517,6 +517,13 @@ The meeting and the vote used to be told in small chat text. Now you can see the
 - The team split is coloured chips (`teamChips`: `3 Crew  1 Drifter  1 Saboteur  1 Parasite`); settings have short labels (`🐢 Relaxed`, `🎲 Pick roles myself`, `📢 Public ship`).
 - The bio prompt, seat-order note, WASD tip and host note moved into tooltips.
 
+## 9h. A vote panel you read at a glance
+
+- The panel heads with `☝️ Nominator ➜ Nominee` (nominee big and red); the "X nominates Y!" toast is gone because the panel already says it.
+- `voteMeter` in `public/js/ui/vote.js`: one dot per voter (grey = not yet, white = voted, ✋ = a YES the count has revealed, faded = a revealed NO) and `✋ 4 needed`, or `✋ 2/4` during the count; `☠️ beat Name` when someone is already on the block. The old sentence is the tooltip.
+- The result shows a big `✋ 3 / 4`, a two-word outcome (`☠️ On the block!` / `🛟 Safe`) and the YES voters as chips.
+- While the panel is open, toasts queue under it (`keepToastsClear` sets `--vote-bottom`), so they never cover the nominee's name.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).
