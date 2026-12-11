@@ -1,13 +1,38 @@
 // The role card (R): your ability, tips, everything you've learned, plus the
 // full almanac of roles and a "how to play" guide.
 import { $, el, clear } from '../util.js';
-import { store, role, player, send, scriptRoleIds, scriptInfo, themeInfo } from '../store.js';
+import { store, role, player, send, scriptRoleIds, scriptInfo, themeInfo, demonGlyph } from '../store.js';
 import { notebookTab } from './notebook.js';
 import { logTab } from './social.js';
 import { openBugReport } from './report.js';
 import { renderRing } from './hud.js';
+import { playerToken } from './tokens.js';
+import { infoTile } from './infotile.js';
+import { EVIL, teamBanner, goalGlyphs, goalLine, wakeChip, isOnce, sortTeam } from './glyphs.js';
 
 let current = 'role';
+
+// The "My role" card re-renders on EVERY state update (main.js refreshRoleCard), so anything open or animating
+// lives here, not in the DOM: which sentence is showing (sayKey), which note is open (openNote, by its index in
+// you.notes), whether the tips are open, which notes are new (seenNotes / freshAt) and when the card was dealt.
+// Animations carry their age (--age) so a re-render mid-animation carries on instead of restarting.
+let dealAt = 0;
+let tipsOpen = false;
+let sayKey = null;
+let openNote = null;
+let seenNotes = 0;
+let lastRole = null;
+const freshAt = new Map(); // note index → when it first showed
+const DEAL_MS = 600;
+const FRESH_MS = 1600;
+
+function resetCard() {
+  tipsOpen = false;
+  sayKey = null;
+  openNote = null;
+  seenNotes = 0;
+  freshAt.clear();
+}
 
 export function openModal(content) {
   clear($('modal-body'), content);
@@ -33,6 +58,8 @@ export function initModal() {
 }
 
 export function openRoleCard(tab = 'role') {
+  // deal the card in when it is opened (or its tab is picked), never on the re-renders after
+  if (tab === 'role' && ($('modal').hidden || current !== 'role' || !$('modal-body').querySelector('.rolecard'))) dealAt = Date.now();
   current = tab;
   render();
 }
@@ -85,6 +112,27 @@ function typeBadge(r) {
   return el('span', { className: 'badge', style: { color: t.color } }, t.name);
 }
 
+// Tap to show a sentence under its row; tap again (or another) to swap. key = 'group:id'.
+function sayToggle(key) {
+  return () => {
+    sayKey = sayKey === key ? null : key;
+    render();
+  };
+}
+function sayBtn(key, title, className, ...children) {
+  return el('button', { className: `${className}${sayKey === key ? ' on' : ''}`, title, onclick: sayToggle(key) }, ...children);
+}
+// The open sentence, if it belongs to this group.
+function sayLine(group, says) {
+  if (!sayKey?.startsWith(`${group}:`) || !(sayKey in says)) return null;
+  return el('div', { className: 'rc-say' }, says[sayKey]);
+}
+
+// Your role as a playing card: big icon and name, a team pill with the goal as a pictogram, chips for when it acts,
+// then what you have learned as picture tiles. Every sentence is a tooltip AND opens with a tap (phones have no
+// tooltips). Hidden info: everything comes from your OWN view and your BELIEVED role (a Drunk's or a Method Actor's
+// card looks exactly like the real thing), notes draw the same whether true or false, the evil team is in a fixed
+// order (the demon, then seats), and the only team colour is on the small pill.
 function myRole() {
   const you = store.state?.you;
   if (you?.isSpectator) {
@@ -96,39 +144,126 @@ function myRole() {
   if (!you.role) return el('p', { className: 'hint' }, 'Roles are dealt when the ship launches. Customise your suit while you wait!');
   const r = role(you.role);
   const team = store.data.types[r.type].team;
-  const parts = [
-    el('div', { className: `rolecard-hero ${team}` },
-      el('div', { className: 'ico' }, r.icon),
-      el('div', {},
-        typeBadge(r),
-        el('h2', {}, r.name),
-        el('div', { className: 'hint' }, team === 'crew' ? `You are GOOD. Find and airlock ${themeInfo().demonName}.` : `You are EVIL. Keep ${themeInfo().demonName} alive until only 2 remain.`),
-      ),
-    ),
-    el('div', { className: 'ability' }, r.ability),
-    el('div', { className: 'wake' }, wakeText(r)),
-    r.system ? systemBox(r, you) : null,
-    el('p', { className: 'flavor' }, r.flavor),
-    el('h3', {}, '💡 Tips'),
-    el('ul', { className: 'tips' }, ...r.tips.map((t) => el('li', {}, t))),
-  ];
-  if (!you.alive) parts.splice(1, 0, el('p', { className: 'hint' }, '👻 You are dead: your ability no longer works, but you can still talk, and you have ' + (you.ghostVote ? 'ONE ghost vote left.' : 'used your ghost vote.')));
+  const allNotes = you.notes || [];
+  // a new role (or a new game: the notes start again) is a new card
+  if (you.role !== lastRole || allNotes.length < seenNotes) {
+    if (lastRole !== null && you.role !== lastRole) dealAt = Date.now();
+    lastRole = you.role;
+    resetCard();
+  }
+  const now = Date.now();
+  const age = (t) => `${((now - t) / 1000).toFixed(2)}s`;
+  const D = demonGlyph();
+  const demonName = themeInfo().demonName;
+  const says = {};
+  const parts = [];
+
+  // ---- the card: team pill + goal, big icon, name, type
+  const goal = goalLine(team, demonName);
+  says['card:goal'] = goal;
+  const dealing = now - dealAt < DEAL_MS;
+  const card = el('div', { className: `rc-card${dealing ? ' deal' : ''}${you.alive ? '' : ' dead'}`, style: dealing ? { '--age': age(dealAt) } : null },
+    sayBtn('card:goal', goal, 'rc-banner',
+      el('span', { className: `rc-pill ${team}` }, teamBanner(team, store.state?.script)),
+      el('span', { className: 'rc-goal' }, goalGlyphs(team, D))),
+    el('div', { className: 'rc-face' },
+      el('div', { className: 'rc-ico' }, r.icon, you.alive ? null : el('span', { className: 'rc-ghost' }, '👻')),
+      el('h2', { className: 'rc-title' }, r.name),
+      typeBadge(r)),
+  );
+
+  // ---- chips: when it acts, once per game, the ⚡ ship system, a ghost's vote, a droid's master
+  const chips = [];
+  const wake = wakeText(r);
+  says['card:wake'] = wake;
+  chips.push(sayBtn('card:wake', wake, 'rc-chip wake', wakeChip(r)));
+  if (isOnce(r)) {
+    says['card:once'] = 'Once per game: when you have used it, it is gone.';
+    chips.push(sayBtn('card:once', says['card:once'], 'rc-chip once-chip', '1×'));
+  }
+  if (r.system) {
+    const off = !you.alive || you.system?.used;
+    says['card:sys'] = systemBox(r, you);
+    chips.push(sayBtn('card:sys', `⚡ Ship system: ${r.system.icon} ${r.system.name}. ${r.system.text}`, `rc-chip sys${off ? ' off' : ''}`,
+      `⚡ ${r.system.icon} `, !you.alive ? '💤' : you.system?.used ? '✔' : '✅'));
+  }
+  if (!you.alive) {
+    const ghost = '👻 You are dead: your ability no longer works, but you can still talk, and you have ' + (you.ghostVote ? 'ONE ghost vote left.' : 'used your ghost vote.');
+    says['card:ghost'] = ghost;
+    chips.push(sayBtn('card:ghost', ghost, `rc-chip ghost-vote${you.ghostVote ? '' : ' off'}`, `👻 🗳️ ×${you.ghostVote ? 1 : 0}`));
+  }
+  if (you.master) {
+    const m = player(you.master);
+    const master = `🤖 Your master today: ${m?.name || '?'}. You may only vote when they vote.`;
+    says['card:master'] = master;
+    chips.push(sayBtn('card:master', master, 'rc-chip master', '🤖 ➜ ', playerToken(m || { id: you.master, name: '?' }, { small: true })));
+  }
+  card.append(el('div', { className: 'rc-chips' }, ...chips));
+  const said = sayLine('card', says);
+  if (said) card.append(said);
+  card.append(el('div', { className: 'ability rc-ability' }, r.ability));
+  parts.push(card);
+
+  // ---- what you have learned: newest first, as picture tiles; tap one for its sentence. New ones pop once.
+  for (let i = seenNotes; i < allNotes.length; i++) freshAt.set(i, now);
+  seenNotes = allNotes.length;
+  for (const [i, t] of freshAt) if (now - t >= FRESH_MS) freshAt.delete(i);
+  parts.push(el('h3', { className: 'rc-head', title: 'What you have learned' }, '🗒️ ', allNotes.length));
+  if (allNotes.length) {
+    const tiles = [];
+    for (let i = allNotes.length - 1; i >= 0; i--) {
+      const n = allNotes[i];
+      const fresh = freshAt.has(i);
+      tiles.push(el('div', {
+        className: `note rc-note${n.kind === 'evil' ? ' evil' : ''}${fresh ? ' fresh' : ''}${openNote === i ? ' open' : ''}`,
+        style: fresh ? { '--age': age(freshAt.get(i)) } : null,
+        onclick: () => {
+          openNote = openNote === i ? null : i;
+          render();
+        },
+      }, infoTile(n)));
+    }
+    parts.push(el('div', { className: 'notes rc-notes' }, ...tiles));
+  } else {
+    parts.push(el('div', { className: 'rc-empty', title: 'Nothing yet. Information arrives at night.' }, '🌙 ⏳'));
+  }
+
+  // ---- the evil team: the demon first, then seat order (a made-up team looks the same as a real one)
   if (you.evilTeam) {
-    parts.push(el('h3', {}, '🦑 Your evil team'), el('div', { className: 'notes' }, ...you.evilTeam.map((m) => el('div', { className: 'note evil' }, `${m.name}${m.parasite ? ' — THE PARASITE' : ' — Saboteur'}`))));
+    const seats = store.state?.players || [];
+    const seatOf = (id) => seats.findIndex((p) => p.id === id);
+    parts.push(el('h3', { className: 'rc-head', title: 'Your evil team' }, `${EVIL} `, you.evilTeam.length));
+    parts.push(el('div', { className: 'rc-team' }, ...sortTeam(you.evilTeam, seatOf).map((m) => {
+      const line = `${m.name}${m.id === you.id ? ' (you)' : ''}: ${m.parasite ? demonName : 'a Saboteur'}`;
+      says[`team:${m.id}`] = line;
+      return sayBtn(`team:${m.id}`, line, `rc-mate${m.id === you.id ? ' me' : ''}${player(m.id)?.alive === false ? ' dead' : ''}`,
+        playerToken(player(m.id) || { id: m.id, name: m.name }, { badge: m.parasite ? D : '🗡️' }));
+    })));
+    parts.push(sayLine('team', says));
   }
+
+  // ---- safe bluffs: big icon tiles; tap for the ability
   if (you.bluffs?.length) {
-    parts.push(el('h3', {}, '🎭 Safe bluffs (not aboard)'), el('div', { className: 'notes' }, ...you.bluffs.map((b) => el('div', { className: 'note evil' }, `${role(b).icon} ${role(b).name}: ${role(b).ability}`))));
+    parts.push(el('h3', { className: 'rc-head', title: 'Safe bluffs: good roles NOT aboard' }, '🎭 ', you.bluffs.length));
+    parts.push(el('div', { className: 'rc-bluffs' }, ...you.bluffs.map((b) => {
+      const br = role(b);
+      says[`bluff:${b}`] = `${br.icon} ${br.name}: ${br.ability}`;
+      return sayBtn(`bluff:${b}`, br.ability, 'rc-bluff', el('span', { className: 'ico' }, br.icon), el('b', {}, br.name));
+    })));
+    parts.push(sayLine('bluff', says));
   }
+
   if (you.manifest) {
     parts.push(el('h3', {}, '🎭 Ship Manifest (you see everything)'), el('div', { className: 'notes' }, ...you.manifest.map((m) =>
       el('div', { className: 'note' }, `${m.alive ? '' : '💀 '}${m.name}: ${role(m.role).icon} ${role(m.role).name}${m.role === 'drunk' ? ` (thinks they are ${role(m.believed).name})` : ''}${m.glitched ? ' · glitched' : ''}${m.hallucinating ? ' · hallucinating' : ''}${m.redHerring ? ' · ghost signal' : ''}`),
     )));
   }
-  if (you.master) parts.push(el('p', { className: 'hint' }, `🤖 Your master today: ${player(you.master)?.name}. You may only vote when they vote.`));
-  parts.push(el('h3', {}, '🗒️ What you have learned'));
-  const notes = (you.notes || []).slice().reverse();
-  parts.push(notes.length ? el('div', { className: 'notes' }, ...notes.map((n) => el('div', { className: `note ${n.kind === 'evil' ? 'evil' : ''}` }, el('small', {}, n.night ? `Night ${n.night}` : 'Start'), n.text))) : el('p', { className: 'hint' }, 'Nothing yet. Information arrives at night.'));
-  return el('div', {}, ...parts);
+
+  // ---- tips and flavour, behind one button
+  parts.push(el('button', { className: `rc-tips-btn${tipsOpen ? ' on' : ''}`, onclick: () => { tipsOpen = !tipsOpen; render(); } },
+    `💡 Tips (${r.tips.length}) ${tipsOpen ? '▴' : '▾'}`));
+  if (tipsOpen) parts.push(el('div', { className: 'rc-tips' }, el('ul', { className: 'tips' }, ...r.tips.map((t) => el('li', {}, t))), el('p', { className: 'flavor' }, r.flavor)));
+  return el('div', { className: 'rc-wrap' }, ...parts);
 }
 
 function almanac() {

@@ -237,3 +237,57 @@ body.horizon-close .horizon .stat.alive b { color: var(--danger); }
   .it-kind { font-size: 1.6rem; }
 }
 @media (prefers-reduced-motion: reduce) { .toast .it-who, .note.fresh .it-who, .toast .it-res, .note.fresh .it-res { animation: none; } }
+
+/* ---------- the role card as a playing card (rolecard.js myRole): big face, a team pill with the goal as a
+   pictogram, chips for when it acts, notes as picture tiles. The card itself is NEUTRAL: the only team colour is
+   the small pill, so nobody reads your team off your screen from across the room. Open/closed state lives in
+   rolecard.js (the card re-renders on every state); animations take --age so a re-render continues them. */
+.rc-card { position: relative; margin: 6px 0 4px; padding: 0 12px 12px; border: 3px solid var(--line); border-radius: 18px; background: rgba(255, 255, 255, 0.03); text-align: center; overflow: hidden; }
+.rc-card.deal { animation: rc-deal 0.6s calc(0s - var(--age, 0s)) both cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes rc-deal { from { transform: perspective(700px) rotateY(80deg) scale(0.85); opacity: 0; } }
+button.rc-banner { display: flex; width: calc(100% + 24px); margin: 0 -12px; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: rgba(255, 255, 255, 0.05); box-shadow: none; cursor: pointer; }
+.rc-pill { border-radius: 999px; padding: 3px 14px; font-weight: 900; font-size: 1.15rem; letter-spacing: 0.04em; }
+.rc-pill.crew { background: rgba(108, 240, 255, 0.2); box-shadow: inset 0 0 0 2px var(--good); }
+.rc-pill.infiltrators { background: rgba(199, 125, 255, 0.22); box-shadow: inset 0 0 0 2px var(--evil); }
+.rc-goal { font-size: 1.6rem; letter-spacing: 2px; white-space: nowrap; }
+.rc-face { display: grid; justify-items: center; gap: 2px; padding-top: 8px; }
+.rc-ico { position: relative; font-size: 5rem; line-height: 1.1; }
+.rc-card.dead .rc-ico { filter: grayscale(1); opacity: 0.65; }
+.rc-ghost { position: absolute; right: -0.9em; top: 0; font-size: 2.4rem; filter: none; opacity: 1; }
+.rc-title { font-size: 1.8rem; margin: 0; }
+.rc-chips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin: 12px 0 6px; }
+button.rc-chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 4px 14px; font-size: 1.3rem; font-weight: 800; min-height: 44px; }
+button.rc-chip.once-chip { font-size: 1.3rem; padding: 4px 14px; }
+button.rc-chip.off { opacity: 0.5; }
+.rc-chip.on, .rc-banner.on, .rc-mate.on, .rc-bluff.on { outline: 3px solid var(--accent); outline-offset: 1px; }
+.rc-say { font-size: 1.1rem; line-height: 1.4; margin: 6px 0 4px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); text-align: left; }
+.rc-say .sys-box { margin: 0; }
+.rc-ability { font-size: 1.2rem; text-align: left; margin: 10px 0 0; }
+.rc-head { display: flex; align-items: center; gap: 6px; font-size: 1.5rem; margin: 16px 0 8px; cursor: help; }
+.rc-note { cursor: pointer; }
+.rc-note.fresh { animation: rc-new 1.4s calc(0s - var(--age, 0s)) ease-out both; }
+.rc-note.fresh .it-who { animation-delay: calc(var(--k, 0) * 0.12s - var(--age, 0s)); }
+.rc-note.fresh .it-res { animation-delay: calc(var(--k, 0) * 0.12s + 0.3s - var(--age, 0s)); }
+@keyframes rc-new { 0% { background: rgba(255, 225, 79, 0.45); } 100% { background: rgba(255, 255, 255, 0.04); } }
+.rc-empty { font-size: 2.2rem; text-align: center; opacity: 0.7; padding: 6px 0; }
+.rc-team { display: flex; flex-wrap: wrap; gap: 10px; }
+button.rc-mate { position: relative; padding: 8px 14px 8px 10px; border-radius: 14px; }
+.rc-mate .ptok i { width: 46px; height: 46px; font-size: 1.4rem; }
+.rc-mate .ptok i em { font-size: 1.4rem; }
+.rc-mate.me::before { content: 'YOU'; position: absolute; left: 6px; top: -8px; font: 700 0.75rem 'Chakra Petch', system-ui, sans-serif; padding: 0 6px; border-radius: 4px; background: #ffc94a; color: #14102a; }
+.rc-mate.dead { opacity: 0.45; }
+.rc-bluffs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+button.rc-bluff { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; }
+.rc-bluff .ico { font-size: 2.6rem; line-height: 1.1; }
+.rc-bluff b { font-size: 1rem; }
+button.rc-tips-btn { font-size: 1.2rem; margin-top: 16px; }
+.rc-tips { margin-top: 8px; }
+@media (max-width: 600px) {
+  .rc-ico { font-size: 4rem; }
+  .rc-goal { font-size: 1.4rem; }
+  button.rc-chip { font-size: 1.15rem; padding: 4px 12px; }
+  .rc-bluffs { grid-template-columns: repeat(3, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-card.deal, .rc-note.fresh { animation: none; }
+}
