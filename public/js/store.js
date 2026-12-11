@@ -49,6 +49,12 @@ export function themeInfo(id = store.state?.script) {
   return { ...FALLBACK_THEME, ...(scriptInfo(id).theme || {}) };
 }
 
+// "The demon" as one picture: the icon of the script's namesake demon (🦑 Parasite, 🦠 Carrier, 🦇 Head Traitor),
+// the same one themeInfo().demonName names. Public script data, never the demon that was actually dealt.
+export function demonGlyph(id = store.state?.script) {
+  return role(scriptInfo(id).demons?.[0])?.icon || '🦑';
+}
+
 const FALLBACK_THEME = {
   doom: 'the black hole', doomIcon: '🕳️', doomTip: 'How close the black hole is. It creeps closer every night and every death.',
   lurch: 'The ship lurches. The black hole is {pct}% of the way to swallowing us…',

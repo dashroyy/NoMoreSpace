@@ -11,6 +11,7 @@ import { claimTag, updateClaimButton } from './social.js';
 import { badgeFor } from './notebook.js';
 import { fillTextIcons, strokeTextIcons } from '../icons.js';
 import { uiZoom } from './settings.js';
+import { initial, inkFor } from './tokens.js';
 
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
 const READY_PHASES = ['dawn', ...DAY_PHASES]; // (the night has its own Ready button, in the night panel)
@@ -532,17 +533,6 @@ function bigMapClick(e) {
     teleportTo(room.id);
     toggleBigMap(false);
   }
-}
-
-function initial(name) {
-  return ([...String(name || '?').trim()][0] || '?').toUpperCase(); // (a whole emoji, not half of one)
-}
-
-// Dark letters on light suits, light letters on dark ones.
-function inkFor(hex) {
-  const n = parseInt(String(hex).replace('#', ''), 16) || 0;
-  const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-  return lum > 150 ? '#0b0d18' : '#ffffff';
 }
 
 export function setUsePrompt(taskName) {

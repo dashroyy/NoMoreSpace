@@ -7,7 +7,13 @@ export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value == null) continue;
-    if (key === 'style' && typeof value === 'object') Object.assign(node.style, value);
+    if (key === 'style' && typeof value === 'object') {
+      // CSS custom properties ('--i', '--c'...) only work through setProperty; plain assignment makes a JS expando
+      for (const [k, v] of Object.entries(value)) {
+        if (k.startsWith('--')) { if (v != null) node.style.setProperty(k, String(v)); }
+        else node.style[k] = v;
+      }
+    }
     else if (key === 'dataset') Object.assign(node.dataset, value);
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
