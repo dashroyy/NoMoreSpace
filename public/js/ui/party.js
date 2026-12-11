@@ -40,7 +40,6 @@ export function initParty(w) {
     renderHauntMenu();
   });
   $('btn-predict').addEventListener('click', openBet);
-  $('ghost-bet-btn').addEventListener('click', openBet);
   socket.on('haunt', ({ kind, room }) => {
     world.fx.haunt(kind, room);
     const here = world.room === room;
@@ -149,7 +148,8 @@ function updateSpeaking() {
 // Ghosts: bets and haunting
 // ---------------------------------------------------------------------------
 
-function openBet() {
+// Also opened by the 🔮 ghost tile (ghost.js).
+export function openBet() {
   const state = store.state;
   const you = state?.you;
   if (!you) return;
@@ -186,13 +186,9 @@ function renderHauntMenu() {
   );
 }
 
-// At night the dead get their own card: gossip channel + bet.
+// At night the dead get their own gossip channel (their bet is a 🔮 tile on the night card, ghost.js).
 function renderNightGhost(state, ghost) {
-  const show = ghost && state.phase === 'night';
-  $('night-ghost').hidden = !show;
-  if (!show) return;
-  const bet = state.you.prediction;
-  $('ghost-bet').textContent = bet ? `🔮 Your bet: ${player(bet.id)?.name || '?'}` : '🔮 No bet yet.';
+  $('night-ghost').hidden = !(ghost && state.phase === 'night');
 }
 
 // ---------------------------------------------------------------------------

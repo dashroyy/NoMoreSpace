@@ -19,7 +19,6 @@ const TIPS = [
   { id: 'nominate', at: '#btn-nominate', when: (s) => s.phase === 'nominations' && !s.nomination && s.you?.alive, text: 'Think someone is the Parasite? Nominate them. Everyone then votes YES or NO.' },
   { id: 'vote', at: '#vote-panel', when: (s) => s.phase === 'nominations' && s.nomination && s.nomination.stage !== 'count' && (s.you?.alive || s.you?.ghostVote), text: 'Vote YES to airlock them, NO to spare them (or press Y / N). You can change your mind until the count.' },
   { id: 'react', at: '#reactions', when: (s) => ['lastwords', 'dawn'].includes(s.phase), text: 'React to the big moments! Your emoji float up from your seat for everyone to see.' },
-  { id: 'ghost', at: '#btn-predict', when: (s) => s.you?.alive === false && !['lobby', 'ended'].includes(s.phase), text: 'You are a ghost, but not out of the game! Bet on the Parasite and, while the crew explores, haunt them.' },
 ];
 
 let showing = null;

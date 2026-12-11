@@ -291,3 +291,47 @@ button.rc-tips-btn { font-size: 1.2rem; margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .rc-card.deal, .rc-note.fresh { animation: none; }
 }
+
+/* ---------- the ghost moment (ghost.js): when you die a big 👻 rises at the bottom with what the dead can still
+   do as tiles (🗳️ vote, 🔮 bet, 👻 haunt, 🔧 tasks, 🎨 paint; 💬 at night). Tap a tile to do it or read its rule.
+   Above the story cloud (7) and toasts (9), below the modal (20) so the bet picker opens over it, and below the
+   title card (30). Tile classes never use the name `ghost` (button.ghost is a see-through button). ---------- */
+.ghost-card { position: fixed; z-index: 12; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(620px, calc(100% - 24px)); padding: 16px 18px; text-align: center; border-color: #b9a4ff; box-shadow: 0 0 40px rgba(185, 164, 255, 0.45); pointer-events: auto; }
+.ghost-card.on { animation: gc-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ghost-card.out { opacity: 0; transform: translate(-50%, 20px); transition: opacity 0.4s, transform 0.4s; }
+.gc-ghost { display: inline-block; font-size: 5rem; line-height: 1; animation: gc-rise 1s cubic-bezier(0.3, 1.4, 0.5, 1) both, gc-bob 2.4s ease-in-out 1s infinite alternate; }
+.gc-title { font-family: var(--font-title); font-size: clamp(1.6rem, 4.5vw, 2.4rem); letter-spacing: 0.1em; text-transform: uppercase; color: #e6dcff; text-shadow: 0 0 18px #b9a4ff; margin: 4px 0 12px; }
+.gtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; }
+button.gtile { --edge: rgba(185, 164, 255, 0.6); --ink: #e6dcff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 4px; min-height: 96px; min-width: 0; text-transform: none; letter-spacing: 0; }
+.gtile .gt-ico { font-size: 2.6rem; line-height: 1; }
+.gtile .gt-badge { font-size: 1.5rem; font-weight: 900; min-height: 1.7rem; display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; }
+.gtile .gt-badge .ptok { gap: 4px; min-width: 0; max-width: 100%; }
+.gtile .gt-badge .ptok b { font-size: 1rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghost-card .gtile { animation: gt-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) calc(0.6s + var(--i, 0) * 0.12s) both; }
+.gtile.now { --edge: #b9a4ff; --fill: rgba(60, 40, 110, 0.92); border-color: #b9a4ff; animation: gt-glow 1.6s ease-in-out infinite alternate; }
+.ghost-card .gtile.now { animation: gt-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1) calc(0.6s + var(--i, 0) * 0.12s) both, gt-glow 1.6s ease-in-out 1.4s infinite alternate; }
+.ghost-card.settled .gtile { animation: none; }
+.ghost-card.settled .gtile.now { animation: gt-glow 1.6s ease-in-out infinite alternate; }
+.gtile.later { opacity: 0.6; }
+.gtile.off { opacity: 0.4; filter: grayscale(0.8); }
+.gt-say { min-height: 1.4rem; margin-top: 8px; font-size: 1.1rem; }
+.gc-ok { margin-top: 10px; font-size: 1.6rem; padding: 6px 28px; }
+.ghost-night .gn-head { text-align: center; cursor: help; }
+.ghost-night .gc-ghost { font-size: 3.5rem; }
+@keyframes gc-in { from { opacity: 0; transform: translate(-50%, 40px); } }
+@keyframes gc-rise { from { opacity: 0; transform: translateY(60px) scale(0.4); } }
+@keyframes gc-bob { to { transform: translateY(-8px) rotate(-4deg); } }
+@keyframes gt-pop { from { opacity: 0; transform: scale(0.4); } }
+@keyframes gt-glow { to { filter: brightness(1.35); } }
+@media (max-width: 520px) { .gtiles { grid-template-columns: repeat(3, 1fr); } .gc-ghost { font-size: 3.6rem; } }
+/* short landscape phones: one row of tiles, a smaller ghost, and the card drops to the bottom edge */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ghost-card { bottom: 8px; padding: 10px; }
+  .ghost-card .gc-ghost { font-size: 2.6rem; }
+  .gc-title { margin: 0 0 6px; font-size: 1.4rem; }
+  .gtiles { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+  button.gtile { min-height: 72px; padding: 6px 4px; }
+  .gtile .gt-ico { font-size: 2rem; }
+  .gc-ok { margin-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .ghost-card.on, .gc-ghost, .gtile, .gtile.now, .ghost-card .gtile, .ghost-card .gtile.now { animation: none; } .ghost-card.out { transition: none; } }

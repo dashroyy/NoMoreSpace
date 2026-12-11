@@ -191,10 +191,7 @@ function announce(state, prev) {
   if ((state.dayLog || []).some((e) => e.k === 'claim' && !before.has(e.at) && e.id !== you.id)) sfx('claim');
   // you've been nominated
   if (state.nomination?.nominee === you.id && prev.nomination?.nominee !== you.id) sfx('dread');
-  // you just died
-  const was = prev.players.find((p) => p.id === you.id);
-  const now = state.players.find((p) => p.id === you.id);
-  if (was?.alive && now && !now.alive) setTimeout(() => sfx('ghost'), 1800);
+  // (you just died: ghost.js plays the wail when the 👻 card rises)
 }
 
 // ---------------------------------------------------------------------------

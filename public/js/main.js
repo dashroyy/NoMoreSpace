@@ -21,6 +21,7 @@ import { recordGame } from './progress.js';
 import { Reveal } from './ui/reveal.js';
 import { clearNotebook } from './ui/notebook.js';
 import { initParty, renderParty } from './ui/party.js';
+import { renderGhost } from './ui/ghost.js';
 import { initCoach, renderCoach } from './ui/coach.js';
 import { initExtras, renderExtras, savedLook, extras } from './ui/extras.js';
 import { speak } from './tts.js';
@@ -47,7 +48,6 @@ import { initIcons, loadAtlas } from './icons.js';
 initIcons(); // emoji in the text become the arcade's own icons (see icons.js)
 
 const SEAT_KEY = 'nms-seat';
-let ghostTaskTip = false; // shown once per visit
 const MOODS = { lobby: 'calm', night: 'night', dawn: 'day', roam: 'day', meeting: 'day', nominations: 'tense', lastwords: 'tense', dusk: 'tense', ended: 'calm' };
 
 function loadSeat() {
@@ -240,11 +240,8 @@ async function boot() {
     refreshRoleCard();
     world.setDoneTasks(state.you?.tasksDone || []);
     world.setArrayCharge(state.charge, state.chargeNeeded);
-    // a ghost's first day: they can still help
-    if (state.phase === 'roam' && prev?.phase !== 'roam' && state.you?.alive === false && !state.you.isCaptain && !ghostTaskTip) {
-      ghostTaskTip = true;
-      toast('👻 Ghosts can still do tasks: yours charge the Observation Array too!', 'info', 7000);
-    }
+    // you just died: the 👻 card with what the dead can still do (it also plays the ghost wail)
+    renderGhost(state, prev);
     world.setHallucination(state.you?.fx || null, state.phase, (m) => addChat(m));
     world.setShipEvent(state.shipEvent);
     if (state.phase === 'lastwords') world.setSpotlight(state.lastWords?.id || null, 'words');

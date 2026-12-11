@@ -2,6 +2,7 @@
 import { $, el, clear, problem, toast, formatTime } from '../util.js';
 import { store, send, role, suitHex, serverNow } from '../store.js';
 import { sfx } from '../audio.js';
+import { ghostNight } from './ghost.js';
 
 const INSTRUCTIONS = {
   airlocktech: () => 'Rig the airlock for a player: if they are airlocked tomorrow, they survive. (Not the same player twice in a row.)',
@@ -189,10 +190,7 @@ export function renderNight(state) {
       act: { icon: '📼', verb: 'LEARN A ROLE', effect: '' },
     });
   }
-  if (!you.alive) {
-    clear(box, el('h3', {}, '👻 You are a ghost'), el('p', {}, 'The dead do not wake at night, but they can still paint, gossip on the ghost channel and update their bet on the Parasite. Tomorrow, while the crew explores, you can haunt them. You can still talk, and you have ' + (you.ghostVote ? 'one ghost vote left.' : 'no vote left.')));
-    return;
-  }
+  if (!you.alive) return ghostNight(box, state);
   const prompt = you.prompt;
   if (!prompt) {
     clear(box,

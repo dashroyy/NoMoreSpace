@@ -39,7 +39,6 @@
 .night-ghost { border-color: rgba(185, 164, 255, 0.5); }
 .night-ghost h3 { color: #b9a4ff; }
 .night-ghost .chat-log { max-height: 200px; min-height: 80px; }
-.night-ghost .row { justify-content: space-between; }
 .bet-picker .pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin-top: 10px; }
 .bet-picker .pick { display: flex; align-items: center; gap: 6px; text-align: left; }
 .bet-picker .pick .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
