@@ -210,3 +210,30 @@ body.horizon-close .horizon .stat.alive b { color: var(--danger); }
 .ptok b { font-size: 1.1rem; font-weight: 800; }
 .ptok.small i { width: 28px; height: 28px; font-size: 0.95rem; }
 .ptok.small b { font-size: 1rem; }
+
+/* ---------- info notes as icon tiles (infotile.js): 🌙N + role icon | player chips ➜ the answer, big ----------
+   True and false notes build the same DOM, so nothing here may key on anything but the kind and text-only.
+   The pop/stamp only plays in a toast (and on a .note.fresh in the role card), never on every re-render. */
+.info-tile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; text-align: left; }
+.it-head { display: inline-flex; align-items: center; gap: 6px; }
+.it-night { font-weight: 800; font-size: 1.05rem; opacity: 0.85; }
+.it-kind { font-size: 1.9rem; line-height: 1; }
+.it-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 1.15rem; }
+.it-sep { font-size: 1.5rem; font-weight: 800; opacity: 0.75; }
+.it-arrow { font-size: 1.5rem; opacity: 0.85; }
+.it-res { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 2.1rem; line-height: 1.1; font-weight: 900; }
+.it-text { display: none; width: 100%; font-size: 1rem; opacity: 0.85; }
+.note.open .it-text, .info-tile.keep-text .it-text, .info-tile.text-only .it-text { display: block; }
+.info-tile.text-only .it-text { font-size: 1.1rem; opacity: 1; }
+.toast.note-toast { padding: 10px 14px; }
+.toast .info-tile { justify-content: center; }
+.toast .info-tile.text-only .it-text { text-align: center; }
+.toast .it-who, .note.fresh .it-who { animation: it-pop 0.35s calc(var(--k, 0) * 0.12s) both cubic-bezier(0.3, 1.6, 0.5, 1); }
+.toast .it-res, .note.fresh .it-res { animation: it-stamp 0.45s calc(var(--k, 0) * 0.12s + 0.3s) both; }
+@keyframes it-pop { from { transform: scale(0.3); opacity: 0; } }
+@keyframes it-stamp { 0% { transform: scale(1.8); opacity: 0; } 70% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); } }
+@media (max-width: 520px) {
+  .it-res { font-size: 1.8rem; }
+  .it-kind { font-size: 1.6rem; }
+}
+@media (prefers-reduced-motion: reduce) { .toast .it-who, .note.fresh .it-who, .toast .it-res, .note.fresh .it-res { animation: none; } }

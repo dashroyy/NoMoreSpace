@@ -25,6 +25,7 @@ import { initCoach, renderCoach } from './ui/coach.js';
 import { initExtras, renderExtras, savedLook, extras } from './ui/extras.js';
 import { speak } from './tts.js';
 import { openWiki } from './ui/wiki.js';
+import { infoTile } from './ui/infotile.js';
 import { initSettings, openSettings } from './ui/settings.js';
 import { buildHome } from './ui/home.js';
 import { initPause } from './ui/pause.js';
@@ -473,7 +474,7 @@ function announceChanges(state, prev, world) {
   const notes = state.you?.notes || [];
   const before = prev.you?.notes?.length || 0;
   if (notes.length > before && state.phase !== 'lobby') {
-    for (const n of notes.slice(before)) toast(`📜 ${n.text}`, n.kind === 'evil' ? 'evil' : 'info', 9000);
+    for (const n of notes.slice(before)) toast(infoTile(n, { inToast: true }), `${n.kind === 'evil' ? 'evil' : 'info'} note-toast`, 9000); // (a picture; the sentence stays in the role card, R)
     sfx('chime');
     $('btn-role').classList.add('on');
     setTimeout(() => $('btn-role').classList.remove('on'), 6000);

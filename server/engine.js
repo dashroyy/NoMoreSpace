@@ -51,6 +51,15 @@ const ROOM_NAMES = {
   reactor: 'the Reactor', engine: 'the Engine Room', hydroponics: 'Hydroponics', airlock: 'the Airlock', quarters: 'Crew Quarters', cargo: 'the Cargo Bay',
 };
 
+// What a dawn message showed, as data the client can draw as an icon tile (see public/js/ui/infotile.js).
+// A whitelist: never whether it was true (`truthful`), never `to`, never the text a helper spread in.
+const NOTE_INFO_KEYS = ['players', 'learned', 'shown', 'value', 'rooms', 'zero', 'tip'];
+function noteInfo(m) {
+  const info = {};
+  for (const k of NOTE_INFO_KEYS) if (m[k] !== undefined) info[k] = Array.isArray(m[k]) ? [...m[k]] : m[k];
+  return Object.keys(info).length ? info : null;
+}
+
 function randomId(bytes = 8) {
   return crypto.randomBytes(bytes).toString('hex');
 }
@@ -693,7 +702,9 @@ class Game {
     const actor = this.players.find((p) => p.role === 'actor');
     if (actor && parasite) {
       this.tell(parasite, `Your Method Actor is ${actor.name}. They believe they are the Parasite, and each night you will see who they aim at.`, { kind: 'evil' });
-      const fake = st.sample(this.players.filter((o) => o !== actor), saboteurs.length, this.random);
+      const seat = (o) => this.players.indexOf(o);
+      // (in seat order, like the real Parasite's list: a shuffled list would give the Actor away)
+      const fake = st.sample(this.players.filter((o) => o !== actor), saboteurs.length, this.random).sort((a, b) => seat(a) - seat(b));
       actor.fakeTeam = fake.map((o) => o.id);
       this.tell(actor, `Your Saboteurs: ${fake.map((s) => s.name).join(', ')}.`, { kind: 'evil' });
       this.tell(actor, `Safe bluffs (good roles NOT aboard): ${this.bluffs.map((r) => ROLES[r].name).join(', ')}.`, { kind: 'evil' });
@@ -786,7 +797,7 @@ class Game {
     const truthful = !this.lies(p, this.draft.glitch);
     const role = truthful ? this.reg(t).role : st.pick(Object.keys(ROLES).filter((r) => r !== t.role), this.random);
     const text = `Black Box data: ${t.name} is the ${ROLES[role].name}.`;
-    this.draft.messages.push({ to: pid, role: 'blackbox', text, truthful });
+    this.draft.messages.push({ to: pid, role: 'blackbox', text, truthful, players: [targetId], learned: role });
     this.draft.events.push({ k: 'blackbox', a: pid, t: targetId, text, truthful });
   }
 
@@ -872,6 +883,9 @@ class Game {
   computeDraft() {
     const N = this.night;
     const d = { night: N, glitch: null, protectedId: null, deaths: [], messages: [], events: [], starpass: null, masters: {}, blackboxPending: null, story: null, anims: {} };
+    // Dawn notes draw as pictures unless a Captain could rewrite them. Decided once for the whole night (a Captain who
+    // hands over mid-night, or any text edit, keeps EVERY note that night as words, so words alone never mean "edited").
+    d.pictures = this.mode !== 'captain';
     const aliveRole = (role) => this.players.find((p) => p.alive && p.role === role);
     const believers = (role) => this.players.filter((p) => p.alive && p.believed === role);
     const choice = (p) => this.choices[p.id];
@@ -938,7 +952,7 @@ class Game {
         const who = truthful ? st.pick(good, this.random) : st.pick(this.players.filter((o) => o !== p), this.random);
         const role = truthful ? (who.role === 'drunk' ? who.believed : who.role) : st.pick(this.rolesOf('crew'), this.random);
         if (truthful && p.role === 'mentor') p.pupil = who.id;
-        say(p, 'mentor', `🧓 ${who.name} is the ${ROLES[role].icon} ${ROLES[role].name}. Keep them alive: if the Parasite kills them, you die too.`, truthful, { players: [who.id] });
+        say(p, 'mentor', `🧓 ${who.name} is the ${ROLES[role].icon} ${ROLES[role].name}. Keep them alive: if the Parasite kills them, you die too.`, truthful, { players: [who.id], learned: role });
       }
       for (const p of believers('comms')) {
         const info = this.oneOfTwo(p, 'crew', !lies(p));
@@ -1345,7 +1359,7 @@ class Game {
         if (dying.includes(p.id)) continue;
         const truthful = !lies(p);
         const role = truthful ? this.reg(ex).role : st.pick(scriptOf(this.script).roles.filter((r) => r !== ex.role), this.random);
-        say(p, 'coroner', `${ex.name}, who was airlocked today, was the ${ROLES[role].name}.`, truthful);
+        say(p, 'coroner', `${ex.name}, who was airlocked today, was the ${ROLES[role].name}.`, truthful, { players: [ex.id], learned: role });
       }
     }
 
@@ -1362,10 +1376,11 @@ class Game {
     // Engineer reads their two living neighbours.
     for (const p of believers('engineer')) {
       if (dying.includes(p.id)) continue;
-      const truth = this.aliveNeighbours(p, dying).filter((o) => this.reg(o).evil).length;
+      const near = this.aliveNeighbours(p, dying);
+      const truth = near.filter((o) => this.reg(o).evil).length;
       const value = lies(p) ? st.otherNumber(truth, 2, this.random) : truth;
-      const names = this.aliveNeighbours(p, dying).map((o) => o.name).join(' & ');
-      say(p, 'engineer', `${value} of your living neighbours (${names}) ${value === 1 ? 'is' : 'are'} evil.`, !lies(p), { value });
+      const names = near.map((o) => o.name).join(' & ');
+      say(p, 'engineer', `${value} of your living neighbours (${names}) ${value === 1 ? 'is' : 'are'} evil.`, !lies(p), { value, players: near.map((o) => o.id) });
     }
 
     // The Seer's once-a-game look: is this guest a Traitor? A Traitor who is looked at learns who the Seer is.
@@ -1441,6 +1456,9 @@ class Game {
           const others = Object.keys(ROOM_NAMES).filter((room) => !seen.includes(room));
           shown = st.sample(others, Math.floor(this.random() * 3) + (seen.length ? 0 : 1), this.random);
         }
+        // always in ship order: rooms out of order would mark the false answer
+        const order = Object.keys(ROOM_NAMES);
+        shown = [...shown].sort((a, b) => order.indexOf(a) - order.indexOf(b));
         const names = shown.map((room) => this.roomName(room));
         say(p, 'pathfinder', names.length ? `${target.name} walked into: ${names.join(', ')}.` : `${target.name} did not set foot in any room today.`, !lies(p), { rooms: shown, players: [t] });
       }
@@ -1463,7 +1481,7 @@ class Game {
       const near = this.aliveNeighbours(p, dying);
       const truth = near.filter(sickNow).length;
       const value = lies(p) ? st.otherNumber(truth, 2, this.random) : truth;
-      say(p, 'sniffer', `Woof! ${value} of your living neighbours (${near.map((o) => o.name).join(' & ')}) ${value === 1 ? 'smells' : 'smell'} sick.`, !lies(p), { value });
+      say(p, 'sniffer', `Woof! ${value} of your living neighbours (${near.map((o) => o.name).join(' & ')}) ${value === 1 ? 'smells' : 'smell'} sick.`, !lies(p), { value, players: near.map((o) => o.id) });
     }
 
     // The Cupbearer counts Traitors among the three guests across the Round Table.
@@ -1531,7 +1549,10 @@ class Game {
     this.requireController(byId);
     if (this.phase !== 'night' || !this.draft) throw new Error('Nothing to edit yet.');
     const d = this.draft;
-    if (messageIndex != null && d.messages[messageIndex]) d.messages[messageIndex].text = String(text).slice(0, 300);
+    if (messageIndex != null && d.messages[messageIndex]) {
+      d.messages[messageIndex].text = String(text).slice(0, 300);
+      d.pictures = false; // the whole night falls back to words (see computeDraft)
+    }
     if (toggleDeath) {
       const i = d.deaths.findIndex((x) => x.id === toggleDeath);
       if (i >= 0) d.deaths.splice(i, 1);
@@ -1553,7 +1574,10 @@ class Game {
     for (const id of d.netUsed || []) this.get(id).netUsed = true;
     for (const id of d.hazmatWarned || []) this.get(id).hazmatWarned = true;
 
-    for (const m of d.messages) this.tell(this.get(m.to), m.text, { kind: m.role, auto: false });
+    for (const m of d.messages) {
+      const info = d.pictures ? noteInfo(m) : null;
+      this.tell(this.get(m.to), m.text, { kind: m.role, auto: false, ...(info && { info }) });
+    }
     for (const [droid, master] of Object.entries(d.masters)) this.get(droid).master = master;
     this.chapter.events.push(...d.events);
 
