@@ -128,6 +128,23 @@ function sayLine(group, says) {
   return el('div', { className: 'rc-say' }, says[sayKey]);
 }
 
+// The face of a role, shared by the card (R) and the role flip at the start of a game (roleflip.js), so both show
+// exactly the same thing: { goal: the goal sentence, banner: [team pill, goal pictogram], face: big icon, name, type }.
+// Built ONLY from the role passed in (your BELIEVED role) and public script data; the only team colour is the pill.
+export function roleFace(r, team, { dead = false } = {}) {
+  return {
+    goal: goalLine(team, themeInfo().demonName),
+    banner: [
+      el('span', { className: `rc-pill ${team}` }, teamBanner(team, store.state?.script)),
+      el('span', { className: 'rc-goal' }, goalGlyphs(team, demonGlyph())),
+    ],
+    face: el('div', { className: 'rc-face' },
+      el('div', { className: 'rc-ico' }, r.icon, dead ? el('span', { className: 'rc-ghost' }, '👻') : null),
+      el('h2', { className: 'rc-title' }, r.name),
+      typeBadge(r)),
+  };
+}
+
 // Your role as a playing card: big icon and name, a team pill with the goal as a pictogram, chips for when it acts,
 // then what you have learned as picture tiles. Every sentence is a tooltip AND opens with a tap (phones have no
 // tooltips). Hidden info: everything comes from your OWN view and your BELIEVED role (a Drunk's or a Method Actor's
@@ -158,18 +175,13 @@ function myRole() {
   const says = {};
   const parts = [];
 
-  // ---- the card: team pill + goal, big icon, name, type
-  const goal = goalLine(team, demonName);
+  // ---- the card: team pill + goal, big icon, name, type (the same face the role flip shows)
+  const { goal, banner, face } = roleFace(r, team, { dead: !you.alive });
   says['card:goal'] = goal;
   const dealing = now - dealAt < DEAL_MS;
   const card = el('div', { className: `rc-card${dealing ? ' deal' : ''}${you.alive ? '' : ' dead'}`, style: dealing ? { '--age': age(dealAt) } : null },
-    sayBtn('card:goal', goal, 'rc-banner',
-      el('span', { className: `rc-pill ${team}` }, teamBanner(team, store.state?.script)),
-      el('span', { className: 'rc-goal' }, goalGlyphs(team, D))),
-    el('div', { className: 'rc-face' },
-      el('div', { className: 'rc-ico' }, r.icon, you.alive ? null : el('span', { className: 'rc-ghost' }, '👻')),
-      el('h2', { className: 'rc-title' }, r.name),
-      typeBadge(r)),
+    sayBtn('card:goal', goal, 'rc-banner', ...banner),
+    face,
   );
 
   // ---- chips: when it acts, once per game, the ⚡ ship system, a ghost's vote, a droid's master

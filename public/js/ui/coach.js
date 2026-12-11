@@ -11,7 +11,7 @@ const KEY = 'nms-coach';
 
 // In order of priority. when(state) says if the moment is now; at is the button to point at.
 const TIPS = [
-  { id: 'role', at: '#btn-role', when: (s) => ['dawn', 'roam'].includes(s.phase) && s.day === 1 && s.you?.alive, text: 'This is your role card. Press R any time to see your ability, tips and everything you have learned.' },
+  { id: 'role', at: '#btn-role', when: (s) => ['dawn', 'roam'].includes(s.phase) && s.day === 1 && s.you?.alive, text: '📜 Your role card · tap it or press R' },
   { id: 'night', at: '#night-action', when: (s) => s.phase === 'night' && s.you?.prompt && !s.you.prompt.done, text: '🎯 Pick a target before dawn.' },
   { id: 'rooms', at: '#btn-rooms', when: (s) => s.phase === 'roam' && s.you?.alive, text: 'Press M to teleport between rooms. Only people in the same room hear you, so meet up for private talks.' },
   { id: 'ready', at: '#btn-ready', when: (s) => s.phase === 'roam' && s.you?.alive && s.day >= 1, after: 'rooms', text: 'Done exploring? Press Ready. When everyone is ready, the ship moves on without waiting for the timer.' },

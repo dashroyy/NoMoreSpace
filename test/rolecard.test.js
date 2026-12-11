@@ -31,10 +31,11 @@ function setup(deal, { seed = 1, script = 'classic', drunkAs } = {}) {
   return { g, p };
 }
 
-// The rolecard.js myRole() source, for source checks.
+// The rolecard.js myRole() source (with roleFace, the face it shares with the role flip), for source checks.
 function myRoleSource() {
   const src = read('public/js/ui/rolecard.js');
-  const start = src.indexOf('function myRole()');
+  const start = src.indexOf('export function roleFace(');
+  assert.ok(start > 0 && start < src.indexOf('function myRole()'), 'roleFace sits right before myRole');
   return src.slice(start, src.indexOf('function almanac()', start));
 }
 

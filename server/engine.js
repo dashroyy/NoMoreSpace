@@ -3394,6 +3394,7 @@ class Game {
       script: this.script,
       shipName: this.shipName,
       round: this.season.games + (this.phase === 'ended' ? 0 : 1),
+      gameId: this.startedAt, // a new number every game (a rematch or a ♻️ reset too): the role flip plays once per game
       season: this.seasonView(),
       rematchAt: this.rematchAt,
       afk: [...this.afk],

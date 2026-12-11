@@ -335,3 +335,50 @@ button.gtile { --edge: rgba(185, 164, 255, 0.6); --ink: #e6dcff; display: flex; 
   .gc-ok { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .ghost-card.on, .gc-ghost, .gtile, .gtile.now, .ghost-card .gtile, .ghost-card .gtile.now { animation: none; } .ghost-card.out { transition: none; } }
+
+/* ---------- the role flip (roleflip.js): at the start of a game your card drops in face down, flips to the same
+   face as the role card (team pill + goal, big icon, name), then shrinks into the 📜 button, which glows until you
+   open it. NEUTRAL card (team colour only on the small pill); the same timing for every role. Above the modal (20),
+   below the title card (30): roleflip.js waits for the title card to go. Tap or Escape skips a step. ---------- */
+.role-flip { position: fixed; inset: 0; z-index: 26; display: grid; place-items: center; background: rgba(0, 0, 10, 0.6); zoom: var(--ui-zoom, 1); cursor: pointer; animation: rf-fade 0.3s both; }
+.role-flip .rf-card { width: min(calc(84vw / var(--ui-zoom, 1)), 340px, calc(60vh / var(--ui-zoom, 1))); aspect-ratio: 5 / 7; perspective: 1200px; animation: rf-drop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.rf-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.rf-card.flipped .rf-inner { transform: rotateY(180deg); }
+.rf-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 18px; border: 3px solid rgba(255, 255, 255, 0.3); background: var(--panel-solid); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.rf-back { display: grid; place-items: center; background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.12), transparent 55%), repeating-linear-gradient(45deg, #1b1640 0 12px, #231d52 12px 24px); }
+.rf-back span { font-size: clamp(4rem, 18vw, 6rem); }
+.rf-front { transform: rotateY(180deg); display: flex; flex-direction: column; text-align: center; }
+.rf-banner { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); }
+.rf-front .rc-face { flex: 1; align-content: center; padding: 8px; }
+.rf-front .rc-ico { font-size: clamp(4.5rem, 20vw, 7rem); }
+.rf-front .rc-title { font-size: clamp(1.6rem, 7vw, 2.4rem); }
+.rf-front .badge { font-size: 1.1rem; }
+/* leaving: shrink into the 📜 button (--dx/--dy measured by roleflip.js; without them, just drop away) */
+.role-flip.out { pointer-events: none; animation: rf-clear 0.7s both; }
+.role-flip.out .rf-card { animation: rf-leave 0.7s cubic-bezier(0.5, 0, 0.8, 0.4) both; }
+#btn-role.got-card { box-shadow: 0 0 0 3px #ffc94a, 0 0 22px rgba(255, 201, 74, 0.6); }
+#btn-role.got-card span { animation: rf-pulse 1.1s ease-in-out 4; }
+@keyframes rf-fade { from { opacity: 0; } }
+@keyframes rf-drop { from { transform: translateY(-40vh) rotate(-8deg); opacity: 0; } }
+@keyframes rf-leave { to { transform: translate(var(--dx, 0px), var(--dy, 30vh)) scale(0.12); opacity: 0; } }
+@keyframes rf-clear { to { background: transparent; } }
+@keyframes rf-pulse { 50% { transform: scale(1.3); filter: drop-shadow(0 0 10px #ffc94a); } }
+/* short landscape phones: a smaller icon so the face fits */
+@media (orientation: landscape) and (max-height: 500px) {
+  .rf-front .rc-ico { font-size: 3.6rem; }
+  .rf-front .rc-title { font-size: 1.4rem; }
+  .rf-banner { padding: 6px 8px; }
+  .rf-banner .rc-pill { font-size: 0.95rem; }
+  .rf-banner .rc-goal { font-size: 1.2rem; }
+}
+/* reduced motion (the setting, or roleflip.js's .calm): face up, a fade in and a fade out, nothing flies or spins */
+.role-flip.calm .rf-card { animation: rf-fade 0.3s both; }
+.role-flip.calm .rf-inner { transition: none; }
+.role-flip.calm.out, .role-flip.calm.out .rf-card { animation: rf-gone 0.7s both; }
+@keyframes rf-gone { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .role-flip .rf-card { animation: rf-fade 0.3s both; }
+  .rf-inner { transition: none; }
+  .role-flip.out, .role-flip.out .rf-card { animation: rf-gone 0.7s both; }
+  #btn-role.got-card span { animation: none; }
+}

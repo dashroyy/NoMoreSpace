@@ -532,6 +532,41 @@ The meeting and the vote used to be told in small chat text. Now you can see the
 - **Rooms menu:** `🚀 Rooms ❔` with no paragraphs. Each room shows 🛠️ (task to do, pulsing) or ✅, `📍` for where you are and 🔒/🔐 for locked rooms; empty rooms are dimmed. Teleporting no longer writes a chat line; the who-bar flashes and reads `🩺 Medbay · 👂 Bo, Ana` or `· 🔇`. Talking to nobody gives one short `🔇 Nobody heard · 🚀 M` and pulses the Rooms button.
 - **No repeat toasts:** the countdown shows the next phase's icon and turns red under 5 s (no "Wrap it up!" toast). Vote results, airlock lines and 📡 system lines already shown on screen are not toasted again. The dusk title card adds `🗡️ TRAITOR` / `🛡️ FAITHFUL` when someone is unmasked.
 
+## 9j. What only you know, as pictures
+
+The four places that only you see (your role, what you learn at night, your card, being dead) now show pictures first. Every sentence is still there as a tooltip, and a tap shows it on phones. The shared pieces are `public/js/ui/glyphs.js` (pure, no imports: team banner, goal pictogram, wake chip, team order, the flip plan and the info-note table), `playerToken` in `public/js/ui/tokens.js` (suit circle + initial + optional badge, then the name) and `demonGlyph()` in `public/js/store.js` (the script's namesake demon: 🦑, 🦠 or 🦇).
+
+### 🃏 The role flip (`public/js/ui/roleflip.js`)
+- The first time you see a game, your card drops in face down (🚀), flips over at 0.7 s and shows the same face as the role card: the team pill (`🛡️ GOOD` / `😈 EVIL`, `🛡️ FAITHFUL` / `🗡️ TRAITOR` on Traitors), the goal pictogram (`🎯 🦑 ➜ ☠️` / `🛡️ 🦑 ➜ 🧑‍🚀×2`), the big icon, the name and the type. At 3.6 s it shrinks into the 📜 Role card button, which glows until you open it.
+- It replaces the day-1 "You are the X. Press R…" toast; the coach tip is now `📜 Your role card · tap it or press R`.
+- Once per game per player: the key is `code#gameId#you.id` in localStorage (`nms-role-seen`, newest 12). `gameId` is the server's `startedAt`, sent in `baseView`, so a rematch or a ♻️ reset plays it again and a refresh does not. A reconnect on a new device plays it once.
+- Nothing for the Captain, spectators, replays, the lobby, the end of the game or a dead player (they get the ghost card). It waits for a title card to slide away. Tap or Escape skips a step. Reduced motion: face up, fade in and out.
+- A role change mid-game is not re-flipped: it already arrives as a note.
+
+### 📜 The role card as a playing card (`myRole` in `public/js/ui/rolecard.js`)
+- A neutral card: the team pill + goal on top (tap for the goal sentence), then the big icon, the name and the type. `roleFace(r, team)` builds that face for both the card and the flip.
+- Chips instead of sentences: when it acts (`🌙 1st`, `🌙 2+`, `🌙 🔁`, `💀🌙`, `☀️`, `🛡️`), `1×` for once per game, `⚡ icon ✅/✔/💤` for the ship system, `👻 🗳️ ×1/×0` when dead, `🤖 ➜ token` for a droid's master. Tap any chip for its sentence. The ability line stays visible.
+- `🗒️ N`: what you have learned, newest first, as info tiles (tap one for its sentence; a new one pops once). `😈 N`: the evil team as player tokens with a demon or 🗡️ badge, YOU tag, dead faded. `🎭 N`: bluffs as icon tiles. Tips and flavour sit behind `💡 Tips (n)`.
+- The card re-renders on every state, so what is open and what is animating lives in module state, and animations carry their age (`--age`) so a re-render continues them instead of restarting.
+
+### 🗒️ Night info as icon tiles (`public/js/ui/infotile.js`)
+- Each note is a tile: `🌙N` (or ⭐ at the start) + the role icon, then the players as tokens ➜ the answer in big glyphs (`🦑 ✅`, `2 😈`, two role icons, room icons, `0 🕵️`…). The sentence is the tooltip, and in the card a tap opens it. The dawn toast shows the tile; the 📜 sentence toast is gone.
+- The server adds a whitelisted `info` object to a note (`NOTE_INFO_KEYS` / `noteInfo` in `server/engine.js`): the players shown and the answer, never `truthful`, `to` or the text.
+- Words only (a tile with just its sentence) when the note has no `info`, its kind is not drawn, or a player or role id does not resolve.
+
+### 👻 The ghost moment (`public/js/ui/ghost.js`)
+- When you die, a big 👻 card rises (1.8 s after a death mid-phase, 3.4 s after one at a phase change) with tiles for what the dead can still do: `🗳️ ×1/×0`, `🔮` your secret bet (a token, or `🦑 ❔`), `👻` haunting (`×3` while exploring), `🔧` tasks, `🎨` painting. Tap a tile to do it or read its rule. It goes after 12 s, on 👍 or on any phase change.
+- At night the dead see the same tiles plus `💬 👻` (the ghost channel) instead of a paragraph. The ghost-task toast, the ghost coach tip and the night bet row are gone.
+
+### 🔒 Hidden-info audit
+- **Believed role only.** Everything comes from `state.you.role`, which the server sets to `p.believed`. The Space Drunk's flip and card show the role they think they have, the Method Actor's show the demon in play, and none of it ever names the Drunk. Every mid-game role change sets role and believed together and sends a note.
+- **False info looks like true info.** A false note carries the same `info` fields with the same types as a true one (glitched, hallucinating or drunk). Nothing in a tile, its classes or its fallback depends on truth. The Pathfinder's rooms are sorted into map order on both paths, so a shuffled list no longer means "false".
+- **Captain or edited nights are words only, per night.** `computeDraft` sets `pictures = mode !== 'captain'`, and any text edit turns pictures off for the whole draft. So a tile-less note never means "the Captain rewrote this one", even after a hand-over to autopilot.
+- **Team order is normalised.** The evil team is shown demon first, then seat order, and the Method Actor's made-up team is sorted by seat on the server too, so the Actor's card and note look like the real Parasite's.
+- **One demon glyph.** The demon glyph is the script's namesake demon (public script data), never the demon dealt this game.
+- **No tells around the screen.** The card and the flip are neutral; team colour is only the small pill. The flip's timing and sounds (whoosh, chime) are the same for every role, with no speech and no chat line. The ghost tiles read only your own vote, bet and haunt count, never a card, team or cause of death.
+- **Known, not fixed (they were already in the text):** a Security "found nothing" can only be true, and a false Mentor only ever names Crew roles. Left for a balance round.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).

@@ -1,6 +1,6 @@
 // Entry point: connects the server, the 3D world and all the UI pieces.
 import { $, el, clear, problem, toast, typeText, isTouch } from './util.js';
-import { socket, store, onState, send, role, player, isCaptain, serverNow, themeInfo, scriptInfo, suitHex } from './store.js';
+import { socket, store, onState, send, player, isCaptain, serverNow, themeInfo, scriptInfo, suitHex } from './store.js';
 import { unlockAudio, sfx, setAmbient, setMusicScript, setSound, soundEnabled, setMusic, musicEnabled } from './audio.js';
 import { World, blackHoleProgress } from './world/world.js';
 import { initChat, addChat, updateChatVisibility, clearChat, systemLine } from './ui/chat.js';
@@ -22,6 +22,7 @@ import { Reveal } from './ui/reveal.js';
 import { clearNotebook } from './ui/notebook.js';
 import { initParty, renderParty } from './ui/party.js';
 import { renderGhost } from './ui/ghost.js';
+import { renderRoleFlip } from './ui/roleflip.js';
 import { initCoach, renderCoach } from './ui/coach.js';
 import { initExtras, renderExtras, savedLook, extras } from './ui/extras.js';
 import { speak } from './tts.js';
@@ -139,7 +140,10 @@ async function boot() {
   $('lobby-profile').addEventListener('click', () => openProfile());
   for (const id of ['lobby-wiki', 'btn-wiki']) $(id).addEventListener('click', () => openWiki());
   initHud(world, {
-    onRoleCard: (tab) => openRoleCard(typeof tab === 'string' ? tab : 'role'),
+    onRoleCard: (tab) => {
+      $('btn-role').classList.remove('got-card'); // the glow the role flip left on the button
+      openRoleCard(typeof tab === 'string' ? tab : 'role');
+    },
     onUse: () => {
       const taskId = world.nearTask;
       if (!taskId) return;
@@ -235,6 +239,8 @@ async function boot() {
     if (state.phase === 'lobby') renderLobby(state);
     if (state.phase === 'night') renderNight(state);
     renderHud(state);
+    // the first time you see this game: your role card drops in, flips over, then shrinks into 📜
+    renderRoleFlip(state);
     renderCommand(state);
     updateChatVisibility(state);
     refreshRoleCard();
@@ -378,10 +384,6 @@ function onPhaseChange(state, prev, world, reveal) {
           setTimeout(() => sfx('death'), 1200);
           world.playDeaths(dawn.deaths);
         }
-      }
-      if (state.day === 1) {
-        const r = role(state.you?.role);
-        if (r) toast(`You are ${r.type === 'parasite' ? '' : 'the '}${r.name} ${r.icon}. Press R for your role card and tips.`, store.data.types[r.type].team === 'crew' ? 'info' : 'evil', 9000);
       }
       titleCard(`☀️ Day ${state.day}`, dawn?.deaths.length ? `💀 ×${dawn.deaths.length}` : '😮 0 💀', { accent: dawn?.deaths.length ? '#ff6b81' : '#ffd27a' });
       break;
