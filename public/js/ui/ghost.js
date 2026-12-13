@@ -56,6 +56,7 @@ let showT = 0;
 let hideT = 0;
 let goneT = 0;
 let shownPhase = null;
+let diedIn = null; // the phase you died in: if it moves on before the card can show, the card is skipped
 let cardKey = '';
 const keyOf = (s) => [s.phase, s.you?.ghostVote, s.you?.prediction?.id || '', s.you?.haunts?.left ?? ''].join('|');
 
@@ -64,7 +65,8 @@ const keyOf = (s) => [s.phase, s.you?.ghostVote, s.you?.prediction?.id || '', s.
 export function renderGhost(state, prev) {
   const you = state.you;
   if (card && !card.hidden) {
-    if (state.phase !== shownPhase || you?.alive !== false) hideCard();
+    // (a Clown's / Stargazer's last pick needs the screen: the card goes)
+    if (state.phase !== shownPhase || you?.alive !== false || you?.wish) hideCard();
     else if (keyOf(state) !== cardKey) {
       // the bet or vote changed while the card is up: swap the tiles without replaying the 👻 rise
       cardKey = keyOf(state);
@@ -81,14 +83,26 @@ export function renderGhost(state, prev) {
   if (was?.alive && now && !now.alive) {
     clearTimeout(showT);
     // at dawn and dusk, wait for the title card and the obituary stamps; a death mid-phase comes sooner
+    diedIn = state.phase;
     showT = setTimeout(showCard, state.phase !== prev.phase ? 3400 : 1800);
   }
 }
 
-function showCard() {
+// Something more important than the card is on screen: a Clown's / Stargazer's last pick, the dawn story cloud,
+// or a note toast from this dawn (a Black Box's one result). The card waits for it to go.
+function busy(s) {
+  return !!s.you?.wish || $('story')?.hidden === false || !!document.querySelector('.toasts .note-toast');
+}
+
+function showCard(tries = 0) {
   const s = store.state;
   const you = s?.you;
   if (!s || !you || you.alive !== false || you.isCaptain || you.isSpectator || ['lobby', 'ended'].includes(s.phase)) return; // the game-end reveal takes over
+  if (s.phase !== diedIn) return; // the phase moved on while it waited: the night / ghost tiles take over
+  if (busy(s) && tries < 40) {
+    showT = setTimeout(() => showCard(tries + 1), 600);
+    return;
+  }
   sfx('ghost');
   buzz([80, 40, 160]);
   card ||= document.body.appendChild(el('div', { id: 'ghost-card', className: 'ghost-card card', role: 'dialog', 'aria-label': 'You are a ghost', hidden: true }));

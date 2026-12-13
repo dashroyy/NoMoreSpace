@@ -438,3 +438,28 @@ test('tokens.js holds initial / inkFor / playerToken, hud.js imports them back; 
   for (const s of Object.values(SCRIPTS)) assert.ok(ROLES[s.demons[0]]?.icon, s.id);
   assert.ok(read('public/css/report.css').includes('.ptok i {'));
 });
+
+// review fix: a glitched Black Box names a role this script can deal (like the Coroner), never one from another
+// script, which would show up as a stranger icon than any true answer
+test('a false Black Box result only names roles from this script', () => {
+  const { scriptOf } = require('../server/scripts');
+  const allowed = new Set(scriptOf('classic').roles);
+  let lies = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { g, role } = setup(['parasite', 'hacker', 'engineer', 'mentor', 'blackbox', 'coroner', 'comms'], { seed });
+    resolve(g, { [role('hacker').id]: [role('hacker').id] });
+    dawn(g);
+    if (!nextNight(g, { airlock: role('comms').id })) continue;
+    g.submitChoice(role('hacker').id, [role('hacker').id], 5000);
+    g.submitChoice(role('parasite').id, [role('blackbox').id], 5000);
+    g.resolveNight(5000);
+    if (!g.blackbox) continue;
+    g.lies = () => true; // the Black Box's reading is false this time
+    g.submitChoice(role('blackbox').id, [role('engineer').id], 5100);
+    const m = g.draft.messages.find((x) => x.role === 'blackbox');
+    assert.strictEqual(m.truthful, false);
+    assert.ok(allowed.has(m.learned), `seed ${seed}: ${m.learned} is not in the classic script`);
+    lies++;
+  }
+  assert.ok(lies >= 5, `enough false readings checked (${lies})`);
+});

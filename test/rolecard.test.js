@@ -245,3 +245,18 @@ test('report.css: the card section is big, has no endless animation, continues a
   const rm = css.slice(css.indexOf('prefers-reduced-motion'));
   assert.ok(rm.includes('.rc-card.deal') && rm.includes('.rc-note.fresh'), 'reduced motion turns the deal and the pop off');
 });
+
+// review fixes
+test('a rematch with the same role is a new card (reset on the gameId, not the note count)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public/js/ui/rolecard.js'), 'utf8');
+  assert.ok(src.includes('game !== lastGame'));
+  assert.ok(src.includes('store.state?.gameId'));
+});
+
+test("a dead player's 👻 stays bright: only the role glyph is greyed", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public/js/ui/rolecard.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public/css/report.css'), 'utf8');
+  assert.ok(src.includes("el('span', { className: 'rc-glyph' }, r.icon)"));
+  assert.ok(css.includes('.rc-card.dead .rc-ico .rc-glyph { filter: grayscale(1)'));
+  assert.ok(!/\.rc-card\.dead \.rc-ico \{ filter/.test(css), 'the whole icon box (with the 👻) is not greyed');
+});

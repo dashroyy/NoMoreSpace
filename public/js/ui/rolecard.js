@@ -22,6 +22,7 @@ let sayKey = null;
 let openNote = null;
 let seenNotes = 0;
 let lastRole = null;
+let lastGame = null; // `${code}#${gameId}`: a rematch is a new card even with the same role
 const freshAt = new Map(); // note index → when it first showed
 const DEAL_MS = 600;
 const FRESH_MS = 1600;
@@ -139,7 +140,7 @@ export function roleFace(r, team, { dead = false } = {}) {
       el('span', { className: 'rc-goal' }, goalGlyphs(team, demonGlyph())),
     ],
     face: el('div', { className: 'rc-face' },
-      el('div', { className: 'rc-ico' }, r.icon, dead ? el('span', { className: 'rc-ghost' }, '👻') : null),
+      el('div', { className: 'rc-ico' }, el('span', { className: 'rc-glyph' }, r.icon), dead ? el('span', { className: 'rc-ghost' }, '👻') : null),
       el('h2', { className: 'rc-title' }, r.name),
       typeBadge(r)),
   };
@@ -162,10 +163,12 @@ function myRole() {
   const r = role(you.role);
   const team = store.data.types[r.type].team;
   const allNotes = you.notes || [];
-  // a new role (or a new game: the notes start again) is a new card
-  if (you.role !== lastRole || allNotes.length < seenNotes) {
+  // a new role, or a new game (a rematch keeps the code but gets a new gameId), is a new card
+  const game = `${store.state?.code}#${store.state?.gameId}`;
+  if (you.role !== lastRole || game !== lastGame || allNotes.length < seenNotes) {
     if (lastRole !== null && you.role !== lastRole) dealAt = Date.now();
     lastRole = you.role;
+    lastGame = game;
     resetCard();
   }
   const now = Date.now();

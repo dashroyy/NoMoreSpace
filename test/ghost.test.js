@@ -59,7 +59,7 @@ test('timing: 3.4 s after a phase change, 1.8 s mid-phase, 12 s auto-hide, no fa
   assert.match(ghost, /state\.phase !== prev\.phase \? 3400 : 1800/);
   assert.match(ghost, /setTimeout\(hideCard, 12000\)/);
   assert.match(ghost, /if \(!prev \|\| prev\.code !== state\.code \|\| !you\?\.id \|\| you\.isCaptain \|\| you\.isSpectator\) return;/);
-  assert.match(ghost, /state\.phase !== shownPhase \|\| you\?\.alive !== false\) hideCard\(\)/, 'any phase change or a revive closes it');
+  assert.match(ghost, /state\.phase !== shownPhase \|\| you\?\.alive !== false \|\| you\?\.wish\) hideCard\(\)/, 'any phase change, a revive or a last pick closes it');
   assert.match(ghost, /\['lobby', 'ended'\]\.includes\(s\.phase\)/, 'the end-of-game reveal takes over');
 });
 
@@ -138,4 +138,12 @@ test('engine view: a ghost sees only their own vote, haunts and private bet', ()
   const seen = g.viewFor(other.id).players.find((x) => x.id === dead.id);
   assert.strictEqual(seen.alive, false);
   assert.ok(!('role' in seen) || seen.role == null);
+});
+
+// review fixes
+test("the ghost card waits for a Clown's / Stargazer's last pick, the dawn story and a dawn note toast", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public/js/ui/ghost.js'), 'utf8');
+  assert.ok(/function busy\(s\)[\s\S]*s\.you\?\.wish[\s\S]*\$\('story'\)\?\.hidden === false[\s\S]*note-toast/.test(src));
+  assert.ok(src.includes('|| you?.wish) hideCard()'), 'a wish that opens while the card is up closes it');
+  assert.ok(src.includes('if (s.phase !== diedIn) return;'), 'skipped if the phase moves on while it waits');
 });

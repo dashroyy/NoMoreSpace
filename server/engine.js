@@ -795,7 +795,7 @@ class Game {
     const p = this.get(pid);
     const t = this.get(targetId);
     const truthful = !this.lies(p, this.draft.glitch);
-    const role = truthful ? this.reg(t).role : st.pick(Object.keys(ROLES).filter((r) => r !== t.role), this.random);
+    const role = truthful ? this.reg(t).role : st.pick(scriptOf(this.script).roles.filter((r) => r !== t.role), this.random); // (only roles this script can deal)
     const text = `Black Box data: ${t.name} is the ${ROLES[role].name}.`;
     this.draft.messages.push({ to: pid, role: 'blackbox', text, truthful, players: [targetId], learned: role });
     this.draft.events.push({ k: 'blackbox', a: pid, t: targetId, text, truthful });
