@@ -260,3 +260,92 @@ test("a dead player's 👻 stays bright: only the role glyph is greyed", () => {
   assert.ok(css.includes('.rc-card.dead .rc-ico .rc-glyph { filter: grayscale(1)'));
   assert.ok(!/\.rc-card\.dead \.rc-ico \{ filter/.test(css), 'the whole icon box (with the 👻) is not greyed');
 });
+
+// ---------------------------------------------------------------------------
+// Round 12: icon tabs, the 🎭 Roles grid with tap-to-peek, How to play as 4 wiki tiles + the 📄 rulebook
+// ---------------------------------------------------------------------------
+
+const r12src = () => read('public/js/ui/rolecard.js').replace(/\r\n/g, '\n');
+const almanacSource = () => {
+  const src = r12src();
+  const start = src.indexOf('function almanac()');
+  const end = src.indexOf('export function howToPlay');
+  assert.ok(start > 0 && end > start, 'almanac() and its helpers sit before howToPlay()');
+  return src.slice(start, end);
+};
+const tabsCss = () => {
+  const css = read('public/css/report.css').replace(/\r\n/g, '\n');
+  const start = css.indexOf('/* ---------- Round 12: role card tabs');
+  assert.ok(start > 0, 'report.css has the round-12 role card section');
+  const next = css.indexOf('/* ----------', start + 10);
+  return css.slice(start, next < 0 ? undefined : next);
+};
+
+test('round 12: five icon tabs with a short word, the full name as tooltip and label', () => {
+  const src = r12src();
+  const m = src.match(/^const TABS = (\[.*\]);$/m);
+  assert.ok(m, 'a TABS list');
+  const tabs = Function(`return ${m[1]}`)();
+  assert.deepStrictEqual(tabs.map((t) => t[0]), ['role', 'notebook', 'log', 'almanac', 'help']);
+  for (const [, icon, short, long] of tabs) {
+    assert.ok(/\p{Extended_Pictographic}/u.test(icon), `${long} has an emoji icon`);
+    assert.ok(short.length <= 6 && long.length > 0);
+  }
+  assert.strictEqual(tabs.find((t) => t[0] === 'almanac')[1], '🎭', '📖 means only the wiki now');
+  for (const s of ["'rc-tab-ico'", "'rc-tab-name'", "title: long", "'aria-label': long", "'aria-pressed'"]) assert.ok(src.includes(s), s);
+  assert.ok(src.includes('the 🎭 Roles tab') && !src.includes('📖 All roles'));
+  assert.ok(read('public/js/ui/hud.js').includes("onRoleCard('help')"));
+});
+
+test('round 12, hidden info: the 🎭 Roles grid is built from public script data only', () => {
+  const alm = almanacSource();
+  for (const s of ['.you', 'you.role', 'bluffs', 'evilTeam', 'manifest', 'teamOf', 'truthful']) assert.ok(!alm.includes(s), `no ${s}`);
+  for (const s of ['roleGrid(', 'roleTile(', 'teamBanner(', 'wakeChip(r)', 'wakeText(r)', 'r.ability', 'r.minPlayers', 'r.system', 'scriptRoleIds(']) assert.ok(alm.includes(s), s);
+  // myRole() still ends where almanac() starts (myRoleSource relies on it)
+  const src = r12src();
+  assert.ok(src.indexOf('function myRole()') < src.indexOf('function almanac()'));
+  assert.ok(!src.slice(src.indexOf('function myRole()'), src.indexOf('function almanac()')).includes('function almPeekCard'));
+});
+
+test('round 12: the peek and the rulebook live in module state, reset on open or a tab change, not on refresh', () => {
+  const src = r12src();
+  assert.ok(/^let almPeek = null;/m.test(src) && /^let almPeekAt = 0;/m.test(src) && /^let rulesOpen = false;/m.test(src));
+  const open = src.slice(src.indexOf('export function openRoleCard'), src.indexOf('export function refreshRoleCard'));
+  assert.ok(open.includes("if (tab !== current || $('modal').hidden)") && open.includes('almPeek = null') && open.includes('rulesOpen = false'));
+  const refresh = src.slice(src.indexOf('export function refreshRoleCard'), src.indexOf('function render()'));
+  assert.ok(!refresh.includes('almPeek') && !refresh.includes('rulesOpen'));
+  // the peek's pop carries its age, and only the tap scrolls (never render())
+  const alm = almanacSource();
+  assert.ok(alm.includes("'--age'") && alm.includes('almPeekAt'));
+  const render = src.slice(src.indexOf('function render()'), src.indexOf('// When a role'));
+  assert.ok(!render.includes('scrollIntoView'));
+});
+
+test('round 12: How to play is 4 picture tiles into real wiki pages, loaded on demand', () => {
+  const src = r12src();
+  const pages = [...read('public/js/ui/wiki.js').matchAll(/\['(\w+)', '[^']+', '[^']+'\]/g)].map((m) => m[1]);
+  assert.ok(pages.includes('basics') && pages.length >= 8, 'parsed the wiki PAGES');
+  const help = src.slice(src.indexOf('export function howToPlay'), src.indexOf('function rulebook()'));
+  const targets = [...help.matchAll(/helpTile\('(\w+)'/g)].map((m) => m[1]);
+  assert.strictEqual(targets.length, 4);
+  for (const t of targets) assert.ok(pages.includes(t), `${t} is a wiki page`);
+  assert.ok(!src.includes("from './wiki.js'"), 'no static import (wiki.js imports rolecard.js)');
+  assert.ok(src.includes("import('./wiki.js')"));
+  assert.ok(help.includes("'aria-expanded': String(rulesOpen)") && help.includes('rulesOpen ? rulebook() : null'));
+});
+
+test('round 12: nothing from the old How to play page is lost', () => {
+  const src = r12src();
+  for (const s of ['Observation Array', 'ghost vote', 'Short Haul', 'Whispers', 'dist-table', '?lowfx=1', 'openBugReport()', "send('reset')", 'Reset the ship']) assert.ok(src.includes(s), s);
+  assert.ok(src.includes("store.state?.you?.isController && store.state.mode === 'autopilot' && store.state.phase !== 'lobby'"), 'the host reset keeps its exact condition');
+});
+
+test('round 12: report.css role card tabs section is retro-safe, ages its pop and respects reduced motion', () => {
+  const sec = tabsCss();
+  for (const s of ['.rc-tab', '.alm-tile', '.alm-peek', '.htp-tile', 'content: none', 'var(--age, 0s)', 'text-transform: none', '@media (prefers-reduced-motion: reduce)', 'margin-right: 44px']) assert.ok(sec.includes(s), s);
+  assert.ok(/\.tabs button\.rc-tab\.active::before, \.tabs button\.rc-tab\.active::after \{ content: none; \}/.test(sec));
+  assert.ok(!sec.includes('infinite'));
+  for (const m of sec.matchAll(/\.on \{([^}]*)\}/g)) if (m[1].includes('box-shadow')) assert.ok(!/box-shadow: (?!inset)/.test(m[1]), 'glows are inset');
+  // the shared tiles do not re-pop on every state inside the modal
+  assert.ok(read('public/css/report.css').includes('#modal-body button.claim-tile.on { animation: none; }'));
+});

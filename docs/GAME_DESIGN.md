@@ -603,6 +603,25 @@ Round 11 turns five more busy places into pictures: the claim picker, the action
 - **Cards and flips:** LAUNCHED delays the role flip by the same time for every role and for spectators. The last-words ring is never coloured by team and never uses the unmask. "Your turn" goes only to the speaker, who is public, with no sound.
 - **No new sounds** anywhere in this round.
 
+## 9l. Notes, roles and rules as pictures
+
+Round 12 keeps going: the notebook, the role card's tabs, the 🎭 Roles list and How to play become pictures. As before, every sentence is a tooltip and a tap away on phones. Shared piece: `public/js/ui/roletiles.js` (`roleTile`, `roleGrid`, `ROLE_TYPES`), the one role tile used by the claim picker, the notebook and the 🎭 Roles tab, all with the claim picker's `.claim-tile` look.
+
+### 🗒️ The notebook (`public/js/ui/notebook.js`)
+- Each row is the player's token, a big role button (a dashed ❔, or the icon and name in the type colour), ONE trust face and a ✏️ note. Tap the role button and the role tiles open under that row only; a role that player has publicly claimed carries 📣. 🚫 clears, ✕ closes.
+- Tap the face to cycle ❔ → 😇 → 😈 → ❔ (a pop and a blip). It updates in place, so the card does not flash, and the seat badge on the bridge table changes at once: dashed for a note with no trust, a green ring for 😇, a red ring with a glow for 😈. Seat badges are bigger (24px).
+- `🔒 👁️ 1` replaces the hint sentence ("only you can see this"); a tap shows the sentence. Notes are saved exactly as before, so old notebooks still load.
+- Enter on a focused button inside the role card or a dialog now clicks it instead of jumping to the chat.
+
+### 📜 Role card tabs, 🎭 Roles and ❔ How to play (`public/js/ui/rolecard.js`)
+- Five big icon tabs with one short word each (📜 Role · 🗒️ Notes · 📰 Log · 🎭 Roles · ❔ Help); the full name is the tooltip. 📖 now only means the wiki.
+- 🎭 Roles: the GOOD and EVIL pills (FAITHFUL / TRAITOR on Traitors), then one tile grid per type. Roles that need more players are dimmed with `👥5+`. Tap a tile and its card opens under its grid: chips for when it wakes, 1×, ⚡ system and 👥, then the ability and wake sentence.
+- ❔ How to play: four big tiles (the goal, a day, voting, lies) that open the matching wiki page, then 📄 (the whole old rulebook, word for word, including tasks and clues, whispers and Short Haul, which the wiki does not cover), 🐞 report a bug and the host's 👑 ♻️ reset.
+
+### 🔒 Hidden-info audit
+- **Role tiles, notebook and 🎭 Roles:** built only from public data (the script's roles, type colours, the public player count and the public claims). They never read your real role, believed role, bluffs or team, so no tile is ever marked as yours or as a safe lie, and every player sees the same screen. The notebook's trust colours are your own guesses and never leave your browser.
+- **Sounds:** the face and the tiles use the same blip for every player and every role.
+
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
 - **Play stats:** every finished game adds one line (no names) to `data/stats.jsonl` on the server. See the summary at **/stats** (win rates by player count, average length, how often each role is dealt and survives).

@@ -1,5 +1,5 @@
 // The role card (R): your ability, tips, everything you've learned, plus the
-// full almanac of roles and a "how to play" guide.
+// full almanac of roles (🎭 icon tiles) and a "how to play" guide (picture tiles into the wiki).
 import { $, el, clear } from '../util.js';
 import { store, role, player, send, scriptRoleIds, scriptInfo, themeInfo, demonGlyph } from '../store.js';
 import { notebookTab } from './notebook.js';
@@ -9,6 +9,7 @@ import { renderRing } from './hud.js';
 import { playerToken } from './tokens.js';
 import { infoTile } from './infotile.js';
 import { EVIL, teamBanner, goalGlyphs, goalLine, wakeChip, isOnce, sortTeam } from './glyphs.js';
+import { roleTile, roleGrid } from './roletiles.js';
 
 let current = 'role';
 
@@ -26,6 +27,14 @@ let lastGame = null; // `${code}#${gameId}`: a rematch is a new card even with t
 const freshAt = new Map(); // note index → when it first showed
 const DEAL_MS = 600;
 const FRESH_MS = 1600;
+// The other tabs keep their open state here too: the role tapped open in 🎭 Roles (and when, for --age), and whether
+// the full rulebook is open under the ❔ How to play tiles. Reset when the card opens or the tab changes, never by
+// the re-render on every state.
+let almPeek = null;
+let almPeekAt = 0;
+let rulesOpen = false;
+// [id, icon, short name, full name]: big icon tabs; the full name is the tooltip and the screen-reader label
+const TABS = [['role', '📜', 'Role', 'My role'], ['notebook', '🗒️', 'Notes', 'Notebook'], ['log', '📰', 'Log', 'Day log'], ['almanac', '🎭', 'Roles', 'All roles'], ['help', '❔', 'Help', 'How to play']];
 
 function resetCard() {
   tipsOpen = false;
@@ -61,6 +70,10 @@ export function initModal() {
 export function openRoleCard(tab = 'role') {
   // deal the card in when it is opened (or its tab is picked), never on the re-renders after
   if (tab === 'role' && ($('modal').hidden || current !== 'role' || !$('modal-body').querySelector('.rolecard'))) dealAt = Date.now();
+  if (tab !== current || $('modal').hidden) {
+    almPeek = null;
+    rulesOpen = false;
+  }
   current = tab;
   render();
 }
@@ -74,11 +87,9 @@ export function refreshRoleCard() {
 }
 
 function render() {
-  const tabs = el('div', { className: 'tabs' },
-    ...[['role', '📜 My role'], ['notebook', '🗒️ Notebook'], ['log', '📰 Day log'], ['almanac', '📖 All roles'], ['help', '❔ How to play']].map(([id, label]) =>
-      el('button', { className: current === id ? 'active' : '', onclick: () => openRoleCard(id) }, label),
-    ),
-  );
+  const tabs = el('div', { className: 'tabs rc-tabs' }, ...TABS.map(([id, icon, short, long]) =>
+    el('button', { className: `rc-tab${current === id ? ' active' : ''}`, title: long, 'aria-label': long, 'aria-pressed': String(current === id), onclick: () => openRoleCard(id) },
+      el('span', { className: 'rc-tab-ico' }, icon), el('span', { className: 'rc-tab-name' }, short))));
   // redraw = false: only the seat badges change (the trust face and the note update in place)
   const onNotebookChange = (redraw = true) => {
     renderRing();
@@ -156,7 +167,7 @@ export function roleFace(r, team, { dead = false } = {}) {
 function myRole() {
   const you = store.state?.you;
   if (you?.isSpectator) {
-    return el('div', {}, el('h2', {}, '👀 You are watching'), el('p', { className: 'hint' }, 'This game started before you arrived. Watch the crew, chat with the ghosts in the gallery, and you will join as a player at the next rematch. Meanwhile, the 📖 All roles tab explains everyone you might meet.'));
+    return el('div', {}, el('h2', {}, '👀 You are watching'), el('p', { className: 'hint' }, 'This game started before you arrived. Watch the crew, chat with the ghosts in the gallery, and you will join as a player at the next rematch. Meanwhile, the 🎭 Roles tab explains everyone you might meet.'));
   }
   if (!you || you.isCaptain) {
     return el('div', {}, el('h2', {}, '👨‍✈️ You are the Captain'), el('p', { className: 'hint' }, 'You run the game like a Blood on the Clocktower Storyteller: use the Command Station to move between phases, check the Ship Manifest (grimoire), edit what players learn at night, tell the story of each death and puppet the crew.'));
@@ -283,33 +294,103 @@ function myRole() {
   return el('div', { className: 'rc-wrap' }, ...parts);
 }
 
+// 🎭 Roles: every role on this script as icon tiles, grouped by team (the same GOOD / EVIL pill as the card), then by
+// type. Tap a tile and its card opens right under its grid; tap again to close. Hidden info: built ONLY from public
+// script data and the public player count. It never looks at the viewer, so no tile is ever marked as "yours" or as
+// a suggested lie, and every player sees exactly the same screen.
 function almanac() {
-  const groups = ['crew', 'drifter', 'saboteur', 'parasite'];
   const n = store.state?.playerCount || 0;
-  return el('div', {},
-    el('p', { className: 'hint' }, `${scriptInfo().icon} ${scriptInfo().name}: every role that can be aboard. Greyed-out roles need more players. The Parasite's bluffs and the Space Drunk always pretend to be good roles from this list.`),
-    ...groups.map((type) => {
-      const t = store.data.types[type];
-      const ids = scriptRoleIds(type);
-      return el('div', {},
-        el('h3', { style: { color: t.color, marginTop: '14px' } }, `${t.name}s — ${t.blurb}`),
-        el('div', { className: 'almanac' }, ...ids.map((id) => {
-          const r = store.data.roles[id];
-          return el('div', { className: 'alm', style: { opacity: n && r.minPlayers > n ? 0.45 : 1 } },
-            el('div', { className: 'ico' }, r.icon),
-            el('div', {}, el('span', { className: 'min' }, `${r.minPlayers}+ players`), el('b', {}, r.name), el('small', {}, r.ability), el('small', { className: 'wake' }, wakeText(r)), r.system ? el('small', { className: 'sys-line' }, `⚡ ${r.system.icon} ${r.system.name}: ${r.system.text}`) : null),
-          );
-        })),
-      );
-    }),
+  const S = scriptInfo();
+  const T = store.data.types;
+  const help = `${S.icon} ${S.name}: every role that can be aboard. Dimmed roles (👥) need more players. The demon's safe lies and the Space Drunk always pretend to be good roles from this list. Tap a role to see what it does.`;
+  const parts = [
+    el('div', { className: 'alm-top' },
+      el('span', { className: 'alm-script-ico' }, S.icon), el('b', { className: 'alm-script' }, S.name),
+      sayBtn('alm:help', help, 'alm-q', '❔')),
+    sayLine('alm', { 'alm:help': help }),
+  ];
+  for (const [team, types] of [['crew', ['crew', 'drifter']], ['infiltrators', ['saboteur', 'parasite']]]) {
+    const groups = [];
+    for (const type of types) {
+      const t = T[type];
+      const grid = roleGrid(type, (id) => {
+        const r = store.data.roles[id];
+        const locked = n && r.minPlayers > n;
+        const on = almPeek === id;
+        return roleTile(id, {
+          className: `alm-tile${locked ? ' locked' : ''}`, on, attrs: { 'aria-expanded': String(on) },
+          extra: locked ? el('i', { className: 'alm-min' }, `👥${r.minPlayers}+`) : null,
+          onclick: () => {
+            almPeek = almPeek === id ? null : id;
+            almPeekAt = Date.now();
+            render();
+            $('modal-body').querySelector('.alm-peek')?.scrollIntoView({ block: 'nearest' });
+          },
+        });
+      });
+      if (!grid) continue; // (a script can have no roles of a type)
+      groups.push(el('div', { className: 'alm-type', title: `${t.name}: ${t.blurb}`, style: { '--tc': t.color } }, t.name), grid);
+      if (almPeek && scriptRoleIds(type).includes(almPeek)) groups.push(almPeekCard(store.data.roles[almPeek]));
+    }
+    if (groups.length) parts.push(el('section', { className: `alm-team ${team}` }, el('span', { className: `rc-pill ${team}` }, teamBanner(team, store.state?.script)), ...groups));
+  }
+  return el('div', { className: 'alm-wrap' }, ...parts);
+}
+
+// The card a tapped role tile opens: icon, name, type, chips (each sentence is its tooltip), then the words, since
+// this is already behind a tap. Its pop carries its age (--age), so the re-render on every state does not restart it.
+function almPeekCard(r) {
+  const t = store.data.types[r.type];
+  const chip = (title, ...kids) => el('span', { className: 'alm-chip', title }, ...kids);
+  return el('div', { className: 'alm-peek', style: { '--tc': t.color, '--age': `${((Date.now() - almPeekAt) / 1000).toFixed(2)}s` } },
+    el('div', { className: 'alm-peek-head' }, el('span', { className: 'ico' }, r.icon), el('b', {}, r.name), typeBadge(r)),
+    el('div', { className: 'alm-chips' },
+      chip(wakeText(r), wakeChip(r)),
+      isOnce(r) ? chip('Once per game: when it is used, it is gone.', '1×') : null,
+      r.system ? chip(`⚡ Ship system: ${r.system.icon} ${r.system.name}. ${r.system.text}`, `⚡ ${r.system.icon}`) : null,
+      chip(`Needs ${r.minPlayers} or more players.`, `👥 ${r.minPlayers}+`)),
+    el('div', { className: 'alm-ability' }, r.ability),
+    el('div', { className: 'alm-wake' }, wakeText(r)),
+    r.system ? el('div', { className: 'alm-sys' }, `⚡ ${r.system.icon} ${r.system.name}: ${r.system.text}`) : null,
   );
 }
 
+// One big picture tile that opens a page of the Ship's Wiki. wiki.js imports this file, so it is loaded on demand
+// (a static import would be a cycle).
+function helpTile(page, icon, name, pics, sentence) {
+  return el('button', { type: 'button', className: 'htp-tile', title: sentence, 'aria-label': `${name}: ${sentence}`, onclick: () => import('./wiki.js').then(({ openWiki }) => openWiki(page)) },
+    el('span', { className: 'htp-ico' }, icon), el('b', { className: 'htp-name' }, name), el('span', { className: 'htp-pics' }, ...pics));
+}
+
+// ❔ How to play: four picture tiles into the wiki, then tools: 📄 the whole rulebook (every rule, word for word,
+// including tasks and clues, whispers and Short Haul, which the wiki does not cover), 🐞 report a bug, and the
+// host's ♻️ reset.
 export function howToPlay() {
+  const th = themeInfo(), D = demonGlyph();
+  return el('div', { className: 'htp' },
+    el('h2', {}, th.howTitle),
+    el('div', { className: 'htp-tiles' },
+      helpTile('basics', th.doomIcon, 'The goal', [el('span', {}, goalGlyphs('crew', D)), ' ', el('span', {}, goalGlyphs('infiltrators', D))], `Good wins when ${th.demonName} is ${th.banishedVerb}. Evil wins when only 2 players are left alive.`),
+      helpTile('day', '🔄', 'A day', ['🌙 ☀️ 🔦 🚨 ☝️ 🌇'], 'One day aboard: night, dawn, explore, meeting, nominations, last words, dusk, then night again.'),
+      helpTile('voting', '☝️', 'Voting', ['☝️ ➜ ✋ 🙅 ➜ ☠️'], `Nominate a suspect; everyone votes yes or no. Half the living, and the most votes today, and they are ${th.banishedVerb}. A tie saves everyone.`),
+      helpTile('lies', '🤥', 'Lies', ['💻 🍾 ➜ 📜❌'], 'Glitched and drunk players get FALSE info, and evil players lie: not every honest player is right.'),
+    ),
+    el('div', { className: 'htp-tools' },
+      el('button', { type: 'button', className: `htp-tool${rulesOpen ? ' on' : ''}`, title: 'The whole rulebook', 'aria-label': 'The whole rulebook', 'aria-expanded': String(rulesOpen), onclick: () => { rulesOpen = !rulesOpen; render(); } }, '📄'),
+      el('button', { type: 'button', className: 'htp-tool', title: 'Report a bug', 'aria-label': 'Report a bug', onclick: () => openBugReport() }, '🐞'),
+      store.state?.you?.isController && store.state.mode === 'autopilot' && store.state.phase !== 'lobby'
+        ? el('button', { type: 'button', className: 'htp-tool danger', title: 'Reset the ship back to the lobby for everyone', 'aria-label': 'Reset the ship back to the lobby for everyone', onclick: () => confirm('Reset the ship back to the lobby for everyone?') && send('reset').catch(() => {}) }, '👑 ♻️')
+        : null,
+    ),
+    rulesOpen ? rulebook() : null,
+  );
+}
+
+// The full rulebook (behind 📄): the old How to play page, word for word.
+function rulebook() {
   const d = store.data.distribution;
   const n = store.state?.playerCount;
-  return el('div', {},
-    el('h2', {}, themeInfo().howTitle),
+  return el('div', { className: 'htp-rules' },
     el('p', {}, `${themeInfo().howIntro} Hidden among the crew is `, el('b', {}, themeInfo().demonName), ', helped by its ', el('b', {}, 'Saboteurs'), `. ${themeInfo().demonDoes} Every day the crew can vote to airlock one suspect.`),
     el('h3', {}, '🏆 How to win'),
     el('ul', { className: 'tips' },
@@ -343,9 +424,5 @@ export function howToPlay() {
     el('h3', {}, '⌨️ Controls'),
     el('p', {}, el('kbd', {}, 'WASD'), ' move · ', el('kbd', {}, 'E'), ' use task · ', el('kbd', {}, 'Q'), ' emote · ', el('kbd', {}, 'R'), ' role card · ', el('kbd', {}, 'Space'), ' raise hand · ', el('kbd', {}, 'Enter'), ' chat · mouse wheel zoom'),
     el('p', { className: 'hint' }, 'Slow computer? ', el('a', { href: '?lowfx=1', style: { color: 'var(--accent)' } }, 'Switch to low graphics'), ' (', el('a', { href: '?lowfx=0', style: { color: 'var(--accent)' } }, 'back to high'), '). Your seat is kept when the page reloads.'),
-    el('p', {}, el('button', { className: 'small', onclick: () => openBugReport() }, '🐞 Report a bug')),
-    store.state?.you?.isController && store.state.mode === 'autopilot' && store.state.phase !== 'lobby'
-      ? el('div', {}, el('h3', {}, '👑 Host controls'), el('button', { className: 'danger', onclick: () => confirm('Reset the ship back to the lobby for everyone?') && send('reset').catch(() => {}) }, '♻️ Reset the ship'))
-      : null,
   );
 }
