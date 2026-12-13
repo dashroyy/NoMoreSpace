@@ -118,6 +118,7 @@ class Game {
     this.phaseEndsAt = null;
     this.phaseStartedAt = null;
     this.pausedRemaining = null;
+    this.pausedAt = null; // when the host paused (the last-chance deadlines move on by the pause)
     this.prompts = {};
     this.choices = {};
     this.draft = null;
@@ -358,6 +359,7 @@ class Game {
     this.phase = phase;
     this.phaseStartedAt = now;
     this.phaseEndsAt = durationMs == null ? null : now + durationMs;
+    if (this.pausedRemaining != null) this.unpauseLastChances(now);
     this.pausedRemaining = null;
     this.ready.clear();
     // timed ship systems only last while exploring
@@ -2450,6 +2452,9 @@ class Game {
   }
 
   execute(p, now, cause) {
+    // The vote that sent them here. Read it now: kill() below clears the block, which is why the airlock line
+    // used to log 0. The Sentinel's zap had no vote, so it gets 0, not whoever else was on the block.
+    const votes = cause === 'airlock' && this.block?.id === p.id ? this.block.votes : 0;
     // The Mastermind's extra day: whoever the crew airlocks now decides the game.
     const mastermindDay = !!this.mastermind && this.day > this.mastermind.day && !!this.get(this.mastermind.id)?.alive;
     const mmWinner = mastermindDay ? (teamOf(p.role) === 'infiltrators' ? 'crew' : 'infiltrators') : null;
@@ -2460,10 +2465,10 @@ class Game {
     if (p.role === 'acrobat' && !p.netUsed && !this.broken(p) && cause !== 'sentinel') {
       p.netUsed = true;
       const saved = `${p.name} is sent out of the airlock... and bounces back off a safety net, unharmed! The Acrobat takes a bow.`;
-      this.ev({ k: 'net', id: p.id, votes: this.block?.votes || 0, story: saved });
+      this.ev({ k: 'net', id: p.id, votes, story: saved });
       this.executedToday = p.id;
       this.announce(`${p.name} is airlocked... but a safety net catches them! ${p.name} is the Acrobat, and still alive!`, 'vote');
-      this.logEvent({ k: 'net', id: p.id, votes: this.block?.votes || 0 });
+      this.logEvent({ k: 'net', id: p.id, votes });
       this.dusk = { id: p.id, cause: 'net', anim: null, survived: true, story: saved };
       if (mmWinner) this.finish(mmWinner, mmReason);
       this.setPhase('dusk', this.dur('dusk'), now);
@@ -2473,9 +2478,9 @@ class Game {
     const keeper = cause === 'airlock' && teamOf(p.role) === 'crew' ? this.players.find((o) => o.alive && o.role === 'peacekeeper' && !this.broken(o)) : null;
     if (keeper && this.random() < 0.5) {
       const jammed = `${p.name} is walked into the airlock... and the door JAMS! The hatch refuses to open, the lights flicker, and ${p.name} is still very much alive.`;
-      this.ev({ k: 'jam', id: p.id, by: keeper.id, votes: this.block?.votes || 0, story: jammed });
+      this.ev({ k: 'jam', id: p.id, by: keeper.id, votes, story: jammed });
       this.announce(`${p.name} is airlocked... but the hatch jams! ${p.name} was a good player, and is still alive!`, 'vote');
-      this.logEvent({ k: 'jam', id: p.id, votes: this.block?.votes || 0 });
+      this.logEvent({ k: 'jam', id: p.id, votes });
       this.dusk = { id: p.id, cause: 'jam', anim: null, survived: true, story: jammed };
       if (mmWinner) this.finish(mmWinner, mmReason);
       this.setPhase('dusk', this.dur('dusk'), now);
@@ -2485,10 +2490,10 @@ class Game {
     if (this.rigged === p.id && cause === 'airlock') {
       this.rigged = null;
       const stuck = `${p.name} is marched into the airlock... the button is pressed... and NOTHING. Someone has rigged the hatch. ${p.name} walks back out.`;
-      this.ev({ k: 'rigged', id: p.id, votes: this.block?.votes || 0, story: stuck });
+      this.ev({ k: 'rigged', id: p.id, votes, story: stuck });
       this.executedToday = p.id;
       this.announce(`${p.name} is airlocked... but the hatch has been rigged! It will not open. ${p.name} is still alive.`, 'vote');
-      this.logEvent({ k: 'rigged', id: p.id, votes: this.block?.votes || 0 });
+      this.logEvent({ k: 'rigged', id: p.id, votes });
       this.dusk = { id: p.id, cause: 'tech', anim: null, survived: true, story: stuck };
       if (mmWinner) this.finish(mmWinner, mmReason);
       this.setPhase('dusk', this.dur('dusk'), now);
@@ -2497,10 +2502,10 @@ class Game {
     // The Leech cannot die while its host lives: out of the airlock, and back in through the vent.
     if (this.leechHeld(p)) {
       const crawled = `${p.name} is thrown out of the airlock... and crawls straight back in through the air vent, grinning. Something aboard is keeping ${p.name} alive.`;
-      this.ev({ k: 'leech-hold', id: p.id, votes: this.block?.votes || 0, story: crawled });
+      this.ev({ k: 'leech-hold', id: p.id, votes, story: crawled });
       this.executedToday = p.id;
       this.announce(`${p.name} is airlocked... and crawls back in through the vent! ${p.name} cannot die while something else keeps it alive.`, 'vote');
-      this.logEvent({ k: 'leech-hold', id: p.id, votes: this.block?.votes || 0 });
+      this.logEvent({ k: 'leech-hold', id: p.id, votes });
       this.dusk = { id: p.id, cause: 'leech', anim: null, survived: true, story: crawled };
       if (mmWinner) this.finish(mmWinner, mmReason);
       this.setPhase('dusk', this.dur('dusk'), now);
@@ -2510,11 +2515,11 @@ class Game {
     // in the Citadel the banished are unmasked: everyone learns which side they were on
     const unmask = this.mech().revealBanished ? (teamOf(p.role) === 'infiltrators' ? 'traitor' : 'faithful') : null;
     if (unmask) story += unmask === 'traitor' ? ` The cloak falls away: ${p.name} was a TRAITOR!` : ` The cloak is lifted, and there is only a kind face: ${p.name} was FAITHFUL.`;
-    this.ev({ k: 'execute', id: p.id, cause, votes: this.block?.votes || 0, story, unmask });
+    this.ev({ k: 'execute', id: p.id, cause, votes, story, unmask });
     this.kill(p, cause === 'sentinel' ? 'sentinel' : 'airlock');
     this.executedToday = p.id;
     this.announce(unmask ? `${p.name} is banished... and was ${unmask === 'traitor' ? 'a TRAITOR' : 'FAITHFUL'}.` : `${p.name} is airlocked.`, 'death');
-    this.logEvent({ k: cause === 'sentinel' ? 'sentinel' : 'airlock', id: p.id, votes: this.block?.votes || 0, unmask });
+    this.logEvent({ k: cause === 'sentinel' ? 'sentinel' : 'airlock', id: p.id, votes, unmask });
     // the Spore Host's last gift: whoever nominated them breathes in the spores
     if (p.role === 'sporehost' && !this.isGlitched(p)) {
       const last = [...this.votesToday].reverse().find((v) => v.nominee === p.id);
@@ -3163,9 +3168,18 @@ class Game {
     if (this.pausedRemaining != null) {
       this.phaseEndsAt = now + this.pausedRemaining;
       this.pausedRemaining = null;
+      this.unpauseLastChances(now);
     } else if (this.phaseEndsAt) {
       this.pausedRemaining = Math.max(0, this.phaseEndsAt - now);
+      this.pausedAt = now;
     }
+  }
+
+  // The Clown's pie, the envelope and the Jackpot's wheel do not tick while paused: their deadlines move on by the pause.
+  unpauseLastChances(now) {
+    const d = Math.max(0, now - (this.pausedAt ?? now));
+    for (const x of [this.wish, this.offer, this.jackpot]) if (x?.until != null) x.until += d;
+    this.pausedAt = null;
   }
 
   setAutoAdvance(byId, on) {

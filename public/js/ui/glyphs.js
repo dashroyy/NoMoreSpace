@@ -149,8 +149,8 @@ export function recapBeats(log, day) {
   const onTokens = new Set(dawn?.deaths || []); // already on screen as the dawn's obit tokens
   const beats = [];
   const claims = new Map();
-  // the airlock line is logged after the kill has cleared the block, so its votes can read 0: fall back to the
-  // biggest public vote count against that player yesterday
+  // replays saved before round 12 logged 0 votes on the airlock line (the kill cleared the block first): fall back
+  // to the biggest public vote count against that player yesterday
   const voted = new Map();
   for (const e of log || []) if (e.day === y && e.k === 'vote') voted.set(e.t, Math.max(voted.get(e.t) || 0, e.votes || 0));
   for (const e of log || []) {
