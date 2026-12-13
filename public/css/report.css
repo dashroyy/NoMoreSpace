@@ -538,3 +538,52 @@ button.tk-q { margin-left: auto; font-size: 1.2rem; text-transform: none; letter
 @media (prefers-reduced-motion: reduce) {
   .tk-box.tk-bad, .tk-pips i.on, .tk-miss { animation: none; }
 }
+
+/* ---------- Round 12: the notebook (notebook.js): role tiles (roletiles.js / .claim-tile), one tap-to-cycle trust face, player tokens, bigger seat badges ---------- */
+/* retro-safe: buttons are clip-pathed and uppercased by retro.css, so rings are INSET, names set text-transform none,
+   and the round face drops the clip-path. The old notebook rules in style.css are overridden here (loaded last). */
+.notebook { gap: 10px; }
+.nb-head { display: flex; align-items: center; gap: 8px; }
+button.nb-only { --cut: 0px; clip-path: none; font-size: 1.15rem; font-weight: 800; padding: 3px 12px; min-height: 40px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--accent); cursor: help; letter-spacing: 0; }
+button.nb-only.on { box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 12px var(--accent); }
+.nb-say { font-size: 1.1rem; line-height: 1.4; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); }
+.nb-row { grid-template-columns: minmax(0, 1fr) auto auto minmax(90px, 1.2fr); gap: 10px; padding: 8px 10px; border-radius: 12px; }
+.nb-row .ptok { min-width: 0; }
+.nb-row .ptok b { font-size: 1.15rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
+.nb-row input.nb-text { font-size: 1.1rem; min-height: 44px; }
+button.nb-role { --edge: var(--tc, var(--line)); --fill: rgba(255, 255, 255, 0.04); display: flex; align-items: center; gap: 6px; min-height: 56px; min-width: 64px; padding: 4px 10px; border: 3px solid var(--tc, var(--line)); border-radius: 14px; text-transform: none; letter-spacing: 0; }
+button.nb-role:not(.set) { border-style: dashed; justify-content: center; }
+.nb-role .ico { font-size: 2rem; line-height: 1; }
+.nb-role b { font-family: var(--font-body); font-size: 1rem; text-transform: none; }
+button.nb-role[aria-expanded="true"] { box-shadow: inset 0 0 0 3px var(--accent); }
+button.nb-role:focus-visible, button.nb-only:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+button.nb-face { --cut: 0px; clip-path: none; width: 56px; height: 56px; padding: 0; border-radius: 50%; font-size: 2rem; line-height: 1; touch-action: manipulation; user-select: none; }
+button.nb-face.unsure { opacity: 0.7; box-shadow: inset 0 0 0 3px var(--line); }
+button.nb-face.good { --fill: color-mix(in srgb, var(--good) 25%, transparent); box-shadow: inset 0 0 0 3px var(--good); }
+button.nb-face.evil { --fill: color-mix(in srgb, var(--evil) 25%, transparent); box-shadow: inset 0 0 0 3px var(--evil), inset 0 0 14px var(--evil); }
+button.nb-face.pop { animation: claim-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.nb-pick { grid-column: 1 / -1; padding: 8px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.nb-pick .claim-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.nb-pick button.claim-tile { min-height: 70px; position: relative; }
+.nb-pick .claim-tile .ico { font-size: 2rem; }
+.nb-claimed { position: absolute; right: 4px; top: 2px; font-style: normal; font-size: 1rem; }
+.nb-pick-head { display: flex; justify-content: space-between; align-items: center; }
+button.nb-clear { min-height: 48px; min-width: 64px; }
+.nb-clear .ico { font-size: 1.6rem; }
+/* the open grid's picked tile is rebuilt on every server state: no pop there (same for the 🎭 Roles tab) */
+#modal-body button.claim-tile.on { animation: none; }
+/* seat badges: your own guess, top-left of the token. Dashed = a note with no trust (never the gold public claim tag) */
+.seat .nb-badge { left: -14px; top: -14px; min-width: 24px; height: 24px; line-height: 20px; border-radius: 12px; font-size: 0.95rem; border: 2px dashed rgba(255, 255, 255, 0.7); z-index: 2; filter: drop-shadow(0 0 3px #000); }
+.seat .nb-badge.good { border: 3px solid var(--good); line-height: 18px; }
+.seat .nb-badge.evil { border: 3px solid var(--evil); line-height: 18px; box-shadow: 0 0 8px var(--evil); } /* (.seat has no clip-path, so an outer glow is fine) */
+@media (max-width: 640px) {
+  .nb-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .nb-row .nb-text { grid-column: 1 / -1; }
+  .nb-pick .claim-grid { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .nb-pick { max-height: 60vh; overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.nb-face.pop { animation: none; }
+}

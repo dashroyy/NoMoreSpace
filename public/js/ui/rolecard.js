@@ -67,8 +67,9 @@ export function openRoleCard(tab = 'role') {
 
 export function refreshRoleCard() {
   if ($('modal').hidden || !$('modal-body').querySelector('.rolecard')) return;
-  // don't throw away what someone is typing or picking in the notebook
-  if (document.activeElement?.closest?.('#modal-body') && document.activeElement.matches('input, select, textarea')) return;
+  // don't throw away what someone is typing or picking in the notebook (its open role grid included)
+  const a = document.activeElement;
+  if (a?.closest?.('#modal-body') && (a.matches('input, select, textarea') || a.closest('.nb-pick'))) return;
   render();
 }
 
@@ -78,9 +79,10 @@ function render() {
       el('button', { className: current === id ? 'active' : '', onclick: () => openRoleCard(id) }, label),
     ),
   );
-  const onNotebookChange = () => {
+  // redraw = false: only the seat badges change (the trust face and the note update in place)
+  const onNotebookChange = (redraw = true) => {
     renderRing();
-    if (current === 'notebook') render();
+    if (redraw && current === 'notebook') render();
   };
   const body = { role: myRole, notebook: () => notebookTab(onNotebookChange), log: () => logTab(store.state || {}, render), almanac }[current]?.() || howToPlay();
   openModal(el('div', { className: 'rolecard' }, tabs, body));
