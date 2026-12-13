@@ -27,7 +27,6 @@ input, textarea, select { font-size: 17px; letter-spacing: 0.03em; }
 .seat .nm { font-size: 15.5px; }
 .lobby-players .name { font-size: 17px; }
 .lobby-players .bio { font-size: 15px; }
-.recap-line { font-size: 16.5px; line-height: 1.3; }
 .coach-text { font-size: 16.5px; line-height: 1.3; }
 .cloud-text { font-size: 21px; line-height: 1.3; }
 .ability { font-size: 18px; line-height: 1.35; }

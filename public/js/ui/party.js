@@ -2,7 +2,7 @@
 // emoji reactions, speaking rings, ghosts' bets and pranks, the dawn recap,
 // a 10-second warning, away-from-keyboard detection, a "what now?" line,
 // the ship's name, and the rematch warm-up.
-import { $, el, clear, problem, toast } from '../util.js';
+import { $, el, clear, problem, toast, replay } from '../util.js';
 import { socket, store, send, player, role, serverNow, suitHex, themeInfo } from '../store.js';
 import { sfx } from '../audio.js';
 import { speakingIds } from '../voice.js';
@@ -10,6 +10,8 @@ import { openModal, closeModal } from './rolecard.js';
 import { phaseBanner } from './hud.js';
 import { ROOMS } from '../world/layout.js';
 import { rememberBio } from './extras.js';
+import { recapBeats } from './glyphs.js';
+import { playerToken } from './tokens.js';
 
 const REACT_PHASES = ['dawn', 'meeting', 'nominations', 'lastwords', 'dusk'];
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
@@ -113,7 +115,10 @@ export function renderParty(state, prev) {
 
   if (!prev || prev.code !== state.code) return;
   // previously on No More Space…
-  if (state.phase === 'dawn' && prev.phase !== 'dawn') showRecap(state);
+  // (short landscape phones wait for roam, when the dawn story cloud has gone, and show it for 12 s)
+  const waitForRoam = matchMedia(WAIT_MQ).matches;
+  if (state.phase === 'dawn' && prev.phase !== 'dawn' && !waitForRoam) showRecap(state, 20000);
+  if (state.phase === 'roam' && prev.phase === 'dawn' && waitForRoam) showRecap(state, 12000);
   // a rematch: the crew warms up with a dance
   if (state.phase === 'lobby' && state.rematchAt && state.rematchAt !== prev.rematchAt) warmUp(state);
 }
@@ -192,40 +197,93 @@ function renderNightGhost(state, ghost) {
 }
 
 // ---------------------------------------------------------------------------
-// "Previously on No More Space…": a recap card at dawn
+// "Previously on No More Space…": a strip of picture beats at dawn
 // ---------------------------------------------------------------------------
 
-function recapLines(state) {
+// Short landscape phones: the dawn story cloud fills the screen, so the recap waits for roam (the cloud is gone).
+// The same media query as the report.css short-landscape blocks.
+const WAIT_MQ = '(orientation: landscape) and (max-height: 500px)';
+const SURVIVE_SAY = { net: 'a safety net caught them', jam: 'the hatch jammed', rigged: 'the hatch had been rigged', 'leech-hold': 'they crawled back in through the vent' };
+
+// The sentence behind each beat (its tooltip, and the line a tap opens): today's wording.
+function recapSay(b, state) {
   const name = (id) => player(id)?.name || '?';
-  const yesterday = state.day - 1;
-  const lines = [];
-  for (const e of state.dayLog || []) {
-    if (e.day !== yesterday) continue;
-    if (e.k === 'airlock') lines.push(`🚪 ${name(e.id)} was ${themeInfo(state.script).banishedVerb} (${e.votes} vote${e.votes === 1 ? '' : 's'}).`);
-    if (e.k === 'sentinel') lines.push(`⚡ ${name(e.id)} was fried by the Sentinel.`);
-    if (e.k === 'noexec') lines.push(`🤷 Nobody was ${themeInfo(state.script).banishedVerb}.`);
-    if (e.k === 'shot') lines.push(`🔫 ${name(e.a)} shot at ${name(e.t)}${e.hit ? ' and hit!' : '. Nothing happened.'}`);
+  const verb = themeInfo(state.script).banishedVerb;
+  const votes = (n) => `${n} vote${n === 1 ? '' : 's'}`;
+  switch (b.k) {
+    case 'airlock': return `🚪 ${name(b.ids[0])} was ${verb} (${votes(b.votes)}).${b.unmask ? (b.unmask === 'traitor' ? ' They were a TRAITOR!' : ' They were FAITHFUL.') : ''}`;
+    case 'sentinel': return `⚡ ${name(b.ids[0])} was fried by the Sentinel.`;
+    case 'noexec': return `🤷 Nobody was ${verb}.`;
+    case 'survive': return `${b.badge} ${name(b.ids[0])} was ${verb} (${votes(b.votes)}), but ${SURVIVE_SAY[b.cause]}: still alive!`;
+    case 'shot': return `🔫 ${name(b.ids[0])} shot at ${name(b.ids[1])}${b.hit ? ' and hit!' : '. Nothing happened.'}`;
+    case 'death':
+      if (b.cause === 'poison') return `☠️ ${name(b.ids[0])} dropped dead: POISONED!`;
+      if (b.cause === 'leech') return `🩸 ${name(b.ids[0])} the Leech shrivelled up with its host.`;
+      return `🌠 The Stargazer pointed at ${name(b.ids[0])}, and ${name(b.ids[0])} died.`;
+    case 'claims': return b.claims.map((c) => `📣 ${name(c.id)} claimed ${role(c.role)?.name || c.role}.`).join(' ');
+    default: return '';
   }
-  const claims = new Map();
-  for (const e of state.dayLog || []) if (e.k === 'claim' && e.day === yesterday) claims.set(e.id, e.role);
-  for (const [id, r] of [...claims].slice(-3)) lines.push(`📣 ${name(id)} claimed ${role(r)?.name || r}.`);
-  const dawn = [...(state.dayLog || [])].reverse().find((e) => e.k === 'dawn' && e.day === state.day);
-  if (dawn) lines.push(dawn.deaths.length ? `💀 ${dawn.deaths.map(name).join(' and ')} died in the night.` : '😮 Nobody died in the night.');
-  return lines.slice(-5);
 }
 
-function showRecap(state) {
-  if (state.day < 2) return;
-  const lines = recapLines(state);
-  if (!lines.length) return;
+function beatBody(b) {
+  const tok = (id, badge = null) => playerToken(player(id), { badge });
+  const ico = (t) => el('span', { className: 'rcp-ico' }, t);
+  const n = (v) => el('span', { className: 'rcp-n' }, `✋${v}`);
+  switch (b.k) {
+    case 'airlock': return [ico(b.icon), tok(b.ids[0], b.unmask ? (b.unmask === 'traitor' ? '🗡️' : '🛡️') : null), n(b.votes)];
+    case 'noexec': return [ico(b.icon), ico(b.badge)];
+    case 'survive': return [ico(b.icon), tok(b.ids[0], b.badge), n(b.votes)];
+    case 'shot': return [tok(b.ids[0]), ico(b.icon), tok(b.ids[1], b.badge)];
+    case 'claims': return [ico(b.icon), ...b.claims.flatMap((c) => [playerToken(player(c.id), { small: true }), el('span', { className: 'rcp-role' }, role(c.role)?.icon || '❓')])];
+    default: return [ico(b.icon), tok(b.ids[0], b.badge)]; // sentinel, death
+  }
+}
+
+let recapHide = 0, recapGone = 0;
+function armHide(ms) {
   const card = $('recap');
-  clear(card, el('div', { className: 'recap-title' }, '📼 Previously on No More Space…'), ...lines.map((l) => el('div', { className: 'recap-line' }, l)));
+  clearTimeout(recapHide);
+  clearTimeout(recapGone);
+  recapHide = setTimeout(() => card.classList.add('out'), ms);
+  recapGone = setTimeout(() => {
+    card.hidden = true;
+    document.body.classList.remove('recap-on');
+  }, ms + 700);
+}
+function openRecap(ms) {
+  const card = $('recap');
   card.hidden = false;
   card.classList.remove('out');
-  clearTimeout(showRecap.t);
-  clearTimeout(showRecap.t2);
-  showRecap.t = setTimeout(() => card.classList.add('out'), 20000);
-  showRecap.t2 = setTimeout(() => (card.hidden = true), 20700);
+  replay(card, 'rcp-show');
+  document.body.classList.add('recap-on');
+  armHide(ms);
+}
+
+function showRecap(state, ms) {
+  if (state.day < 2) return;
+  // skip a beat whose player has gone (a '?' token says nothing)
+  const beats = recapBeats(state.dayLog, state.day)
+    .map((b) => (b.k === 'claims' ? { ...b, claims: b.claims.filter((c) => player(c.id)) } : b))
+    .filter((b) => (b.k === 'claims' ? b.claims.length : b.ids.every((id) => player(id))));
+  if (!beats.length) return;
+  const card = $('recap');
+  const say = el('div', { className: 'rcp-say', hidden: true });
+  const strip = el('div', { className: 'rcp-strip' }, ...beats.map((b, i) => {
+    const text = recapSay(b, state);
+    const btn = el('button', { type: 'button', className: `rcp-beat rcp-${b.k}`, title: text, 'aria-label': text, style: { '--i': i } }, ...beatBody(b));
+    // tap to read: the sentence opens under the strip and the card stays up 10 s more
+    btn.addEventListener('click', () => {
+      const open = !btn.classList.contains('on');
+      for (const o of strip.children) o.classList.toggle('on', open && o === btn);
+      say.hidden = !open;
+      say.textContent = open ? text : '';
+      card.classList.remove('out');
+      armHide(10000);
+    });
+    return btn;
+  }));
+  clear(card, el('div', { className: 'recap-title', title: 'Previously on No More Space…', 'aria-label': 'Previously on No More Space…' }, '📼'), strip, say);
+  openRecap(ms);
 }
 
 // ---------------------------------------------------------------------------

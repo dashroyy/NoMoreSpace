@@ -137,3 +137,35 @@ export function noteParts(n, L) {
 }
 
 export const DRAWN_KINDS = Object.keys(BODY);
+
+// "Previously on No More Space…": yesterday as at most 5 picture beats, read ONLY from the public day log (the
+// same entries the Day log tab shows everyone). No viewer, role or "you" argument, so the strip is identical for
+// every player. Last night's deaths are not repeated: the dawn already shows them as big tokens.
+export const RECAP_SURVIVE = { net: '🤸', jam: '🤝', rigged: '🔧', 'leech-hold': '🩸' }; // same icons as the dusk title card
+const DAY_DEATH = { poison: '☠️', leech: '🩸' };
+export function recapBeats(log, day) {
+  const y = day - 1;
+  const dawn = [...(log || [])].reverse().find((e) => e.k === 'dawn' && e.day === day);
+  const onTokens = new Set(dawn?.deaths || []); // already on screen as the dawn's obit tokens
+  const beats = [];
+  const claims = new Map();
+  // the airlock line is logged after the kill has cleared the block, so its votes can read 0: fall back to the
+  // biggest public vote count against that player yesterday
+  const voted = new Map();
+  for (const e of log || []) if (e.day === y && e.k === 'vote') voted.set(e.t, Math.max(voted.get(e.t) || 0, e.votes || 0));
+  for (const e of log || []) {
+    if (e.day !== y) continue;
+    if (e.k === 'claim') {
+      claims.delete(e.id); // the latest claim wins, newest last
+      claims.set(e.id, e.role);
+    } else if (e.k === 'airlock') beats.push({ k: 'airlock', icon: '🚪', ids: [e.id], votes: e.votes || voted.get(e.id) || 0, unmask: e.unmask || null });
+    else if (e.k === 'sentinel') beats.push({ k: 'sentinel', icon: '⚡', ids: [e.id], badge: '💀' });
+    else if (e.k === 'noexec') beats.push({ k: 'noexec', icon: '🚪', ids: [], badge: '🤷' });
+    else if (RECAP_SURVIVE[e.k]) beats.push({ k: 'survive', cause: e.k, icon: '🚪', ids: [e.id], badge: RECAP_SURVIVE[e.k], votes: e.votes });
+    else if (e.k === 'shot') beats.push({ k: 'shot', icon: '🔫', ids: [e.a, e.t], hit: !!e.hit, badge: e.hit ? '💀' : '💨' });
+    else if (DAY_DEATH[e.k] && e.phase !== 'night' && !onTokens.has(e.id)) beats.push({ k: 'death', cause: e.k, icon: DAY_DEATH[e.k], ids: [e.id], badge: '💀' });
+    else if (e.k === 'star' && e.good && e.phase !== 'night' && !onTokens.has(e.t)) beats.push({ k: 'death', cause: 'star', icon: '🌠', ids: [e.t], badge: '💀' });
+  }
+  const c = claims.size ? [{ k: 'claims', icon: '📣', claims: [...claims].slice(-3).map(([id, role]) => ({ id, role })) }] : [];
+  return [...c, ...beats].slice(-5); // the claims beat drops first; the dusk beat (last in the log) always stays
+}

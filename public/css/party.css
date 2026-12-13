@@ -52,7 +52,6 @@
 }
 .recap.out { opacity: 0; transform: translateX(-20px); transition: opacity 0.6s, transform 0.6s; }
 .recap-title { font-family: var(--font-title); font-size: 0.72rem; color: var(--amber); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 2px; }
-.recap-line { font-size: 1rem; line-height: 1.15; }
 @keyframes recap-in { from { opacity: 0; transform: translateX(-24px); } }
 
 /* The timer block is taller now (timer, black hole, "what now?"), so toasts and banners sit lower. */
