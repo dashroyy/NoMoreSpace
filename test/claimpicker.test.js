@@ -12,11 +12,14 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').repla
 const social = read('public/js/ui/social.js');
 const css = read('public/css/report.css');
 const claims = social.slice(social.indexOf('// Claims'), social.indexOf('// Day log'));
+// Round 12: the tile and the grid moved to roletiles.js (shared with the notebook and the role card's 🎭 tab)
+const roletiles = read('public/js/ui/roletiles.js');
 
 test('the picker is a grid of picture tiles in team colours', () => {
   assert.ok(claims.length > 500, 'found the Claims section');
+  assert.ok(claims.includes('roleGrid(') && claims.includes('roleTile('), 'the picker uses the shared tiles');
   for (const s of ['claim-grid', 'claim-tile', "'🤥 Lies OK'", "'aria-pressed'", "'--tc'", 'store.data.types', '.color', 'claim-note-btn', "'aria-expanded'", 'claim-peek', 'claim-bar']) {
-    assert.ok(claims.includes(s), s);
+    assert.ok((claims + roletiles).includes(s), s);
   }
   // the send path is unchanged
   assert.ok(claims.includes("send('claim', { role: roleId, text })"));
@@ -45,9 +48,12 @@ test('picking updates tiles in place, and the keyboard stays inside the menu', (
 });
 
 test('hidden info: the picker never reads your real role, team or bluffs', () => {
-  assert.ok(!/you\??\.(role|bluffs|believed|team)\b/.test(claims));
-  assert.ok(!claims.includes('bluffs'));
-  assert.ok(!claims.includes('roleTeam') && !claims.includes('.team'));
+  for (const src of [claims, roletiles]) {
+    assert.ok(!/you\??\.(role|bluffs|believed|team)\b/.test(src));
+    assert.ok(!src.includes('bluffs'));
+    assert.ok(!src.includes('roleTeam') && !src.includes('.team'));
+  }
+  assert.ok(!roletiles.includes('.you') && !roletiles.includes('store.state'), 'the shared tiles read no game state at all');
 });
 
 test('the picker CSS: big tiles, sticky send bar, retro-safe highlight, reduced motion', () => {

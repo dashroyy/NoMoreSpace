@@ -5,10 +5,11 @@
 //      show by each seat on the bridge table.
 //   📜 Day log: everything the table has seen happen, searchable.
 import { $, el, clear, problem, toast } from '../util.js';
-import { store, send, socket, player, isCaptain, role, scriptRoleIds, themeInfo } from '../store.js';
+import { store, send, socket, player, isCaptain, role, themeInfo } from '../store.js';
 import { sfx } from '../audio.js';
 import { ROOMS } from '../world/layout.js';
 import { systemLine } from './chat.js';
+import { ROLE_TYPES, roleGrid, roleTile } from './roletiles.js';
 
 let world = null;
 let inviteTimer = null;
@@ -74,8 +75,7 @@ export function canClaim(state = store.state) {
 // are public, true or not, so the colour says nothing about the claimant). Tap a tile to pick it and see its ability
 // in the peek strip; hover or focus peeks without picking. ✏️ opens the optional note. It draws only public
 // data (the script's roles, the type colours, your own public claim): never your real role or suggested lies, so an
-// evil player's picker looks, sounds and times exactly like a good player's.
-const CLAIM_TYPES = ['crew', 'drifter', 'saboteur', 'parasite'];
+// evil player's picker looks, sounds and times exactly like a good player's. The tiles come from roletiles.js.
 const LIES_TEXT = 'Tell everyone which role you are. It shows by your seat and in the day log. You can lie!';
 let pickedRole = null, draftText = null, peekRole = null, noteOpen = false;
 
@@ -101,7 +101,6 @@ const sendTitle = () => (pickedRole ? `Claim ${store.data.roles[pickedRole].name
 // Built once per open; picking updates the tiles in place so keyboard focus stays put.
 function renderClaimMenu() {
   const menu = $('claim-menu');
-  const roles = store.data.roles, T = store.data.types;
   const mine = store.state.claims?.[store.state.you.id];
   if (draftText == null) draftText = mine?.text || '';
   if (draftText) noteOpen = true;
@@ -113,20 +112,12 @@ function renderClaimMenu() {
     postClaim(pickedRole, text.value);
   });
   const noteBtn = el('button', { type: 'button', className: `claim-note-btn${draftText ? ' has' : ''}`, title: 'Add a note (optional)', 'aria-expanded': String(noteOpen), onclick: () => toggleNote() }, '✏️');
-  const tile = (id) => {
-    const r = roles[id];
-    return el('button', { type: 'button', className: `claim-tile${pickedRole === id ? ' on' : ''}`, dataset: { role: id }, 'aria-pressed': String(pickedRole === id), title: `${r.name}: ${r.ability}`, style: { '--tc': T[r.type]?.color } },
-      el('span', { className: 'ico' }, r.icon), el('b', {}, r.name));
-  };
   clear(menu,
     el('div', { className: 'rooms-head' },
       el('b', { className: 'claim-title', title: 'Claim a role' }, '📣'),
       el('span', { className: 'claim-lies', tabIndex: 0, role: 'button', title: LIES_TEXT, onclick: () => drawPeek(LIES_TEXT) }, '🤥 Lies OK'),
       el('button', { type: 'button', className: 'small ghost', title: 'Close', onclick: () => toggleClaim(false) }, '✕')),
-    ...CLAIM_TYPES.map((type) => {
-      const ids = scriptRoleIds(type);
-      return ids.length ? el('div', { className: 'claim-grid', role: 'group', 'aria-label': T[type]?.name || type, style: { '--tc': T[type]?.color } }, ...ids.map(tile)) : null;
-    }),
+    ...ROLE_TYPES.map((type) => roleGrid(type, (id) => roleTile(id, { on: pickedRole === id }))),
     el('div', { className: 'claim-bar' },
       el('div', { className: 'claim-peek', 'aria-live': 'polite' }),
       el('div', { className: 'claim-post' },
