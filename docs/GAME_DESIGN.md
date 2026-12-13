@@ -603,24 +603,48 @@ Round 11 turns five more busy places into pictures: the claim picker, the action
 - **Cards and flips:** LAUNCHED delays the role flip by the same time for every role and for spectators. The last-words ring is never coloured by team and never uses the unmask. "Your turn" goes only to the speaker, who is public, with no sound.
 - **No new sounds** anywhere in this round.
 
-## 9l. Notes, roles and rules as pictures
+## 9l. Menus and dialogs
 
-Round 12 keeps going: the notebook, the role card's tabs, the 🎭 Roles list and How to play become pictures. As before, every sentence is a tooltip and a tap away on phones. Shared piece: `public/js/ui/roletiles.js` (`roleTile`, `roleGrid`, `ROLE_TYPES`), the one role tile used by the claim picker, the notebook and the 🎭 Roles tab, all with the claim picker's `.claim-tile` look.
+Round 12 turns the menus and dialogs into pictures: the notebook, the role card's tabs, the 🎭 Roles list and How to play, the ghosts' bet, the last-chance cards and the door and whisper notices. As before, every sentence is a tooltip and a tap away on phones.
 
-### 🗒️ The notebook (`public/js/ui/notebook.js`)
+Shared pieces:
+- `roleTile` / `roleGrid` / `ROLE_TYPES` in `public/js/ui/roletiles.js`: the one role tile used by the claim picker, the notebook and the 🎭 Roles tab, all with the claim picker's `.claim-tile` look.
+- `public/js/ui/lastchance.js` (no imports, so node tests load it): `lcClock` (the time left as a fraction, never over 100%), `lcDial` / `paintDial` (a draining ring on the shared `.dial`), `eqRow` (a picture equation such as `🥧 ➜ token`) and `sayChips` (tap-to-read chips: the sentence is the tooltip, a tap writes it under the chips).
+- `eventToast` in `public/js/ui/doors.js`: a toast of big icon chips, a room or name chip and the K keycap.
+- `demonWho` in `public/js/store.js`: the script's demon as one word (Parasite, Carrier, Head Traitor), next to `demonGlyph`.
+
+### 🗒️ The notebook: tile picker, tap-to-cycle face, tokens, bigger seat badges (`public/js/ui/notebook.js`)
 - Each row is the player's token, a big role button (a dashed ❔, or the icon and name in the type colour), ONE trust face and a ✏️ note. Tap the role button and the role tiles open under that row only; a role that player has publicly claimed carries 📣. 🚫 clears, ✕ closes.
 - Tap the face to cycle ❔ → 😇 → 😈 → ❔ (a pop and a blip). It updates in place, so the card does not flash, and the seat badge on the bridge table changes at once: dashed for a note with no trust, a green ring for 😇, a red ring with a glow for 😈. Seat badges are bigger (24px).
 - `🔒 👁️ 1` replaces the hint sentence ("only you can see this"); a tap shows the sentence. Notes are saved exactly as before, so old notebooks still load.
 - Enter on a focused button inside the role card or a dialog now clicks it instead of jumping to the chat.
 
-### 📜 Role card tabs, 🎭 Roles and ❔ How to play (`public/js/ui/rolecard.js`)
+### 📜 The role card tabs: icon tabs, the 🎭 grid with tap-to-peek, 4 How to play tiles into the wiki, the 📄 rulebook (`public/js/ui/rolecard.js`)
 - Five big icon tabs with one short word each (📜 Role · 🗒️ Notes · 📰 Log · 🎭 Roles · ❔ Help); the full name is the tooltip. 📖 now only means the wiki.
 - 🎭 Roles: the GOOD and EVIL pills (FAITHFUL / TRAITOR on Traitors), then one tile grid per type. Roles that need more players are dimmed with `👥5+`. Tap a tile and its card opens under its grid: chips for when it wakes, 1×, ⚡ system and 👥, then the ability and wake sentence.
 - ❔ How to play: four big tiles (the goal, a day, voting, lies) that open the matching wiki page, then 📄 (the whole old rulebook, word for word, including tasks and clues, whispers and Short Haul, which the wiki does not cover), 🐞 report a bug and the host's 👑 ♻️ reset.
 
+### 🔮 Bet and last chances: themed bet with chips, equations, draining dials (`party.js` openBet, `wish.js`, `offer.js`, `jackpot.js`)
+- The ghosts' bet reads `🔮 🦑 Parasite?` (🦠 Carrier on Outbreak, 🦇 Head Traitor on Traitors) and the 🔮 button shows `🦑 ❔`, or `🦑 Bo` after a bet. Three tap-to-read chips carry the rules: `🔒 Secret`, `🏆 👻 Psychic` and `🔄 0/1` (dimmed `🔄 1/1` once today's change is used). The players are tokens.
+- The Clown and the Stargazer: `🎈 Clown` / `🌠 Stargazer`, the equation `🥧 ➜ ❔` that becomes `🥧 ➜ (token)` on a pick, two tinted outcome rows (Clown `😈 ➜ 🏆😈` / `🛡️ ➜ 👍`; Stargazer `🛡️ ➜ 💀` / `😈 ➜ 🤷`), a ❔ chip with the old paragraph (it stays open through a pick), token pick buttons and a `🥧 ➜ Bo` button.
+- The black envelope: `🗡️ TRAITOR?` with two buttons that are their own equations, `✅ ➜ 🗡️ 👀` and `✋ ➜ 🛡️`, plus a ❔ chip.
+- The Jackpot keeps its `💀 = die · ❤️ = live · all ❤️ = all 💀` line, bigger.
+- All three get a ring that drains instead of a sentence timer, with a badge for what happens at zero (🎲 a random pick, ✋ a refusal, ❤️ live). It turns red and pulses under 10 s. On a host pause it freezes, and the server moves the deadline on by the pause (before, the timer kept running while paused and the pie flew the moment the game resumed).
+
+### 🔒 Doors and whispers: picture toasts, knock and invite cards, the day log's vote counts (`doors.js`, `social.js`, `main.js`, `engine.js`)
+- Lock, unlock, knock, let in, walking into a locked door and the whisper ask / decline / accept are picture toasts: `🔒 Galley [K] 🔓`, `🚪 Galley ✊`, `🔓 Galley 🚶`, `🔓 Galley ⏱️`, `💬 Bo ⏳`, `💬 Bo 🙅`, `💬 Bo Galley [K] 🔒`. On phones the keycap is 👆 (point at the door button). The sentence rides along for screen readers; the rules stay on the door button's tooltip and in the wiki.
+- The chat log keeps short evidence lines (`🔒 Ann · Galley`, `🚪 Bo ✊ · Galley`).
+- The knock card is `🚪 (token) ✊` with `✔ 🚪` / `✖`; the whisper invite is `💬 (token) ❔` with `✔ 💬` / `✖`.
+- The day log's "(n votes)" is right: the airlock used to log 0 (the kill cleared the block before the line was written), and the Sentinel's zap, which nobody voted on, copied whoever was on the block. It now logs 0. Replays saved before round 12 still fall back to the biggest vote in the recap.
+
 ### 🔒 Hidden-info audit
-- **Role tiles, notebook and 🎭 Roles:** built only from public data (the script's roles, type colours, the public player count and the public claims). They never read your real role, believed role, bluffs or team, so no tile is ever marked as yours or as a safe lie, and every player sees the same screen. The notebook's trust colours are your own guesses and never leave your browser.
-- **Sounds:** the face and the tiles use the same blip for every player and every role.
+- **Role tiles, notebook and 🎭 Roles:** built only from public data (the script's roles, type colours, the public player count and the public claims; 📣 only repeats a public claim). They never read your real role, believed role, bluffs or team, so no tile is ever marked as yours, as a safe lie or as the demon actually dealt, and every player sees the same screen. The notebook's trust colours are your own guesses and never leave your browser.
+- **The demon's name and icon:** `demonGlyph` / `demonWho` are the script's namesake demon, never the demon that was dealt.
+- **Outcome rows:** the Clown's and the Stargazer's rows are the same for every target, so nothing hints at a pick's team.
+- **The envelope:** still sent only to the guest; nobody else's screen changes.
+- **Dials:** use only the already-sent `until` and the public pace. The Jackpot's ring is the same for the three on the wheel and every watcher.
+- **Toasts:** `eventToast` takes no viewer or role data; the server already decides who gets each door and whisper notice, and each kind has a fixed length.
+- **No new sounds:** the face and the tiles use the same blip for every player and every role, and the toasts and dials add none.
 
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.

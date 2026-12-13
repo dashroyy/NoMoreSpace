@@ -62,3 +62,14 @@ test('the round-12 door toast CSS section', () => {
   for (const x of ['.ev-toast', 'kbd.ev-key', '.ev-sr', '.knock-row > .ptok', 'prefers-reduced-motion', 'text-transform: none']) assert.ok(sec.includes(x), x);
   assert.ok(!sec.includes('infinite'));
 });
+
+test('docs: one section 9l after 9k and before 9b, with the four round-12 features and the hidden-info audit', () => {
+  const doc = read('docs/GAME_DESIGN.md');
+  assert.strictEqual(doc.split('## 9l.').length, 2, 'only one 9l');
+  const at = doc.indexOf('## 9l. Menus and dialogs');
+  assert.ok(at > doc.indexOf('## 9k.') && doc.indexOf('## 9k.') > 0);
+  assert.ok(at < doc.indexOf('## 9b.'));
+  const sec = doc.slice(at, doc.indexOf('\n## ', at + 5));
+  for (const h of ['### 🗒️ The notebook', '### 📜 The role card tabs', '### 🔮 Bet and last chances', '### 🔒 Doors and whispers', '### 🔒 Hidden-info audit']) assert.ok(sec.includes(h), h);
+  for (const k of ['roletiles.js', 'lastchance.js', 'eventToast', 'demonWho']) assert.ok(sec.includes(k), k);
+});
