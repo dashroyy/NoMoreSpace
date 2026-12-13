@@ -3,7 +3,7 @@
 // a 10-second warning, away-from-keyboard detection, a "what now?" line,
 // the ship's name, and the rematch warm-up.
 import { $, el, clear, problem, toast, replay } from '../util.js';
-import { socket, store, send, player, role, serverNow, suitHex, themeInfo } from '../store.js';
+import { socket, store, send, player, role, serverNow, themeInfo, demonGlyph, demonWho } from '../store.js';
 import { sfx } from '../audio.js';
 import { speakingIds } from '../voice.js';
 import { openModal, closeModal } from './rolecard.js';
@@ -12,6 +12,7 @@ import { ROOMS } from '../world/layout.js';
 import { rememberBio } from './extras.js';
 import { recapBeats } from './glyphs.js';
 import { playerToken } from './tokens.js';
+import { betChange, sayChips } from './lastchance.js';
 
 const REACT_PHASES = ['dawn', 'meeting', 'nominations', 'lastwords', 'dusk'];
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
@@ -95,7 +96,9 @@ export function renderParty(state, prev) {
 
   // ghost tools
   $('btn-predict').hidden = !(ghost && live);
-  $('btn-predict').querySelector('b').textContent = you.prediction ? `Bet: ${player(you.prediction.id)?.name || '?'}` : 'Bet on the Parasite';
+  // (the button's own <span> is the 🔮: the label is the script's demon and your pick, or ❔)
+  $('btn-predict').querySelector('b').textContent = you.prediction ? `${demonGlyph()} ${player(you.prediction.id)?.name || '?'}` : `${demonGlyph()} ❔`;
+  $('btn-predict').title = `Bet on ${demonWho()}`;
   const haunting = ghost && state.phase === 'roam';
   $('btn-haunt').hidden = !haunting;
   if (haunting) $('btn-haunt').querySelector('b').textContent = `Haunt (${you.haunts?.left ?? 0})`;
@@ -154,26 +157,35 @@ function updateSpeaking() {
 // ---------------------------------------------------------------------------
 
 // Also opened by the 🔮 ghost tile (ghost.js).
+// Pictures: "🔮 🦑 Parasite?", three tap-to-read chips for the rules, and the players as tokens.
+// Only public script data (demonGlyph / demonWho are the script's namesake demon) and the ghost's own bet.
 export function openBet() {
   const state = store.state;
   const you = state?.you;
   if (!you) return;
   const current = you.prediction;
   const changedToday = current?.changedDay === state.day;
+  const who = demonWho();
+  const bc = betChange(current, state.day);
   const pick = (p) => send('predict', { target: p.id })
     .then(() => {
       sfx('blip');
-      toast(`🔮 Your secret bet: ${p.name} is the Parasite.`, 'evil', 5000);
+      toast(`🔮🔒 ${p.name} = ${demonGlyph()} ${who}?`, 'evil', 5000);
       closeModal();
     })
     .catch((e) => problem(e.message));
   openModal(el('div', { className: 'bet-picker' },
-    el('h2', {}, '🔮 Bet on the Parasite'),
-    el('p', { className: 'hint' }, 'Only the dead can bet, and nobody sees your bet until the end. The first ghost to bet on the real Parasite (and keep the bet) wins the 👻 Psychic award. ',
-      current ? (changedToday ? 'You already changed your bet today.' : 'You can change your bet once a day.') : 'Your first bet is free.'),
+    el('h2', { className: 'bet-head', title: `Secret bet: who is the ${who}?` }, `🔮 ${demonGlyph()} ${who}?`),
+    ...sayChips(el, [
+      { text: '🔒 Secret', tip: 'Only the dead can bet, and nobody sees your bet until the end.' },
+      { text: '🏆 👻 Psychic', tip: `The first ghost to bet on the real ${who} (and keep the bet) wins the 👻 Psychic award.` },
+      { text: `🔄 ${bc.label}`, tip: bc.tip, className: bc.used ? 'used' : '' },
+    ]),
     el('div', { className: 'pick-list' }, ...state.players.filter((p) => p.id !== you.id).map((p) =>
-      el('button', { className: `pick ${current?.id === p.id ? 'chosen' : ''} ${p.alive ? '' : 'dead'}`, disabled: changedToday && current?.id !== p.id, onclick: () => pick(p) },
-        el('span', { className: 'dot', style: { background: suitHex(p) } }), p.name, p.alive ? '' : ' 👻'),
+      el('button', {
+        type: 'button', className: `pick ${current?.id === p.id ? 'chosen' : ''} ${p.alive ? '' : 'dead'}`, disabled: changedToday && current?.id !== p.id,
+        title: p.alive ? p.name : `${p.name} (dead)`, onclick: () => pick(p),
+      }, playerToken(p, { badge: current?.id === p.id ? '🔮' : (p.alive ? null : '👻') })),
     )),
   ));
 }

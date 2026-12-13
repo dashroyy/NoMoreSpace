@@ -59,3 +59,16 @@ test('lastchance.js stays pure: no imports, no game state, no hidden info', () =
   assert.ok(!/store\b|\.you\b|truthful|bluffs|\.team\b/.test(src));
   for (const name of ['lcClock', 'betChange', 'eqRow', 'lcDial', 'paintDial', 'sayChips']) assert.ok(src.includes(`export function ${name}(`), name);
 });
+
+test('the bet modal is themed pictures: no "Parasite" words, demonGlyph + demonWho, chips, tokens', () => {
+  const party = read('public/js/ui/party.js');
+  assert.ok(!party.includes('Bet on the Parasite'));
+  assert.ok(!party.includes('is the Parasite'));
+  const bet = party.slice(party.indexOf('export function openBet()'), party.indexOf('function renderHauntMenu()'));
+  assert.ok(bet.includes('demonGlyph(') && bet.includes('demonWho('));
+  assert.ok(bet.includes('sayChips(el,') && bet.includes('betChange(current, state.day)'));
+  assert.ok(bet.includes('playerToken(p, {'));
+  assert.ok(!/you\.(role|bluffs|team|believed)|bluffs|\.team\b/.test(bet), 'the bet reads only public data and the ghost\'s own bet');
+  assert.ok(read('public/js/store.js').includes('export const demonWho = '));
+  assert.ok(!read('public/nms.html').includes('Bet on the Parasite'));
+});

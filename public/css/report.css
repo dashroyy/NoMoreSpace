@@ -645,3 +645,21 @@ button.htp-tool.on { box-shadow: inset 0 0 0 3px var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .alm-peek { animation: none; }
 }
+
+/* ---------- Round 12: bet chips + last-chance equations and dials (party.js openBet, wish/offer/jackpot.js, lastchance.js):
+   the themed "🔮 🦑 Parasite?" head, tap-to-read chips (.lc-chips + .lc-say), token pick buttons, picture equations
+   (.lc-eq), and a draining ring (.lc-dial on the shared .dial) instead of a sentence timer. retro.css clips every
+   button, so highlights are inset or tinted backgrounds, and names inside buttons are not uppercased ---------- */
+.bet-head { font-size: clamp(1.5rem, 6vmin, 2rem); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.lc-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+button.lc-chip { text-transform: none; letter-spacing: 0; font-family: var(--font-body); font-size: 1.3rem; font-weight: 800; min-height: 44px; padding: 6px 14px; }
+button.lc-chip[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--amber); }
+button.lc-chip.used { opacity: 0.55; }
+.lc-say { min-height: 1.4em; font-size: 1.1rem; text-align: center; }
+.lc-say:empty { min-height: 0; }
+.bet-picker .pick, .wish-pick, .offer-btn, .wish-card button.primary { text-transform: none; letter-spacing: 0; }
+.bet-picker .pick-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.bet-picker .pick { min-height: 56px; padding: 6px 10px; }
+.bet-picker .pick.chosen { box-shadow: inset 0 0 0 3px var(--evil); }
+.bet-picker .pick .ptok b, .wish-pick .ptok b, .lc-eq .ptok b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bet-picker .pick:focus-visible, .wish-pick:focus-visible, .offer-btn:focus-visible, .wish-card button.primary:focus-visible, button.lc-chip:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
