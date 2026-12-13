@@ -256,7 +256,13 @@ function openRecap(ms) {
   card.classList.remove('out');
   replay(card, 'rcp-show');
   document.body.classList.add('recap-on');
+  measureRecap();
   armHide(ms);
+}
+// phones: the dawn cloud moves down below the recap's real bottom (it grows when a tap opens a sentence)
+function measureRecap() {
+  const r = $('recap').getBoundingClientRect();
+  if (r.height) document.body.style.setProperty('--recap-bottom', `${Math.round(r.bottom)}px`);
 }
 
 function showRecap(state, ms) {
@@ -277,6 +283,7 @@ function showRecap(state, ms) {
       for (const o of strip.children) o.classList.toggle('on', open && o === btn);
       say.hidden = !open;
       say.textContent = open ? text : '';
+      measureRecap();
       card.classList.remove('out');
       armHide(10000);
     });

@@ -592,7 +592,7 @@ body.screen-home #hud { display: none; }
 body.screen-lobby .topbar,
 body.screen-lobby #ring-panel,
 body.screen-lobby .actionbar,
-body.screen-lobby .minimap,
+body.screen-lobby .minimap { display: none !important; }
 body.screen-lobby .chat { left: 50%; transform: translateX(-50%); bottom: 12px; width: min(380px, calc(100% - 720px)); min-width: 260px; max-height: 30vh; }
 body.is-captain .minimap { display: none; }
 body.is-captain .ring-panel { right: auto; left: 10px; }

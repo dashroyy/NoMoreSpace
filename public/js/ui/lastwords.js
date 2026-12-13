@@ -43,7 +43,9 @@ function build(state, lw) {
 
 function paint(state) {
   const left = state.paused ? (state.pausedRemaining || 0) : Math.max(0, (state.phaseEndsAt || 0) - serverNow());
-  total = Math.max(total, left); // grows with the Captain's +time
+  // the whole length from the phase start (so a reconnect mid-way shows the time already used), growing with +time
+  const whole = state.phaseStartedAt && state.phaseEndsAt ? state.phaseEndsAt - state.phaseStartedAt : 0;
+  total = Math.max(total, left, whole);
   const box = $('lw-ring');
   if (!box || !total) return;
   box.querySelector('.lw-dial').style.setProperty('--p', (left / total).toFixed(3));

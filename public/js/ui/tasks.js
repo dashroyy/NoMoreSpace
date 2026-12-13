@@ -25,10 +25,11 @@ export function openTask(taskId, name, onDone) {
   // what the games call instead of writing sentences (each only touches the page when its value changes)
   let lit = 0;
   let ringAt = '0.00';
+  let locked = false; // after ✅: a late key press can't un-light pips or shake the box
   const ui = {
-    words: (t) => (words.textContent = t),
+    words: (t) => !locked && (words.textContent = t),
     pips(n) {
-      if (n === lit) return;
+      if (n === lit || locked) return;
       lit = n;
       pipEls.forEach((p, i) => p.classList.toggle('on', i < n));
     },
@@ -38,7 +39,7 @@ export function openTask(taskId, name, onDone) {
     },
     ring(f) {
       const v = Math.max(0, Math.min(1, f)).toFixed(2);
-      if (v === ringAt || !ring) return;
+      if (v === ringAt || !ring || locked) return;
       ringAt = v;
       ring.style.setProperty('--p', v);
     },
@@ -51,6 +52,7 @@ export function openTask(taskId, name, onDone) {
     ui.pips(pipEls.length);
     ui.ring(1);
     ui.words('✅');
+    locked = true;
     const reward = el('div', { className: 'task-reward' });
     clear(area, el('div', { className: 'task-done' }, '✅ Task complete!'), reward);
     // what it did for the Observation Array (the server tells us how full it is now)
@@ -78,6 +80,7 @@ export function openTask(taskId, name, onDone) {
   // a miss: the same buzz as before, the box shakes red, and a ✖ chip (the sentence is its tooltip)
   let badT = 0;
   const fail = (msg, reset = false) => {
+    if (finished) return; // (a late press after ✅)
     sfx('buzz');
     replay(box, 'tk-bad');
     clearTimeout(badT);

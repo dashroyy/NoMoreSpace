@@ -3405,6 +3405,7 @@ class Game {
       day: this.day,
       night: this.night,
       phaseEndsAt: this.phaseEndsAt,
+      phaseStartedAt: this.phaseStartedAt, // (public: the last-words ring's full length after a reconnect)
       paused: this.pausedRemaining != null,
       pausedRemaining: this.pausedRemaining,
       autoAdvance: this.autoAdvance,

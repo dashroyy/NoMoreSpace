@@ -447,7 +447,8 @@ button.claim-tile:focus-visible { outline: 3px solid #fff; outline-offset: -5px;
 
 /* ---------- the dawn recap (party.js): 📼 + a strip of picture beats from yesterday's public day log; tap a beat to read it ---------- */
 /* never centred with transform (the enter/exit animations used transform too, so the card jumped): left/right 0 + auto margins */
-.recap { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; width: max-content; max-width: min(560px, calc(100% - 20px)); animation: none; }
+.recap { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; width: max-content; max-width: clamp(240px, calc(50vw - 330px), 320px); animation: none; } /* (left of the centred dawn cloud, 620px wide) */
+.rcp-strip { flex-wrap: wrap; }
 .recap.rcp-show { animation: rcp-in 0.45s ease-out; }
 .recap.out { opacity: 0; transform: none; transition: opacity 0.6s; }
 @keyframes rcp-in { from { opacity: 0; transform: scale(0.94); } }
@@ -468,7 +469,8 @@ button.rcp-beat.on { box-shadow: inset 0 0 0 2px #fff, inset 0 0 14px rgba(255, 
   .recap, .recap.out { left: 0; right: 0; margin-inline: auto; transform: none; }
   .rcp-strip { flex-wrap: nowrap; overflow-x: auto; }
   .recap .ptok b { display: none; }
-  body.recap-on .story { top: max(18%, 140px); }
+  .recap { max-width: calc(100% - 20px); }
+  body.recap-on .story { top: max(18%, calc(var(--recap-bottom, 132px) + 8px)); } /* (party.js measures the recap, also after a tap opens its sentence) */
 }
 /* short landscape phones (party.js WAIT_MQ): the recap waits for roam and sits at the top, clear of the joystick */
 @media (orientation: landscape) and (max-height: 500px) {
@@ -492,7 +494,7 @@ button.rcp-beat.on { box-shadow: inset 0 0 0 2px #fff, inset 0 0 14px rgba(255, 
 .lw-dial .ptok { position: relative; flex-direction: column; gap: 2px; }
 .lw-dial .ptok i { width: clamp(52px, 9vmin, 72px); height: clamp(52px, 9vmin, 72px); font-size: 2rem; }
 .lw-dial .ptok i em { font-size: 1.6rem; }
-.lw-dial .ptok b { font-size: 1rem; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-dial .ptok b { font-size: 1rem; max-width: calc(clamp(104px, 17vmin, 156px) - 30px); /* (inside the dark disc) */ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 button.lw-you { pointer-events: auto; font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: clamp(1.6rem, 4.5vmin, 2.4rem); font-weight: 900; color: #ff7ad9; text-shadow: 0 2px 8px #000; padding: 4px 16px; min-height: 48px; animation: lw-pulse 0.8s ease-in-out infinite alternate; }
 @keyframes lw-in { from { opacity: 0; scale: 0.6; } }
 @keyframes lw-pulse { to { scale: 1.08; } }
