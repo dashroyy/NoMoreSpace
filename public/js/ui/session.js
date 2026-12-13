@@ -62,7 +62,7 @@ export function renderSession(state, prev) {
   if (state.practice && state.phase === 'lobby' && you.isController && practiceLaunched !== state.code) {
     practiceLaunched = state.code;
     setTimeout(() => send('start').then(() => sfx('whoosh')).catch((e) => problem(e.message)), 1500);
-    toast('🎓 Practice game: you and six robot crewmates. Tips will guide you through your first day and night.', 'info', 8000);
+    toast('🎓 Practice · 🤖×6', 'info', 5000); // (the coach tips do the explaining)
   }
 
   renderGuess(state);

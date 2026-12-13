@@ -23,6 +23,7 @@ import { clearNotebook } from './ui/notebook.js';
 import { initParty, renderParty } from './ui/party.js';
 import { renderGhost } from './ui/ghost.js';
 import { renderRoleFlip } from './ui/roleflip.js';
+import { renderLastWords } from './ui/lastwords.js';
 import { initCoach, renderCoach } from './ui/coach.js';
 import { initExtras, renderExtras, savedLook, extras } from './ui/extras.js';
 import { speak } from './tts.js';
@@ -252,6 +253,8 @@ async function boot() {
     world.setShipEvent(state.shipEvent);
     if (state.phase === 'lastwords') world.setSpotlight(state.lastWords?.id || null, 'words');
     else world.setSpotlight(state.nomination?.nominee || null, 'trial');
+    // the last-words ring (here, not in onPhaseChange, so it comes back after a reconnect)
+    renderLastWords(state);
 
     // clue in the windows
     if (JSON.stringify(state.clue) !== JSON.stringify(prev?.clue)) {
@@ -363,6 +366,12 @@ function onPhaseChange(state, prev, world, reveal) {
     case 'night':
       sfx('night');
       hideStory();
+      // the launch: a big title card over the first night (the intro sentence goes to the chat log, not a toast)
+      if (prev?.phase === 'lobby') {
+        const sc = scriptInfo(state.script);
+        titleCard(`${sc.icon} LAUNCHED`, sc.name, { accent: '#6cf0ff', ms: 2400 });
+        if (sc.intro) systemLine(sc.intro);
+      }
       break;
     case 'dawn': {
       flushDrawing(); // a picture still being drawn as the night ended
@@ -397,7 +406,6 @@ function onPhaseChange(state, prev, world, reveal) {
       sfx('drumroll');
       const who = player(state.lastWords?.id);
       titleCard(`🎤 ${who?.name || '…'}`, 'Last words', { accent: '#ff7ad9', ms: 2400 });
-      if (state.lastWords?.id === state.you?.id) toast('🎤 You have 15 seconds for your last words. Type in the chat: everyone will see it in a big bubble.', 'evil', 9000);
       break;
     }
     case 'meeting':
@@ -487,8 +495,11 @@ function announceChanges(state, prev, world) {
   const repeats = (l) => (l.kind === 'vote' && nomLanded && l.phase === 'nominations')
     || (!!duskName && l.kind === 'death' && (l.text === `${duskName} is airlocked.` || l.text.startsWith(`${duskName} is banished... and was`)))
     || (l.kind === 'system' && l.text.startsWith('📡 '));
+  // lines a title card already shows: the launch intro (LAUNCHED) and the rematch (🔁 ROUND n)
+  const intro = scriptInfo(state.script).intro;
+  const carded = (l) => l.kind === 'system' && (l.text === intro || /^Round \d+! /.test(l.text));
   for (const line of state.log.filter((l) => l.at > lastPrev)) {
-    if (!repeats(line) && ['vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
+    if (!repeats(line) && !carded(line) && ['vote', 'shot', 'death', 'system'].includes(line.kind)) toast(line.text, line.kind === 'death' ? 'death' : line.kind === 'vote' ? 'vote' : 'info', 6000);
     if (line.kind === 'shot') sfx('shot');
   }
   // vote clock ticks

@@ -7,7 +7,7 @@ import { socket, store, send, player, role, serverNow, suitHex, themeInfo } from
 import { sfx } from '../audio.js';
 import { speakingIds } from '../voice.js';
 import { openModal, closeModal } from './rolecard.js';
-import { phaseBanner } from './hud.js';
+import { titleCard } from './hud.js';
 import { ROOMS } from '../world/layout.js';
 import { rememberBio } from './extras.js';
 import { recapBeats } from './glyphs.js';
@@ -406,7 +406,7 @@ export function seasonTable(season) {
 }
 
 function warmUp(state) {
-  phaseBanner(`🔁 Round ${state.round}!`, 'Same crew, fresh lies. Warm-up dance!', 5000);
+  titleCard(`🔁 ROUND ${state.round}`, '', { accent: '#ffd27a', ms: 2600 }); // (the 'Round n!' log line is not toasted)
   sfx('fanfare');
   state.players.forEach((p, i) => setTimeout(() => world.emote(p.id, i % 3 === 0 ? 'confetti' : 'dance'), 200 + i * 120));
 }

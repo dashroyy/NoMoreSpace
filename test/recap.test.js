@@ -143,7 +143,9 @@ test('(i) the client: no sentence lines, no repeat of the dawn, no viewer data, 
   assert.ok(css.includes('button.rcp-beat') && css.includes('body.recap-on .story'));
   const mq = party.match(/const WAIT_MQ = '([^']+)'/);
   assert.ok(mq && css.includes(`@media ${mq[1]}`), 'the same short-landscape query in party.js and report.css');
-  const section = css.slice(css.indexOf('/* ---------- the dawn recap (party.js)'));
+  const from = css.indexOf('/* ---------- the dawn recap (party.js)');
+  const next = css.indexOf('/* ---------- ', from + 10);
+  const section = css.slice(from, next > 0 ? next : undefined); // (just this section: later ones may centre with transform)
   assert.ok(section.length > 200);
   assert.ok(!section.includes('translateX(-50%)'));
   assert.ok(/button\.rcp-beat\.on \{[^}]*box-shadow: inset/.test(section), 'the open beat is an inset ring (retro clip-path)');

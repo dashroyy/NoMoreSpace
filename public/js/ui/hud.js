@@ -578,9 +578,8 @@ export function titleCard(title, subtitle = '', { accent = '#6cf0ff', ms = 2600 
   c.style.setProperty('--accent', accent);
   $('phase-banner').hidden = true;
   c.hidden = false;
-  c.classList.remove('on', 'out');
-  void c.offsetWidth;
-  c.classList.add('on');
+  c.classList.remove('out');
+  replay(c, 'on');
   clearTimeout(titleCard.out);
   clearTimeout(titleCard.gone);
   titleCard.out = setTimeout(() => c.classList.add('out'), ms);

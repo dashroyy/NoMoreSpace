@@ -479,3 +479,30 @@ button.rcp-beat.on { box-shadow: inset 0 0 0 2px #fff, inset 0 0 14px rgba(255, 
 @media (prefers-reduced-motion: reduce) {
   .recap.rcp-show, button.rcp-beat { animation: none; }
 }
+
+/* ---------- Round 11: last-words ring (lastwords.js): the speaker's token inside a ring that drains with the phase
+   clock, "🎤 Your turn!" for the speaker only. `.dial` is the shared conic ring meter (tasks.js reuses it):
+   set --p (0..1) and optionally --dial-c ---------- */
+.dial { --p: 1; border-radius: 50%; background: conic-gradient(var(--dial-c, var(--ok)) calc(var(--p) * 1turn), rgba(255, 255, 255, 0.12) 0); }
+.lw-ring { position: fixed; z-index: 8; left: 50%; top: 118px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; pointer-events: none; animation: lw-in 0.45s 0.5s both; }
+.lw-dial { --dial-c: #ff7ad9; position: relative; width: clamp(104px, 17vmin, 156px); aspect-ratio: 1; display: grid; place-items: center; }
+.lw-dial::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: rgba(8, 10, 24, 0.92); }
+.lw-ring.low .lw-dial { --dial-c: #ff4d6d; }
+.lw-ring.paused { opacity: 0.7; }
+.lw-dial .ptok { position: relative; flex-direction: column; gap: 2px; }
+.lw-dial .ptok i { width: clamp(52px, 9vmin, 72px); height: clamp(52px, 9vmin, 72px); font-size: 2rem; }
+.lw-dial .ptok i em { font-size: 1.6rem; }
+.lw-dial .ptok b { font-size: 1rem; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.lw-you { pointer-events: auto; font-family: var(--font-body); text-transform: none; letter-spacing: 0; font-size: clamp(1.6rem, 4.5vmin, 2.4rem); font-weight: 900; color: #ff7ad9; text-shadow: 0 2px 8px #000; padding: 4px 16px; min-height: 48px; animation: lw-pulse 0.8s ease-in-out infinite alternate; }
+@keyframes lw-in { from { opacity: 0; scale: 0.6; } }
+@keyframes lw-pulse { to { scale: 1.08; } }
+/* the words bubble sits under the ring; nobody walks during last words, so the minimap makes room */
+body.phase-lastwords .story { top: calc(118px + clamp(104px, 17vmin, 156px) + 44px); }
+body.phase-lastwords .minimap { display: none; }
+/* short screens (landscape phones): the ring moves to the left and the bubble goes back to its usual place */
+@media (max-height: 560px) {
+  .lw-ring { left: 16px; top: 96px; transform: none; }
+  body.phase-lastwords .story { top: 18%; }
+}
+@media (max-height: 560px) and (max-width: 820px) { body.is-captain.phase-lastwords .story { top: 10%; } }
+@media (prefers-reduced-motion: reduce) { .lw-ring, button.lw-you { animation: none; } }
