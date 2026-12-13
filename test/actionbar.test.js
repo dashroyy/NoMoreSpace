@@ -54,8 +54,8 @@ test('the bar CSS: fill, inset glows only, reduced motion', () => {
   assert.ok(css.includes('#btn-use {'));
   assert.ok(!/#btn-(use|ready)[^{]*\{[^}]*box-shadow:\s*0 0/.test(css), 'no outer glow (the retro clip-path hides it)');
   assert.ok(!/@keyframes use-glow[^}]*box-shadow:\s*0 0/.test(css));
-  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
-  assert.ok(reduced.includes('#btn-use'));
+  const section = css.slice(css.indexOf('/* ---------- the action bar (hud.js)'));
+  assert.ok(/@media \(prefers-reduced-motion: reduce\) \{\s*#btn-use/.test(section), 'reduced motion stops the Use glow');
 });
 
 test('readyTally counts connected players only and never shows more than needed', () => {

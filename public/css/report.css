@@ -408,3 +408,39 @@ button.gtile { --edge: rgba(185, 164, 255, 0.6); --ink: #e6dcff; display: flex; 
   #btn-use, #btn-use.pop, #btn-ready.bump .rd b { animation: none; }
   #btn-ready .rd-bar i { transition: none; }
 }
+
+/* ---------- the claim picker (social.js): a picture grid of role tiles, the border in the CLAIMED role's team colour (claims are public bluffs), 🤥 chip instead of the hint, ✏️ hides the note, tap/hover/focus a tile to peek its ability ---------- */
+/* retro-safe: the skin clip-paths and paints every button from --fill/--edge, so tiles set those (not background/border)
+   and the picked glow and focus ring are INSET (an outer shadow or outline would be clipped away) */
+#claim-menu { width: min(600px, calc(100% - 20px)); padding-bottom: 0; }
+.claim-title { font-size: 1.6rem; }
+.claim-lies { margin-right: auto; margin-left: 8px; font-size: 1.15rem; font-weight: 800; padding: 3px 12px; border-radius: 999px; background: rgba(255, 201, 74, 0.18); box-shadow: inset 0 0 0 2px #ffc94a; cursor: help; }
+.claim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 10px 0; }
+.claim-grid + .claim-grid { padding-top: 10px; border-top: 2px dashed rgba(255, 255, 255, 0.12); }
+button.claim-tile { --edge: var(--tc, var(--line)); --fill: rgba(255, 255, 255, 0.04); display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 84px; padding: 6px 4px; border-width: 3px; border-style: solid; border-color: var(--tc, var(--line)); border-radius: 14px; text-transform: none; letter-spacing: 0; user-select: none; touch-action: manipulation; }
+.claim-tile .ico { font-size: 2.4rem; line-height: 1.1; }
+.claim-tile b { font-family: var(--font-body); font-size: 0.95rem; line-height: 1.1; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+button.claim-tile.on { --fill: color-mix(in srgb, var(--tc) 30%, transparent); box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 18px var(--tc); animation: claim-pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+button.claim-tile:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+@keyframes claim-pop { 40% { transform: scale(1.12); } }
+.claim-bar { position: sticky; bottom: 0; margin: 0 -10px; padding: 8px 10px 10px; background: var(--panel-solid); border-top: 1px solid var(--line); }
+.claim-peek { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 1.05rem; line-height: 1.3; }
+.claim-peek .ico { font-size: 2.6rem; flex: none; }
+.claim-peek b { display: block; font-size: 1.2rem; }
+.claim-post { margin: 6px 0 0; }
+.claim-post button.claim-send { flex: 1; font-size: 1.3rem; min-height: 48px; text-transform: none; letter-spacing: 0; }
+.claim-note-btn, .claim-back { font-size: 1.4rem; min-width: 48px; min-height: 48px; }
+.claim-note-btn.has { box-shadow: inset 0 0 0 2px var(--accent); }
+.claim-post input { order: 9; flex-basis: 100%; font-size: 1.1rem; }
+@media (max-width: 600px) {
+  .claim-grid { grid-template-columns: repeat(4, 1fr); }
+  .claim-tile .ico { font-size: 2.1rem; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #claim-menu { max-height: calc(100vh - 90px); }
+  button.claim-tile { min-height: 72px; }
+  .claim-peek { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button.claim-tile.on { animation: none; }
+}

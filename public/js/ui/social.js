@@ -26,6 +26,7 @@ export function initSocial(w) {
     toast(`💬 Private chat with ${name} in ${where}. Press K to lock the door.`, 'info', 6000);
   });
   $('btn-claim').addEventListener('click', () => toggleClaim());
+  initClaimKeys();
 }
 
 // ---------------------------------------------------------------------------
@@ -69,39 +70,159 @@ export function canClaim(state = store.state) {
   return !!state && !isCaptain() && !!state.you?.id && !['lobby', 'ended'].includes(state.phase);
 }
 
-let pickedRole = null;
+// The claim picker is a picture grid: one tile per role, its border in the CLAIMED role's team colour (claims
+// are public, true or not, so the colour says nothing about the claimant). Tap a tile to pick it and see its ability
+// in the peek strip; hover or focus peeks without picking. ✏️ opens the optional note. It draws only public
+// data (the script's roles, the type colours, your own public claim): never your real role or suggested lies, so an
+// evil player's picker looks, sounds and times exactly like a good player's.
+const CLAIM_TYPES = ['crew', 'drifter', 'saboteur', 'parasite'];
+const LIES_TEXT = 'Tell everyone which role you are. It shows by your seat and in the day log. You can lie!';
+let pickedRole = null, draftText = null, peekRole = null, noteOpen = false;
+
 function toggleClaim(open = $('claim-menu').hidden) {
-  $('claim-menu').hidden = !open || !canClaim();
-  if (!$('claim-menu').hidden) {
+  const menu = $('claim-menu');
+  menu.hidden = !open || !canClaim();
+  if (!menu.hidden) {
     pickedRole = store.state.claims?.[store.state.you.id]?.role ?? null;
     draftText = null;
+    peekRole = pickedRole;
+    noteOpen = false;
     renderClaimMenu();
+    // focus a tile so the keyboard works straight after C (a button, so no phone keyboard pops up)
+    (menu.querySelector('.claim-tile.on') || menu.querySelector('.claim-tile'))?.focus();
+    peekRole = pickedRole; // (that focus peeked the first tile; open on your own claim, or 👆)
+    drawPeek();
   }
 }
 
-let draftText = null;
+const sendLabel = () => (pickedRole ? `📣 ${store.data.roles[pickedRole].icon} ${store.data.roles[pickedRole].name}` : '📣 💬');
+const sendTitle = () => (pickedRole ? `Claim ${store.data.roles[pickedRole].name}` : 'Post note');
+
+// Built once per open; picking updates the tiles in place so keyboard focus stays put.
 function renderClaimMenu() {
   const menu = $('claim-menu');
-  const roles = store.data.roles;
+  const roles = store.data.roles, T = store.data.types;
   const mine = store.state.claims?.[store.state.you.id];
-  const groups = ['crew', 'drifter', 'saboteur', 'parasite'];
   if (draftText == null) draftText = mine?.text || '';
-  const text = el('input', { maxLength: 60, placeholder: 'Add a note (optional), e.g. "I learned Bea is the Medic"', value: draftText });
+  if (draftText) noteOpen = true;
+  const text = el('input', { maxLength: 60, value: draftText, hidden: !noteOpen, 'aria-label': 'Note (optional)', placeholder: '✏️ e.g. "I learned Bea is the Medic"' });
   text.addEventListener('input', () => (draftText = text.value));
+  text.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    postClaim(pickedRole, text.value);
+  });
+  const noteBtn = el('button', { type: 'button', className: `claim-note-btn${draftText ? ' has' : ''}`, title: 'Add a note (optional)', 'aria-expanded': String(noteOpen), onclick: () => toggleNote() }, '✏️');
+  const tile = (id) => {
+    const r = roles[id];
+    return el('button', { type: 'button', className: `claim-tile${pickedRole === id ? ' on' : ''}`, dataset: { role: id }, 'aria-pressed': String(pickedRole === id), title: `${r.name}: ${r.ability}`, style: { '--tc': T[r.type]?.color } },
+      el('span', { className: 'ico' }, r.icon), el('b', {}, r.name));
+  };
   clear(menu,
-    el('div', { className: 'rooms-head' }, el('b', {}, '📣 Claim a role'), el('button', { className: 'small ghost', onclick: () => toggleClaim(false) }, '✕')),
-    el('div', { className: 'hint' }, 'Tell everyone which role you are. It shows by your seat and in the day log. You can lie!'),
-    el('div', { className: 'claim-post' },
-      text,
-      el('button', { className: 'primary claim-send', onclick: () => postClaim(pickedRole, text.value) }, pickedRole ? `📣 Claim ${roles[pickedRole].name}` : '📣 Post note'),
-      mine ? el('button', { className: 'ghost small', onclick: () => postClaim(null, '') }, 'Take back') : null,
-    ),
-    ...groups.map((type) => el('div', { className: 'pick-row' },
-      ...scriptRoleIds(type).map((id) =>
-        el('button', { className: `small ${pickedRole === id ? 'on' : ''}`, title: roles[id].ability, onclick: () => { pickedRole = pickedRole === id ? null : id; renderClaimMenu(); } }, `${roles[id].icon} ${roles[id].name}`),
-      ),
-    )),
+    el('div', { className: 'rooms-head' },
+      el('b', { className: 'claim-title', title: 'Claim a role' }, '📣'),
+      el('span', { className: 'claim-lies', tabIndex: 0, role: 'button', title: LIES_TEXT, onclick: () => drawPeek(LIES_TEXT) }, '🤥 Lies OK'),
+      el('button', { type: 'button', className: 'small ghost', title: 'Close', onclick: () => toggleClaim(false) }, '✕')),
+    ...CLAIM_TYPES.map((type) => {
+      const ids = scriptRoleIds(type);
+      return ids.length ? el('div', { className: 'claim-grid', role: 'group', 'aria-label': T[type]?.name || type, style: { '--tc': T[type]?.color } }, ...ids.map(tile)) : null;
+    }),
+    el('div', { className: 'claim-bar' },
+      el('div', { className: 'claim-peek', 'aria-live': 'polite' }),
+      el('div', { className: 'claim-post' },
+        noteBtn,
+        el('button', { type: 'button', className: 'primary claim-send', title: sendTitle(), onclick: () => postClaim(pickedRole, text.value) }, sendLabel()),
+        mine ? el('button', { type: 'button', className: 'ghost claim-back', title: 'Take back your claim', onclick: () => postClaim(null, '') }, '↩️') : null,
+        text)),
   );
+  drawPeek();
+}
+
+function toggleNote() {
+  const menu = $('claim-menu');
+  noteOpen = !noteOpen;
+  const input = menu.querySelector('.claim-post input');
+  input.hidden = !noteOpen;
+  menu.querySelector('.claim-note-btn').setAttribute('aria-expanded', String(noteOpen));
+  if (noteOpen) input.focus();
+}
+
+// Pick (or un-pick) a tile in place: no re-render, the same blip for every player and every role.
+function setPick(id) {
+  const menu = $('claim-menu');
+  pickedRole = pickedRole === id ? null : id;
+  peekRole = pickedRole;
+  for (const t of menu.querySelectorAll('.claim-tile')) {
+    const on = t.dataset.role === pickedRole;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-pressed', String(on));
+  }
+  const sendBtn = menu.querySelector('.claim-send');
+  sendBtn.textContent = sendLabel();
+  sendBtn.title = sendTitle();
+  drawPeek();
+  sfx('blip');
+}
+
+// The peek strip: the peeked role's icon, name and ability (or 👆, or the 🤥 sentence).
+function drawPeek(text) {
+  const box = $('claim-menu').querySelector('.claim-peek');
+  if (!box) return;
+  const r = peekRole ? store.data.roles[peekRole] : null;
+  if (text) clear(box, el('span', { className: 'ico' }, '🤥'), el('div', {}, el('span', {}, text)));
+  else if (r) clear(box, el('span', { className: 'ico' }, r.icon), el('div', {}, el('b', {}, r.name), el('span', {}, r.ability)));
+  else clear(box, el('span', { className: 'ico', title: 'Tap a role to pick it and read what it does.' }, '👆'));
+}
+
+// Delegated once on the menu. Tab / Enter / Space stop here (native focus and clicks still happen) so the HUD's
+// Tab = big map, Space = hand and the chat's Enter grab never see them; arrows stop so the avatar does not walk.
+function initClaimKeys() {
+  const menu = $('claim-menu');
+  const tileOf = (e) => e.target.closest?.('.claim-tile');
+  menu.addEventListener('click', (e) => {
+    const t = tileOf(e);
+    if (t) setPick(t.dataset.role);
+  });
+  const peekTile = (t) => {
+    peekRole = t.dataset.role;
+    drawPeek();
+  };
+  const unpeek = () => {
+    peekRole = pickedRole;
+    drawPeek();
+  };
+  menu.addEventListener('pointerover', (e) => {
+    const t = tileOf(e);
+    if (t && e.pointerType === 'mouse') peekTile(t);
+  });
+  menu.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') unpeek();
+  });
+  menu.addEventListener('focusin', (e) => {
+    const t = tileOf(e);
+    if (t) peekTile(t);
+  });
+  menu.addEventListener('focusout', (e) => {
+    if (tileOf(e) && !e.relatedTarget?.closest?.('.claim-tile')) unpeek();
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      toggleClaim(false);
+      $('btn-claim').focus();
+      e.stopPropagation();
+      return;
+    }
+    if (e.target.closest('input, textarea, select')) return;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.claim-lies')) {
+      e.preventDefault();
+      drawPeek(LIES_TEXT);
+    }
+    if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    else if (e.key.startsWith('Arrow') && tileOf(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
 }
 
 function postClaim(roleId, text) {
@@ -109,6 +230,7 @@ function postClaim(roleId, text) {
     .then(() => {
       sfx('click');
       draftText = null;
+      noteOpen = false;
       $('claim-menu').hidden = true;
       toast(roleId ? `📣 You now claim to be the ${store.data.roles[roleId].name}.` : '📣 Claim updated.', 'info', 3000);
     })
