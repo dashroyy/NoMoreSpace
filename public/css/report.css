@@ -663,3 +663,34 @@ button.lc-chip.used { opacity: 0.55; }
 .bet-picker .pick.chosen { box-shadow: inset 0 0 0 3px var(--evil); }
 .bet-picker .pick .ptok b, .wish-pick .ptok b, .lc-eq .ptok b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bet-picker .pick:focus-visible, .wish-pick:focus-visible, .offer-btn:focus-visible, .wish-card button.primary:focus-visible, button.lc-chip:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.wish-card h2 { text-transform: none; letter-spacing: 0; }
+.wish-pick { min-height: 52px; }
+.wish-pick.chosen { box-shadow: inset 0 0 0 3px var(--amber); }
+.lc-eq { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; font-size: clamp(1.8rem, 6vmin, 2.6rem); line-height: 1; }
+.lc-eq .ptok i { width: 46px; height: 46px; font-size: 1.4rem; }
+.lc-eq .ptok b { font-size: 1.3rem; max-width: 10em; }
+.lc-op { opacity: 0.8; }
+.lc-outs { display: grid; gap: 6px; }
+.lc-outs .lc-eq { font-size: 1.6rem; padding: 4px 10px; border-radius: 12px; }
+.lc-bad { background: rgba(255, 77, 109, 0.16); }
+.lc-ok { background: rgba(125, 255, 168, 0.12); }
+.offer-btn { font-size: 1.6rem; }
+.jp-rule { font-size: 1.6rem; }
+.lc-dial { --dial-c: var(--amber); position: relative; width: 92px; aspect-ratio: 1; margin: 0 auto; display: grid; place-items: center; }
+.lc-dial[hidden] { display: none; }
+.lc-dial::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--panel-solid); }
+.lc-dial > * { position: relative; }
+.lc-secs { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.lc-dial .lc-badge { position: absolute; top: -4px; right: -4px; font-size: 1.4rem; line-height: 1; }
+.lc-dial.low { --dial-c: #ff4d6d; animation: lc-pulse 0.5s ease-in-out infinite alternate; }
+.lc-dial.paused { opacity: 0.6; animation: none; }
+@keyframes lc-pulse { to { scale: 1.08; } }
+@media (max-height: 500px) and (orientation: landscape) {
+  .lc-eq { font-size: 1.5rem; }
+  .lc-outs .lc-eq { font-size: 1.25rem; }
+  .lc-dial { width: 72px; }
+  .lc-secs { font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-dial.low { animation: none; }
+}

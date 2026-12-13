@@ -72,3 +72,34 @@ test('the bet modal is themed pictures: no "Parasite" words, demonGlyph + demonW
   assert.ok(read('public/js/store.js').includes('export const demonWho = '));
   assert.ok(!read('public/nms.html').includes('Bet on the Parasite'));
 });
+
+test('wish, offer and jackpot draw the ring, not a sentence timer', () => {
+  for (const f of ['wish', 'offer', 'jackpot']) {
+    const src = read(`public/js/ui/${f}.js`);
+    assert.ok(src.includes('lcDial(el,'), f);
+    assert.ok(src.includes('paintDial('), f);
+    assert.ok(src.includes(`lcClock('${f === 'jackpot' ? 'jackpot' : f}'`), f);
+    assert.ok(!src.includes('formatTime(left)'), f);
+    assert.ok(!/you\.(role|team|believed)|bluffs|\.team\b/.test(src), f);
+  }
+  const wish = read('public/js/ui/wish.js');
+  assert.ok(wish.includes('eqRow(el,') && wish.includes('playerToken('));
+  assert.ok(/let whyOpen = /.test(wish), 'the ❔ sentence survives a rebuild');
+  assert.ok(wish.includes("'🤷'"), 'an evil target does nothing to the Stargazer');
+  const offer = read('public/js/ui/offer.js');
+  assert.ok((offer.match(/offer-btn/g) || []).length >= 2);
+});
+
+test('the round-12 last-chance CSS section: lc-pulse is defined, no outer glows on buttons, reduced motion', () => {
+  const css = read('public/css/report.css');
+  const start = css.indexOf('/* ---------- Round 12: bet chips + last-chance');
+  assert.ok(start > 0);
+  const next = css.indexOf('/* ----------', start + 10);
+  const sec = css.slice(start, next > 0 ? next : undefined);
+  assert.ok(sec.includes('@keyframes lc-pulse'));
+  assert.ok(sec.includes('.lc-dial.low'));
+  assert.ok(sec.includes('prefers-reduced-motion'));
+  assert.ok(sec.includes('text-transform: none'));
+  assert.ok(sec.includes(':focus-visible'));
+  for (const m of sec.matchAll(/box-shadow:([^;]+);/g)) assert.ok(m[1].includes('inset'), m[0]);
+});
