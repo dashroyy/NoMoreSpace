@@ -7,9 +7,10 @@
 import { $, el, clear, problem, toast } from '../util.js';
 import { store, send, socket, player, isCaptain, role, themeInfo } from '../store.js';
 import { sfx } from '../audio.js';
-import { ROOMS } from '../world/layout.js';
 import { systemLine } from './chat.js';
 import { ROLE_TYPES, roleGrid, roleTile } from './roletiles.js';
+import { eventToast, roomChip, roomName, nameChip } from './doors.js';
+import { playerToken } from './tokens.js';
 
 let world = null;
 let inviteTimer = null;
@@ -17,14 +18,14 @@ let inviteTimer = null;
 export function initSocial(w) {
   world = w;
   socket.on('whisper-invite', ({ from, name }) => showInvite(from, name));
-  socket.on('whisper-reply', ({ name }) => toast(`💬 ${name} can't talk right now.`, 'info', 5000));
+  socket.on('whisper-reply', ({ name }) => eventToast(['💬', nameChip(name), '🙅'], `${name} can't talk right now.`, 5000));
   socket.on('whisper-go', ({ room, name }) => {
     const why = world.teleport(room, { force: true });
     if (why) return problem(why);
     sfx('whoosh');
-    const where = ROOMS.find((r) => r.id === room)?.name || 'a quiet room';
-    systemLine(`💬 Beamed to ${where} for a private chat with ${name}.`);
-    toast(`💬 Private chat with ${name} in ${where}. Press K to lock the door.`, 'info', 6000);
+    const where = roomName(room);
+    systemLine(`💬 ${name} · ${where}`);
+    eventToast(['💬', nameChip(name), roomChip(room), 'K', '🔒'], `Private chat with ${name} in ${where}. Press K (or 🔒) to lock the door.`, 6000);
   });
   $('btn-claim').addEventListener('click', () => toggleClaim());
   initClaimKeys();
@@ -38,7 +39,7 @@ export function askToWhisper(id) {
   send('whisper-ask', { target: id })
     .then(() => {
       sfx('blip');
-      toast(`💬 Asked ${player(id)?.name} for a private chat…`, 'info', 4000);
+      eventToast(['💬', nameChip(player(id)?.name), '⏳'], `Asked ${player(id)?.name} for a private chat…`);
     })
     .catch((e) => problem(e.message));
 }
@@ -52,10 +53,13 @@ function showInvite(from, name) {
     send('whisper-answer', { from, yes }).catch((e) => problem(e.message));
   };
   clear(card,
-    el('div', {}, '💬 ', el('b', {}, name), ' wants a private chat.'),
+    el('div', { className: 'knock-row', title: `${name} wants a private chat.` },
+      el('span', { className: 'ev-ico' }, '💬'),
+      player(from) ? playerToken(player(from)) : nameChip(name),
+      el('span', { className: 'ev-ico' }, '❔')),
     el('div', { className: 'row' },
-      el('button', { className: 'primary small', onclick: () => answer(true) }, '✔ Beam us somewhere quiet'),
-      el('button', { className: 'small ghost', onclick: () => answer(false) }, 'Not now'),
+      el('button', { type: 'button', className: 'primary small ev-btn', title: 'Beam us somewhere quiet', 'aria-label': 'Beam us somewhere quiet', onclick: () => answer(true) }, '✔ 💬'),
+      el('button', { type: 'button', className: 'small ghost ev-btn', title: 'Not now', 'aria-label': 'Not now', onclick: () => answer(false) }, '✖'),
     ),
   );
   card.hidden = false;

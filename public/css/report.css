@@ -694,3 +694,23 @@ button.lc-chip.used { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) {
   .lc-dial.low { animation: none; }
 }
+
+/* ---------- Round 12: door / lock / whisper toasts (doors.js eventToast): icon chips + a room or name chip + the K keycap
+   (👆 on phones); the sentence is only the title and a visually hidden .ev-sr span (toasts are pointer-events: none).
+   The knock and whisper-invite cards: icon + player token + icon, with ✔ / ✖ picture buttons ---------- */
+.toast.ev { padding: 8px 14px; }
+.ev-toast { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; line-height: 1.1; }
+.ev-ico { font-size: 1.7rem; line-height: 1; }
+.ev-room, .ev-name { font-size: 1.3rem; font-weight: 800; text-transform: none; letter-spacing: 0.02em; }
+.ev-name { color: var(--accent); }
+.ev-toast kbd.ev-key { font-size: 1.15rem; min-width: 1.8em; padding: 3px 8px; border-bottom-width: 3px; line-height: 1; text-align: center; animation: ev-key 0.5s 0.35s 2; }
+.ev-key.tap { font-size: 1.5rem; display: inline-block; animation: ev-key 0.5s 0.35s 2; }
+.ev-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.knock-row > span.ev-ico, .knock-row > .ptok { flex: none; }
+.knock-row .ptok b, .whisper-card .ptok b { text-transform: none; }
+button.ev-btn { font-size: 1.25rem; min-width: 52px; text-transform: none; letter-spacing: 0; }
+button.ev-btn:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+@keyframes ev-key { 50% { translate: 0 3px; border-bottom-width: 1px; } }
+@media (prefers-reduced-motion: reduce) {
+  .ev-key, .ev-toast kbd.ev-key { animation: none; }
+}

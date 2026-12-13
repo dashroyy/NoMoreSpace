@@ -40,7 +40,7 @@ import { initCaptions } from './ui/captions.js';
 import { initWish } from './ui/wish.js';
 import { initOffer } from './ui/offer.js';
 import { initJackpot } from './ui/jackpot.js';
-import { initDoors } from './ui/doors.js';
+import { initDoors, eventToast, roomChip } from './ui/doors.js';
 import { openProfile } from './ui/profile.js';
 import { openPublicShips } from './ui/publicships.js';
 import { recordKick } from './progress.js';
@@ -83,7 +83,9 @@ async function boot() {
     onSendPos: (p) => socket.emit('pos', p),
     onNearTask: (taskId) => setUsePrompt(taskId),
     onStep: () => sfx('step'),
-    onBlocked: (roomId, lock) => toast(lock?.private ? '🔒 That room is locked: people are talking in private. Press K to knock.' : '🔐 That room is sealed.', 'info', 4500),
+    onBlocked: (roomId, lock) => (lock?.private
+      ? eventToast(['🔒', roomChip(roomId), 'K', '✊'], 'That room is locked: people are talking in private. Press K to knock.', 4500)
+      : eventToast(['🔐', roomChip(roomId), '⛔'], 'That room is sealed.', 4500)),
     onDuckBump: () => {
       sfx('pop');
       const unlocked = recordKick();
