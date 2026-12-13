@@ -43,6 +43,7 @@ test('the shortcuts and click paths still work, and the tooltip keeps the rule',
   assert.ok(/READY_LABEL\[state\.phase\]\}: \$\{have\} of \$\{need\} ready/.test(hud), 'the phase phrase lives in the tooltip');
   assert.ok(hud.includes("setAttribute('aria-label', tip)"));
   assert.ok(hud.includes('ROOM_ICONS[task.room]'));
+  assert.ok(hud.includes('TASK_LOOK[taskId]?.icon'), 'the Use button shows the task header icon');
   assert.ok(main.includes('onNearTask: (taskId) => setUsePrompt(taskId)'));
   assert.ok(util.includes('export function replay('));
   assert.ok(hud.includes("replay(readyBtn, 'bump')") && hud.includes("replay(b, 'pop')"));

@@ -6,6 +6,7 @@ import { sfx } from '../audio.js';
 import { ROOMS, CORRIDORS, roomOutline } from '../world/layout.js';
 import { blackHoleProgress } from '../world/world.js';
 import { canTeleport, teleportTo, ROOM_ICONS } from './rooms.js';
+import { TASK_LOOK } from './tasklook.js';
 import { renderVote, openNominate, votesTodayList } from './vote.js';
 import { claimTag, updateClaimButton } from './social.js';
 import { badgeFor } from './notebook.js';
@@ -556,7 +557,7 @@ export function setUsePrompt(taskId) {
   const task = taskId ? store.data.tasks[taskId] : null;
   b.hidden = !task;
   if (!task) return;
-  b.querySelector('.use-ico').textContent = ROOM_ICONS[task.room] || '🛠️';
+  b.querySelector('.use-ico').textContent = TASK_LOOK[taskId]?.icon || ROOM_ICONS[task.room] || '🛠️'; // (the same picture as the task's header)
   b.title = `🛠️ ${task.name} (E)`;
   b.setAttribute('aria-label', task.name);
   if (was) replay(b, 'pop');

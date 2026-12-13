@@ -1,19 +1,56 @@
 // Eleven little minigames, one per room. Finish one to charge the
 // Observation Array (and give your hands something to do while you talk).
-import { el, clear } from '../util.js';
+// The header is a picture: the task's icon, 2-3 words and a row of pips that light up as you go
+// (a ring that fills for the hold tasks). The sentence is the ❔ button and the tooltip.
+// A miss shakes the box red and shows ✖ (✖ ↺ when it starts again). Every role sees the same thing.
+import { el, clear, replay } from '../util.js';
 import { sfx } from '../audio.js';
 import { themeInfo } from '../store.js';
 import { openModal, closeModal } from './rolecard.js';
+import { TASK_LOOK, missText } from './tasklook.js';
 
 export function openTask(taskId, name, onDone) {
+  const look = TASK_LOOK[taskId] || TASK_LOOK.vents;
+  const tip = look.tip ?? themeInfo().plants;
   const area = el('div', { className: 'task-area' });
-  const status = el('div', { className: 'hint' });
-  openModal(el('div', {}, el('h2', {}, `🛠️ ${name}`), status, area));
+  const words = el('b', { className: 'tk-words' }, look.words);
+  const pipEls = Array.from({ length: look.pips || 0 }, () => el('i'));
+  const pips = pipEls.length ? el('span', { className: 'tk-pips', 'aria-hidden': 'true' }, ...pipEls) : null;
+  const ring = look.hold ? el('span', { className: 'tk-ring dial', 'aria-hidden': 'true', style: { '--p': 0 } }) : null;
+  const rule = el('p', { className: 'tk-rule', hidden: true }, tip);
+  const q = el('button', { type: 'button', className: 'small ghost tk-q', title: tip, 'aria-label': tip, onclick: () => (rule.hidden = !rule.hidden) }, '❔');
+  const head = el('h2', { className: 'tk-head', title: `${name}: ${tip}`, 'aria-label': name }, el('span', { className: 'tk-icon' }, look.icon), words, pips, ring, q);
+  const box = el('div', { className: 'tk-box' }, head, rule, area);
+  openModal(box);
+  // what the games call instead of writing sentences (each only touches the page when its value changes)
+  let lit = 0;
+  let ringAt = '0.00';
+  const ui = {
+    words: (t) => (words.textContent = t),
+    pips(n) {
+      if (n === lit) return;
+      lit = n;
+      pipEls.forEach((p, i) => p.classList.toggle('on', i < n));
+    },
+    faces(arr) {
+      pips?.classList.add('faces');
+      arr.forEach((f, i) => pipEls[i] && (pipEls[i].textContent = f));
+    },
+    ring(f) {
+      const v = Math.max(0, Math.min(1, f)).toFixed(2);
+      if (v === ringAt || !ring) return;
+      ringAt = v;
+      ring.style.setProperty('--p', v);
+    },
+  };
   let finished = false;
   const done = () => {
     if (finished) return;
     finished = true;
     sfx('task');
+    ui.pips(pipEls.length);
+    ui.ring(1);
+    ui.words('✅');
     const reward = el('div', { className: 'task-reward' });
     clear(area, el('div', { className: 'task-done' }, '✅ Task complete!'), reward);
     // what it did for the Observation Array (the server tells us how full it is now)
@@ -38,12 +75,23 @@ export function openTask(taskId, name, onDone) {
       if (area.isConnected) closeModal();
     }, 2800);
   };
-  const fail = (msg) => {
+  // a miss: the same buzz as before, the box shakes red, and a ✖ chip (the sentence is its tooltip)
+  let badT = 0;
+  const fail = (msg, reset = false) => {
     sfx('buzz');
-    status.textContent = msg;
+    replay(box, 'tk-bad');
+    clearTimeout(badT);
+    badT = setTimeout(() => box.classList.remove('tk-bad'), 600); // (also when reduced motion skips the shake)
+    head.querySelector('.tk-miss')?.remove();
+    const chip = el('span', { className: 'tk-miss', title: msg, 'aria-label': msg, role: 'status' }, missText(reset));
+    words.after(chip);
+    setTimeout(() => box.isConnected && chip.remove(), 1200);
   };
+  box.addEventListener('animationend', (e) => {
+    if (e.target === box && e.animationName === 'tk-shake') box.classList.remove('tk-bad');
+  });
   const game = GAMES[taskId] || GAMES.vents;
-  const cleanup = game(area, status, done, fail);
+  const cleanup = game(area, ui, done, fail);
   closeModal.onClose = () => cleanup?.();
 }
 
@@ -68,7 +116,7 @@ function loop(fn) {
 const GAMES = {
   // Engine: stop the needle in the green zone 3 times. (Friendly: a wide zone,
   // a slow needle, and a miss only costs you one step, not all of them.)
-  thrusters(area, status, done, fail) {
+  thrusters(area, ui, done, fail) {
     const [c, g] = canvasGame(area, 420, 140);
     const HALF = 0.13; // the green zone is a quarter of the gauge wide
     let x = 0;
@@ -78,7 +126,6 @@ const GAMES = {
     let flash = 0; // >0 flashes the gauge green, <0 red, fading to 0
     const btn = el('button', { className: 'primary big', onclick: press }, 'FIRE ⏎');
     area.append(btn);
-    status.textContent = 'Press FIRE (or Enter / Space) when the needle is in the green zone. 3 times.';
     function press() {
       if (Math.abs(x - zone) < HALF) {
         hits++;
@@ -87,12 +134,13 @@ const GAMES = {
         // the next zone is somewhere else, so it is never already under the needle
         do zone = 0.2 + Math.random() * 0.6;
         while (Math.abs(zone - x) < 0.25);
+        ui.pips(hits);
         if (hits >= 3) done();
-        else status.textContent = hits === 2 ? 'One more!' : 'Nice! Two more.';
       } else {
         hits = Math.max(0, hits - 1);
         flash = -1;
-        fail(hits ? 'Just missed! Wait for the green and try again.' : 'Missed! Wait for the green and try again.');
+        ui.pips(hits);
+        fail(hits ? 'Just missed! Wait for the green and try again.' : 'Missed! Wait for the green and try again.', hits === 0);
       }
     }
     const key = (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), press());
@@ -111,9 +159,6 @@ const GAMES = {
       g.strokeRect(20, 30, 380, 80);
       g.fillStyle = Math.abs(x - zone) < HALF ? '#ffffff' : '#ff7a3a'; // the needle lights up when it is in the zone
       g.fillRect(20 + x * 380 - 3, 20, 6, 100);
-      g.fillStyle = '#cfd6ff';
-      g.font = '20px VT323, monospace';
-      g.fillText(`Calibrated: ${hits}/3`, 20, 135);
     });
     return () => {
       stop();
@@ -122,7 +167,7 @@ const GAMES = {
   },
 
   // Reactor: repeat the colour sequence.
-  core(area, status, done, fail) {
+  core(area, ui, done, fail) {
     const colors = ['#ff3b5c', '#ffd23f', '#6cf0ff', '#7dffa8'];
     const seq = Array.from({ length: 4 }, () => Math.floor(Math.random() * 4));
     let step = 0;
@@ -138,11 +183,11 @@ const GAMES = {
     };
     const play = () => {
       showing = true;
-      status.textContent = 'Watch the core pulse…';
+      ui.words(TASK_LOOK.core.watch);
       seq.forEach((v, k) => setTimeout(() => flash(v), 600 + k * 650));
       setTimeout(() => {
         showing = false;
-        status.textContent = 'Now repeat the sequence!';
+        ui.words(TASK_LOOK.core.go);
       }, 600 + seq.length * 650);
     };
     function press(i) {
@@ -150,10 +195,12 @@ const GAMES = {
       flash(i);
       if (seq[step] === i) {
         step++;
+        ui.pips(step);
         if (step === seq.length) done();
       } else {
         step = 0;
-        fail('Core destabilising! Watch again.');
+        ui.pips(0);
+        fail('Core destabilising! Watch again.', true);
         setTimeout(play, 700);
       }
     }
@@ -161,12 +208,11 @@ const GAMES = {
   },
 
   // Medbay: match pairs of alien samples.
-  samples(area, status, done) {
+  samples(area, ui, done) {
     const icons = ['🦠', '🧫', '🧬', '👁️'];
     const cards = [...icons, ...icons].sort(() => Math.random() - 0.5);
     const open = [];
     let matched = 0;
-    status.textContent = 'Match the pairs of samples.';
     const grid = el('div', { className: 'task-grid', style: { gridTemplateColumns: 'repeat(4, 70px)' } });
     const btns = cards.map((icon, i) => el('button', { className: 'task-btn', onclick: () => flip(i) }, '❔'));
     grid.append(...btns);
@@ -184,6 +230,7 @@ const GAMES = {
           btns[b].classList.add('lit');
           open.length = 0;
           matched++;
+          ui.pips(matched);
           sfx('blip');
           if (matched === icons.length) done();
         } else {
@@ -197,9 +244,8 @@ const GAMES = {
   },
 
   // Hydroponics: water the wilting plants.
-  plants(area, status, done) {
+  plants(area, ui, done) {
     let watered = 0;
-    status.textContent = themeInfo().plants;
     const grid = el('div', { className: 'task-grid', style: { gridTemplateColumns: 'repeat(3, 80px)' } });
     const btns = Array.from({ length: 6 }, (_, i) => el('button', { className: 'task-btn', onclick: () => water(i) }, '🥀'));
     grid.append(...btns);
@@ -210,18 +256,19 @@ const GAMES = {
       btns[i].textContent = '🌸';
       sfx('pop');
       watered++;
+      ui.pips(watered);
       if (watered === 6) done();
     }
   },
 
   // Comms: tune the slider until the waves match.
-  signal(area, status, done) {
+  signal(area, ui, done) {
     const [c, g] = canvasGame(area, 420, 160);
     const target = 0.2 + Math.random() * 0.6;
     const slider = el('input', { type: 'range', min: 0, max: 1, step: 0.001, value: Math.random() < 0.5 ? 0 : 1, style: { width: '400px', maxWidth: '100%' } });
     area.append(slider);
     let held = 0;
-    status.textContent = 'Slide until the green wave matches the target, and hold it.';
+    const HOLD = TASK_LOOK.signal.hold;
     return loop((dt, t) => {
       const v = Number(slider.value);
       g.fillStyle = '#050a14';
@@ -240,22 +287,23 @@ const GAMES = {
       wave(v, '#7dffa8', 0);
       if (Math.abs(v - target) < 0.02) {
         held += dt;
-        g.fillStyle = '#7dffa8';
-        g.fillText('LOCKING…', 10, 20);
-        if (held > 1.2) {
+        ui.ring(held / HOLD); // the header ring fills while you hold
+        if (held > HOLD) {
           done();
           return false;
         }
-      } else held = 0;
+      } else {
+        held = 0;
+        ui.ring(0);
+      }
     });
   },
 
   // Navigation: click the stars in order.
-  course(area, status, done, fail) {
+  course(area, ui, done, fail) {
     const [c, g] = canvasGame(area, 420, 260);
     const stars = Array.from({ length: 6 }, () => ({ x: 30 + Math.random() * 360, y: 30 + Math.random() * 200 }));
     let next = 0;
-    status.textContent = 'Plot the escape course: click the stars from 1 to 6.';
     const draw = () => {
       g.fillStyle = '#050816';
       g.fillRect(0, 0, 420, 260);
@@ -283,24 +331,25 @@ const GAMES = {
       const hit = stars.findIndex((s) => Math.hypot(s.x - x, s.y - y) < 16);
       if (hit === next) {
         next++;
+        ui.pips(next);
         sfx('blip');
         draw();
         if (next === stars.length) done();
       } else if (hit >= 0) {
         next = 0;
+        ui.pips(0);
         draw();
-        fail('Wrong star! The course resets.');
+        fail('Wrong star! The course resets.', true);
       }
     });
   },
 
   // Galley: add the ingredients in recipe order.
-  noodles(area, status, done, fail) {
+  noodles(area, ui, done, fail) {
     const all = ['🍜', '🥚', '🌶️', '🧄', '🍄', '🦐'];
     const recipe = [...all].sort(() => Math.random() - 0.5).slice(0, 4);
     let step = 0;
-    const show = () => (status.textContent = `Recipe: ${recipe.map((r, i) => (i < step ? '✅' : r)).join('  →  ')}`);
-    show();
+    ui.faces(recipe); // the recipe is the pips: big ingredients, in order (lit ones get a ✅)
     const grid = el('div', { className: 'task-grid', style: { gridTemplateColumns: 'repeat(3, 80px)' } });
     grid.append(...all.map((ing) => el('button', { className: 'task-btn', onclick: () => add(ing) }, ing)));
     area.append(grid);
@@ -308,20 +357,19 @@ const GAMES = {
       if (ing === recipe[step]) {
         step++;
         sfx('pop');
-        show();
+        ui.pips(step);
         if (step === recipe.length) done();
       } else {
         step = 0;
-        fail('Yuck! That\'s not next. Start the pot again.');
-        setTimeout(show, 1200);
+        ui.pips(0);
+        fail('Yuck! That\'s not next. Start the pot again.', true);
       }
     }
   },
 
   // Cargo: catch the hamsters as they pop out of crates.
-  hamsters(area, status, done) {
+  hamsters(area, ui, done) {
     let caught = 0;
-    status.textContent = 'Catch 6 escaped space hamsters!';
     const grid = el('div', { className: 'task-grid', style: { gridTemplateColumns: 'repeat(3, 80px)' } });
     const btns = Array.from({ length: 9 }, (_, i) => el('button', { className: 'task-btn', onclick: () => grab(i) }, '📦'));
     grid.append(...btns);
@@ -338,7 +386,7 @@ const GAMES = {
       active = -1;
       caught++;
       sfx('pop');
-      status.textContent = `Caught ${caught}/6`;
+      ui.pips(caught);
       if (caught >= 6) {
         clearInterval(timer);
         done();
@@ -348,12 +396,12 @@ const GAMES = {
   },
 
   // Observation: move the reticle onto the star.
-  telescope(area, status, done) {
+  telescope(area, ui, done) {
     const [c, g] = canvasGame(area, 360, 240);
     const target = { x: 40 + Math.random() * 280, y: 40 + Math.random() * 160 };
     const ret = { x: 180, y: 120 };
     let held = 0;
-    status.textContent = 'Drag (or use the arrows) to centre the telescope on the blinking star, and hold.';
+    const HOLD = TASK_LOOK.telescope.hold;
     const pad = el('div', { className: 'row' }, ...[['⬅️', -1, 0], ['⬆️', 0, -1], ['⬇️', 0, 1], ['➡️', 1, 0]].map(([l, dx, dy]) => el('button', { onclick: () => { ret.x += dx * 12; ret.y += dy * 12; } }, l)));
     area.append(pad);
     let dragging = false;
@@ -376,7 +424,8 @@ const GAMES = {
       g.beginPath();
       g.arc(target.x, target.y, 5, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = '#6cf0ff';
+      const on = Math.hypot(ret.x - target.x, ret.y - target.y) < 10;
+      g.strokeStyle = on ? '#7dffa8' : '#6cf0ff'; // the reticle turns green on the star
       g.lineWidth = 2;
       g.beginPath();
       g.arc(ret.x, ret.y, 22, 0, Math.PI * 2);
@@ -385,20 +434,23 @@ const GAMES = {
       g.moveTo(ret.x, ret.y - 30);
       g.lineTo(ret.x, ret.y + 30);
       g.stroke();
-      if (Math.hypot(ret.x - target.x, ret.y - target.y) < 10) {
+      if (on) {
         held += dt;
-        if (held > 1) {
+        ui.ring(held / HOLD);
+        if (held > HOLD) {
           done();
           return false;
         }
-      } else held = 0;
+      } else {
+        held = 0;
+        ui.ring(0);
+      }
     });
   },
 
   // Airlock: mash the purge button.
-  vents(area, status, done) {
+  vents(area, ui, done) {
     let pressure = 0;
-    status.textContent = 'Mash PURGE to blow the gunk out of the vents (before the pressure leaks away)!';
     const bar = el('div', { style: { width: '320px', height: '22px', borderRadius: '11px', background: '#111a2a', overflow: 'hidden', border: '1px solid #345' } });
     const fill = el('div', { style: { height: '100%', width: '0%', background: 'linear-gradient(90deg,#ffb547,#ff3b5c)' } });
     bar.append(fill);
@@ -407,6 +459,7 @@ const GAMES = {
     return loop((dt) => {
       pressure = Math.max(0, pressure - dt * 0.18);
       fill.style.width = `${Math.min(100, pressure * 100)}%`;
+      ui.pips(Math.min(5, Math.floor(pressure * 5)));
       if (pressure >= 1) {
         done();
         return false;
@@ -415,22 +468,20 @@ const GAMES = {
   },
 
   // Quarters: feed the ship cat.
-  cat(area, status, done) {
+  cat(area, ui, done, fail) {
     let fed = 0;
-    status.textContent = 'The ship cat is HUNGRY. Throw it 5 space fish (it dodges sometimes).';
     const catBtn = el('button', { className: 'task-btn', style: { fontSize: '3rem', width: '120px', height: '120px', position: 'relative' }, onclick: feed }, '😾');
     area.append(catBtn);
     function feed() {
       if (Math.random() < 0.25) {
         catBtn.style.transform = `translateX(${(Math.random() - 0.5) * 120}px)`;
-        sfx('buzz');
-        status.textContent = 'The cat dodged! Rude.';
+        fail('The cat dodged! Rude.'); // (the same buzz as before, plus the red shake)
         return;
       }
       fed++;
       sfx('pop');
       catBtn.textContent = fed >= 5 ? '😻' : ['😾', '🙀', '😼', '😺', '😸'][fed];
-      status.textContent = `🐟 ${fed}/5`;
+      ui.pips(fed);
       if (fed >= 5) done();
     }
   },
