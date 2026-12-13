@@ -255,7 +255,6 @@ kbd {
 .problem { border-radius: 0; font-family: var(--font-body); font-size: 1.05rem; }
 .minimap { border-radius: 0; }
 .ring-title { font-family: var(--font-title); text-transform: uppercase; }
-.use-prompt { border-radius: 0; font-family: var(--font-title); font-size: 0.8rem; text-transform: uppercase; }
 
 /* ---------- Title screen ---------- */
 .logo {

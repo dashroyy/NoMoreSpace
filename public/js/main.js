@@ -80,7 +80,7 @@ async function boot() {
   [store.data] = await Promise.all([fetch('/game-data.json').then((r) => r.json()), loadFonts(), loadAtlas()]); // the icon atlas too: canvas text (name tags, signs) draws with it
   const world = new World($('world'), store.data, {
     onSendPos: (p) => socket.emit('pos', p),
-    onNearTask: (taskId) => setUsePrompt(taskId ? store.data.tasks[taskId].name : null),
+    onNearTask: (taskId) => setUsePrompt(taskId),
     onStep: () => sfx('step'),
     onBlocked: (roomId, lock) => toast(lock?.private ? '🔒 That room is locked: people are talking in private. Press K to knock.' : '🔐 That room is sealed.', 'info', 4500),
     onDuckBump: () => {

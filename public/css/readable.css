@@ -49,7 +49,6 @@ button.big { font-size: 15px; }
 .badge { font-size: var(--t-label-sm); }
 .phase-pill { font-size: 13px; }
 .ring-title { font-size: var(--t-label); }
-.use-prompt { font-size: 13px; }
 .room-row b, .award b, .sys-box b { font-size: var(--t-label); }
 .ship-name { font-size: 13px; }
 .lobby-ship { font-size: var(--t-label); }

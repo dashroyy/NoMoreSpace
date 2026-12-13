@@ -25,6 +25,13 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Replay a CSS animation: drop the class, force a reflow, add it back (or a second bump would not animate).
+export function replay(node, cls) {
+  node.classList.remove(cls);
+  void node.offsetWidth;
+  node.classList.add(cls);
+}
+
 export function clear(node, ...children) {
   node.replaceChildren(...children.flat().filter((c) => c != null && c !== false));
   return node;

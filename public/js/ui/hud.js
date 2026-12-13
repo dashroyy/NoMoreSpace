@@ -1,11 +1,11 @@
 // The in-game HUD: top bar, the bridge-table ring (seats, nominations, the
 // vote clock), action buttons and the minimap.
-import { $, el, clear, formatTime, problem, toast } from '../util.js';
+import { $, el, clear, formatTime, problem, toast, replay } from '../util.js';
 import { store, send, serverNow, player, isCaptain, suitHex, themeInfo } from '../store.js';
 import { sfx } from '../audio.js';
 import { ROOMS, CORRIDORS, roomOutline } from '../world/layout.js';
 import { blackHoleProgress } from '../world/world.js';
-import { canTeleport, teleportTo } from './rooms.js';
+import { canTeleport, teleportTo, ROOM_ICONS } from './rooms.js';
 import { renderVote, openNominate, votesTodayList } from './vote.js';
 import { claimTag, updateClaimButton } from './social.js';
 import { badgeFor } from './notebook.js';
@@ -16,6 +16,15 @@ import { initial, inkFor } from './tokens.js';
 const DAY_PHASES = ['roam', 'meeting', 'nominations'];
 const READY_PHASES = ['dawn', ...DAY_PHASES]; // (the night has its own Ready button, in the night panel)
 const READY_LABEL = { dawn: 'Ready for the day', roam: 'Ready for the meeting', meeting: 'Ready for nominations', nominations: 'No more nominations' };
+
+// How many are ready (players away from the keyboard count too), out of how many are needed. Only connected
+// players count, the same as the server's everyoneReady(): a disconnected id still in ready/afk would show 9/8.
+export function readyTally(state) {
+  const live = new Set((state.players || []).filter((p) => p.connected).map((p) => p.id));
+  const need = state.readyNeeded || 0;
+  const have = Math.min(need, [...new Set([...(state.ready || []), ...(state.afk || [])])].filter((id) => live.has(id)).length);
+  return { have, need };
+}
 
 const PHASE_NAMES = {
   lobby: 'Docked', night: 'Night', dawn: 'Dawn', roam: 'Explore', meeting: 'Meeting', nominations: 'Nominations', lastwords: 'Last words', dusk: 'Dusk', ended: 'Mission over',
@@ -29,7 +38,6 @@ export function initHud(w, { onRoleCard, onUse, onPuppetPick }) {
   $('btn-role').addEventListener('click', onRoleCard);
   $('btn-help').addEventListener('click', () => onRoleCard('help'));
   $('btn-use').addEventListener('click', onUse);
-  $('use-prompt').addEventListener('click', onUse);
   $('ring-toggle').addEventListener('click', () => $('ring-panel').classList.toggle('collapsed'));
   $('btn-hand').addEventListener('click', toggleHand);
   $('btn-done-speaking').addEventListener('click', () => send('done-speaking').catch((e) => problem(e.message)));
@@ -278,13 +286,19 @@ export function renderHud(state) {
   const readyBtn = $('btn-ready');
   readyBtn.hidden = !you.id || you.isCaptain || !READY_PHASES.includes(state.phase) || !!nom;
   if (!readyBtn.hidden) {
-    // players away from the keyboard count as ready
-    const count = `${new Set([...(state.ready || []), ...(state.afk || [])]).size}/${state.readyNeeded || 0}`;
+    // ⏭️ + a big "3/8" over a fill bar; the phase phrase and the rule live in the tooltip
+    const { have, need } = readyTally(state);
     readyBtn.classList.toggle('on', !!you.ready);
-    readyBtn.querySelector('b').textContent = you.ready ? `Ready ✓ ${count}` : `${READY_LABEL[state.phase]} ${count}`;
-    readyBtn.title = state.mode === 'captain' && !state.autoAdvance
+    readyBtn.querySelector('b').textContent = `${you.ready ? '✓ ' : ''}${have}/${need}`;
+    readyBtn.style.setProperty('--rd', need ? have / need : 0); // (not --fill: the retro skin owns that name)
+    readyBtn.classList.toggle('full', need > 0 && have >= need);
+    if (have > +(readyBtn.dataset.have || 0)) replay(readyBtn, 'bump');
+    readyBtn.dataset.have = have;
+    const tip = `${READY_LABEL[state.phase]}: ${have} of ${need} ready. ` + (state.mode === 'captain' && !state.autoAdvance
       ? 'Tell the Captain you are happy to move on.'
-      : 'When everyone is ready, the ship moves on without waiting for the timer.';
+      : 'When everyone is ready, the ship moves on without waiting for the timer.');
+    readyBtn.title = tip;
+    readyBtn.setAttribute('aria-label', tip);
   }
   $('btn-shoot').hidden = !you.gunner || !DAY_PHASES.includes(state.phase);
   $('btn-shoot').classList.toggle('on', selectMode?.kind === 'shoot');
@@ -535,11 +549,17 @@ function bigMapClick(e) {
   }
 }
 
-export function setUsePrompt(taskName) {
-  const p = $('use-prompt');
-  p.hidden = !taskName;
-  $('btn-use').hidden = !taskName;
-  if (taskName) p.textContent = `🛠️ ${taskName} — press E`;
+// The one Use target: 🛠️ + the console's room icon, last in the action bar. It pops in when you reach a task.
+export function setUsePrompt(taskId) {
+  const b = $('btn-use');
+  const was = b.hidden;
+  const task = taskId ? store.data.tasks[taskId] : null;
+  b.hidden = !task;
+  if (!task) return;
+  b.querySelector('.use-ico').textContent = ROOM_ICONS[task.room] || '🛠️';
+  b.title = `🛠️ ${task.name} (E)`;
+  b.setAttribute('aria-label', task.name);
+  if (was) replay(b, 'pop');
 }
 
 // The big title card for each new part of the day: black bars slide in, the title sweeps open across the middle

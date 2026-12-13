@@ -14,7 +14,7 @@ const TIPS = [
   { id: 'role', at: '#btn-role', when: (s) => ['dawn', 'roam'].includes(s.phase) && s.day === 1 && s.you?.alive, text: '📜 Your role card · tap it or press R' },
   { id: 'night', at: '#night-action', when: (s) => s.phase === 'night' && s.you?.prompt && !s.you.prompt.done, text: '🎯 Pick a target before dawn.' },
   { id: 'rooms', at: '#btn-rooms', when: (s) => s.phase === 'roam' && s.you?.alive, text: 'Press M to teleport between rooms. Only people in the same room hear you, so meet up for private talks.' },
-  { id: 'ready', at: '#btn-ready', when: (s) => s.phase === 'roam' && s.you?.alive && s.day >= 1, after: 'rooms', text: 'Done exploring? Press Ready. When everyone is ready, the ship moves on without waiting for the timer.' },
+  { id: 'ready', at: '#btn-ready', when: (s) => s.phase === 'roam' && s.you?.alive && s.day >= 1, after: 'rooms', text: 'Done exploring? Press ⏭️. When everyone is ready, the ship moves on without waiting for the timer.' },
   { id: 'claim', at: '#btn-claim', when: (s) => s.phase === 'meeting' && s.you?.alive, text: 'Tell everyone which role you are (truthfully or not!) with Claim. It shows by your seat.' },
   { id: 'nominate', at: '#btn-nominate', when: (s) => s.phase === 'nominations' && !s.nomination && s.you?.alive, text: 'Think someone is the Parasite? Nominate them. Everyone then votes YES or NO.' },
   { id: 'vote', at: '#vote-panel', when: (s) => s.phase === 'nominations' && s.nomination && s.nomination.stage !== 'count' && (s.you?.alive || s.you?.ghostVote), text: 'Vote YES to airlock them, NO to spare them (or press Y / N). You can change your mind until the count.' },
