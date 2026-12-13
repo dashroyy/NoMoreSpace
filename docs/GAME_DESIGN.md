@@ -205,7 +205,7 @@ Players with an ability choose targets on their screen. If they don't choose in 
 ### ☀️ Day
 | Part | What happens | Default length |
 |---|---|---|
-| **Dawn** | The Captain's (or ARIA's) story of the night appears in a **cloud bubble** (it stays up for most of the dawn), with the "Previously on…" recap; deaths play their **death animations** at the bridge table. A **Ready for the day** button lets everyone skip ahead once they have read it | ~24 s + 6 s per death |
+| **Dawn** | The Captain's (or ARIA's) story of the night appears in a **cloud bubble** (it stays up for most of the dawn), with the "Previously on…" recap (from day 2, a strip of picture beats for yesterday); deaths play their **death animations** at the bridge table. A **Ready for the day** button lets everyone skip ahead once they have read it | ~24 s + 6 s per death |
 | **Explore** | Walk the ship. **Proximity chat** (text and voice): only players in the same room (or within a few steps; in corridors only distance counts) hear you, which recreates BotC's private conversations. Press **M** / tap **🚀 Rooms** (or click a room on the map) to **teleport** into any room (rooms locked for a private chat show 🔒 and can be knocked on); the list shows who is in each room, and a line above the chat says exactly who can hear you. Do **tasks**, look for **clues**, find the **drawings** | 25 s per living player (+90 s on day 1) |
 | **Emergency meeting** | Everyone's pulled back to their seats on the bridge. Open discussion | 12 s per living player |
 | **Nominations** | Press **☝️ Nominate** (or click a seat) and pick a player. The **nominator accuses (20 s)**, the **nominee defends (20 s)**, then **everyone votes at once (15 s)**, and the **vote clock** sweeps round the table revealing each vote | 30 s per living player |
@@ -284,6 +284,7 @@ There are 11 rooms, each with a task console and a quick minigame:
   - **The top technician.** Whoever did the most tasks in a day (two or more) is announced as the day's top technician, and ARIA whispers one small true secret to them: a player who is **not the Demon**. (The Citadel keeps its own reward: the daily Shield.)
   - **A finished task shows what it did**: the Array bar fills on the task-complete card, with how many more are needed.
   - Ghosts can still do tasks, and theirs count. Tests: `test/tasks.test.js`.
+- **Each minigame introduces itself as a picture** (round 11): the task's icon, two or three words (`🔥 FIRE ON GREEN`) and pips that light up as you go, or a ring that fills on the hold tasks. The sentence is behind ❔. See 9k.
 - **Clues are real 3D objects that drift past outside the ship**, beyond the Observation Deck's big window, for just **20 seconds** at a random moment while everyone is exploring. Stand in the Observation Deck and the camera tilts up to watch them go by; whoever is there gets the clue's caption. Blink and you miss it, so whoever saw it has to convince everyone else.
 - **Players who did a task that day get a 20-second warning** ("📡 Your task sensors ping…"), so tasks pay off. Everyone else has to notice the crowd heading for the window.
 - **Clues help whichever team is losing.** ARIA compares how close the ship is to the black hole (good losing) against how many evil players are dead or under suspicion (evil losing).
@@ -387,7 +388,7 @@ Small details borrowed from the best party games (Among Us, Jackbox, Town of Sal
 - **📸 Share card:** a 1080×1350 image with the ship's name, the winner, every role, the top awards, the **famous last words** (the ones that got the most 🤣 reactions) and the season leaders. Share it straight to your phone's apps, copy it, or save it as a PNG.
 
 ### ⏱️ Pace and catching up
-- **"Previously on No More Space…":** from day 2, a recap card at dawn: yesterday's airlocking (with votes), Gunner shots, claims, and who died in the night.
+- **"Previously on No More Space…":** from day 2, a 📼 strip of picture beats at dawn for yesterday: the airlocking (with ✋ votes), survivals, Gunner shots, day deaths and the latest claims. The night's deaths are not repeated: they are already the big tokens in the dawn cloud.
 - **10-second warning:** a bell and a toast ten seconds before exploring, the meeting or nominations end, then a big countdown with ticks for the last five seconds.
 - **Away from keyboard:** after 90 seconds with no input during the day, a player shows **💤** on their seat and counts as **Ready**, so one distracted friend can't hold everyone up. Any key, click or movement wakes them.
 
@@ -566,6 +567,41 @@ The four places that only you see (your role, what you learn at night, your card
 - **One demon glyph.** The demon glyph is the script's namesake demon (public script data), never the demon dealt this game.
 - **No tells around the screen.** The card and the flip are neutral; team colour is only the small pill. The flip's timing and sounds (whoosh, chime) are the same for every role, with no speech and no chat line. The ghost tiles read only your own vote, bet and haunt count, never a card, team or cause of death.
 - **Known, not fixed (they were already in the text):** a Security "found nothing" can only be true, and a false Mentor only ever names Crew roles. Left for a balance round.
+
+## 9k. The day at a glance
+
+Round 11 turns five more busy places into pictures: the claim picker, the action bar, the dawn recap, the big moments (last words, the launch, a rematch) and the task minigames. As in 9i and 9j, every sentence is still there as a tooltip, and a tap shows it on phones. Shared pieces: `replay(node, cls)` in `public/js/util.js` (restart a CSS animation), the `.dial` ring meter in `report.css` (set `--p` from 0 to 1), and `playerToken`.
+
+### 📣 Claim a role (`public/js/ui/social.js`)
+- A grid of big role tiles, one group per team. Each tile's border is the team colour of the **claimed** role (claims are public bluffs). There is no hint sentence: a `🤥 Lies OK` chip carries it as a tooltip, and a tap shows it in the strip.
+- Tap a tile to pick it. It pops with a ring, the strip shows its ability and the Send button reads `📣 icon name`. ✏️ opens the optional 60-character note, and ↩️ takes your claim back.
+- Keys: **C** opens and closes the picker with focus on a tile. **Tab** moves between tiles (no big map), **Enter / Space** pick (no chat, no hand), arrow keys don't walk your avatar, and **Esc** closes without opening the pause menu.
+
+### ⏭️ The action bar (`public/js/ui/hud.js`)
+- Ready is `⏭️ 3/8` over a fill bar, which bumps when the count goes up and glows when everyone is ready. The count only includes connected players. The phase phrase and the rule are the tooltip.
+- One gold 🛠️ Use button at the end of the bar, showing the task's icon, pops in near a console (E or tap). The floating "press E" pill is gone.
+
+### 📼 Previously on… (`public/js/ui/party.js`, `recapBeats` in `glyphs.js`)
+- From day 2, a strip of up to 5 picture beats for yesterday: the airlocking (token + `✋n`, plus 🗡️/🛡️ when unmasked), `🚪 🤷` for no airlocking, survivals (🤸 🤝 🔧 🩸), Gunner shots (💀 / 💨), day deaths and the latest claims. Tap or hover a beat for its sentence.
+- The night's deaths are not repeated: they are already the big tokens in the dawn cloud. On short landscape phones the recap waits for exploring so it doesn't cover the cloud.
+
+### 🎤 Last words, LAUNCHED and ROUND cards (`public/js/ui/lastwords.js`, `main.js`)
+- Last words: the speaker's token sits inside a big pink ring that drains with the server clock (it freezes on pause and refills on +time) and turns red under 5 s. The words bubble sits under it. Only the speaker also gets a **🎤 Your turn!** button that opens the chat. On desktop the chat box is focused for them automatically. The 9-second toast is gone.
+- The launch is a `🕳️ LAUNCHED · Black Hole Blues` title card over the first night (the role flip waits for it). The intro sentence goes into the chat log instead of a toast. A rematch is a `🔁 ROUND 2` title card plus the warm-up dance, with no toast.
+- The practice toast is just `🎓 Practice · 🤖×6`; the coach tips do the explaining.
+
+### 🛠️ Task minigames (`public/js/ui/tasks.js`, `tasklook.js`)
+- The header is the task's icon, 2-3 words and a row of pips that light up as you go. The hold tasks (📡 signal, 🔭 telescope) get a ring that fills while you hold and snaps back when you slip off. The telescope reticle turns green on the star. The noodles recipe *is* the pips: big ingredients in order, each gets a ✅.
+- A miss plays the same buzz as before, shakes the box red and shows `✖`, or `✖ ↺` when the task starts again. The sentence is the chip's tooltip. ❔ shows the full rule.
+- The Use button and the task header show the same icon.
+
+### 🔒 Hidden-info audit
+- **Claim picker:** draws only public data (the script's role list, team colours, your own public claim). It never reads your real role, believed role, bluffs or team, so an evil player's picker looks exactly like a good player's. Same blip for everyone.
+- **Recap:** reads only the public day log, which the Day log tab already shows everyone. There is no viewer argument, so the strip is identical for every viewer, and its timing depends only on the screen shape.
+- **Ready count:** uses only public ready / away / connected data, the same as the seat ticks.
+- **Task overlay:** the same for every role and for ghosts (the server checks only phase, task and player). The miss sound is the old buzz.
+- **Cards and flips:** LAUNCHED delays the role flip by the same time for every role and for spectators. The last-words ring is never coloured by team and never uses the unmask. "Your turn" goes only to the speaker, who is public, with no sound.
+- **No new sounds** anywhere in this round.
 
 ## 9b. Behind the scenes
 - **Phones:** when a phone wakes up after the screen was off, the game reconnects straight away and shows "Reconnecting…" until it's back.
