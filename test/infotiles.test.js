@@ -380,7 +380,7 @@ test('noteKindIcon / noteNight: the role icon or a fallback, and 🌙N or ⭐', 
 });
 
 test('the client never looks at truth: infotile.js and glyphs.js have no `truthful`', () => {
-  for (const f of ['public/js/ui/infotile.js', 'public/js/ui/glyphs.js', 'public/js/ui/tokens.js']) assert.ok(!/truthful/.test(read(f)), f);
+  for (const f of ['public/js/ui/infotile.js', 'public/js/ui/glyphs.js', 'public/js/ui/tokens.js', 'public/js/ui/lastchance.js']) assert.ok(!/truthful/.test(read(f)), f);
   // and the server copies a whitelist, not the message
   const engine = read('server/engine.js');
   assert.ok(engine.includes("const NOTE_INFO_KEYS = ['players', 'learned', 'shown', 'value', 'rooms', 'zero', 'tip'];"));

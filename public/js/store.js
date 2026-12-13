@@ -55,6 +55,9 @@ export function demonGlyph(id = store.state?.script) {
   return role(scriptInfo(id).demons?.[0])?.icon || '🦑';
 }
 
+// "The demon" as one word without "The " (Parasite, Carrier, Head Traitor): the same public script data as demonGlyph.
+export const demonWho = (id) => String(themeInfo(id).demonName || 'The Parasite').replace(/^The /, '');
+
 const FALLBACK_THEME = {
   doom: 'the black hole', doomIcon: '🕳️', doomTip: 'How close the black hole is. It creeps closer every night and every death.',
   lurch: 'The ship lurches. The black hole is {pct}% of the way to swallowing us…',
