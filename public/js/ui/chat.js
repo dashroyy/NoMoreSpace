@@ -72,7 +72,7 @@ export function initChat() {
   // Enter focuses chat, Escape leaves it (but Enter on a button in the role card, the bet modal or a last-chance
   // card clicks that button instead)
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.target.closest('input, textarea, select') && !e.target.closest?.('#modal, #wish, #offer, #jackpot') && !$('hud').hidden) {
+    if (e.key === 'Enter' && !e.target.closest('input, textarea, select') && !e.target.closest?.('#modal, #wish, #offer, #jackpot, #door-card, #whisper-card') && !$('hud').hidden) {
       $('chat').classList.remove('collapsed');
       $('chat-input').focus();
       e.preventDefault();

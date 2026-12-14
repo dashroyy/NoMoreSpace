@@ -3,7 +3,7 @@
 import { $, el, clear, problem } from '../util.js';
 import { store, send, serverNow, player, suitHex } from '../store.js';
 import { sfx } from '../audio.js';
-import { lcClock, lcDial, paintDial } from './lastchance.js';
+import { lcClock, lcDial, paintDial, sayChips } from './lastchance.js';
 
 let key = null; // which spin is on screen (so it is only built once)
 let closed = null; // a watcher closed this spin
@@ -56,6 +56,7 @@ function update() {
         el('h2', { className: 'jp-title' }, '🎰 JACKPOT'),
         el('div', { className: 'jp-reels' }, ...wheel.ids.map(reel)),
         el('p', { className: 'jp-rule', title: RULE }, '💀 = die · ❤️ = live · ', el('b', {}, 'all ❤️ = all 💀')),
+        ...sayChips(el, [{ text: '❔', tip: `${RULE} No choice before the ❤️ ring runs out counts as ❤️ LIVE.` }]),
         choosing
           ? el('div', { className: 'jp-buttons', id: 'jp-buttons' },
             el('button', { className: 'big jp-live', onclick: () => answer(true) }, '❤️ LIVE'),
@@ -76,7 +77,7 @@ function update() {
   if (mine?.chosen) $('jp-buttons')?.replaceWith(el('div', { className: 'jp-wait' }, '✅'));
   // the same ring for the three on the wheel and every watcher (the wheel's deadline is public);
   // a paused game freezes it (the server moves the deadline on by the pause when it resumes)
-  if (!store.state.paused || !lastC) lastC = lcClock('jackpot', wheel.until, serverNow(), store.state.pace, seen);
+  if (!store.state.paused || !lastC) lastC = lcClock('jackpot', wheel.until, (store.state.paused && store.state.pausedAt) || serverNow(), store.state.pace, seen);
   seen = lastC?.total || seen;
   paintDial($('jp-dial'), lastC, store.state.paused);
 }

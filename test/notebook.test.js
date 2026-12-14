@@ -76,9 +76,12 @@ test('hidden info: the notebook and the shared tiles never read your role, team 
   assert.ok(notebook.includes('state.claims?.[p.id]?.role'));
 });
 
-test('the role card keeps an open grid through server re-renders and redraws only the badge on a face tap', () => {
+test('the role card keeps an open grid (and the focused tile) through server re-renders and redraws only the badge on a face tap', () => {
   const refresh = rolecard.slice(rolecard.indexOf('export function refreshRoleCard'), rolecard.indexOf('function render()'));
-  assert.ok(refresh.includes("a.closest('.nb-pick')"));
+  // (review fix: a focused grid no longer freezes the card; the redraw puts focus back on the same row + role)
+  assert.ok(!refresh.includes("a.closest('.nb-pick')"));
+  assert.ok(refresh.includes("n.closest('[data-id]')?.dataset.id"));
+  assert.ok(rolecard.includes('const keep = focusKey(document.activeElement);'));
   assert.ok(refresh.includes("'input, select, textarea'"));
   assert.ok(rolecard.includes('const onNotebookChange = (redraw = true) =>'));
   assert.ok(rolecard.includes("if (redraw && current === 'notebook') render();"));

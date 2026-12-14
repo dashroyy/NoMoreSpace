@@ -3419,7 +3419,8 @@ class Game {
       day: this.day,
       night: this.night,
       phaseEndsAt: this.phaseEndsAt,
-      phaseStartedAt: this.phaseStartedAt, // (public: the last-words ring's full length after a reconnect)
+      phaseStartedAt: this.phaseStartedAt,
+      pausedAt: this.pausedRemaining != null ? this.pausedAt : null, // (a ring first drawn mid-pause shows the right time) // (public: the last-words ring's full length after a reconnect)
       paused: this.pausedRemaining != null,
       pausedRemaining: this.pausedRemaining,
       autoAdvance: this.autoAdvance,

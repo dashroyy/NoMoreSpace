@@ -19,7 +19,7 @@ function answer(accept) {
   send('offer', { accept }).then(() => sfx(accept ? 'doom' : 'chime')).catch((e) => problem(e.message));
 }
 
-const WHY = 'Somebody has slid an offer under your door: join the Traitors. If you accept, you become a Traitor and learn who the others are. If you refuse, nothing happens... but the Traitors will remember.';
+const WHY = 'Somebody has slid an offer under your door: join the Traitors. If you accept, you become a Traitor and learn who the others are. If you refuse, nothing happens... but the Traitors will remember. If the ✋ ring runs out, that counts as a refusal.';
 
 function update() {
   const box = $('offer');
@@ -50,7 +50,7 @@ function update() {
     box.hidden = false;
   }
   // a paused game freezes the ring (the server moves the deadline on by the pause when it resumes)
-  if (!store.state.paused || !lastC) lastC = lcClock('offer', offer.until, serverNow(), store.state.pace, seen);
+  if (!store.state.paused || !lastC) lastC = lcClock('offer', offer.until, (store.state.paused && store.state.pausedAt) || serverNow(), store.state.pace, seen);
   seen = lastC?.total || seen;
   paintDial($('offer-dial'), lastC, store.state.paused);
 }

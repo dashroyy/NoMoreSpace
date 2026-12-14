@@ -67,6 +67,8 @@ export function initHud(w, { onRoleCard, onUse, onPuppetPick }) {
   hud.onPuppetPick = onPuppetPick;
   window.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select') || $('hud').hidden || !$('modal').hidden) return;
+    // a last-chance card is up: Tab moves between its buttons and Space presses them (no map, hand or menus)
+    if (['wish', 'offer', 'jackpot'].some((id) => $(id) && !$(id).hidden)) return;
     const k = e.key.toLowerCase();
     if (k === 'r') onRoleCard();
     if (k === 'e' && !$('btn-use').hidden) onUse();

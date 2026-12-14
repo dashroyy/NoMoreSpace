@@ -37,3 +37,32 @@ test('the recap stays left of the dawn cloud on desktop and pushes it down by it
   assert.ok(css.includes('var(--recap-bottom, 132px)'));
   assert.ok(party.includes('function measureRecap()'));
 });
+
+// round 12 review fixes
+test('round 12: keyboard stays inside last-chance cards and door/whisper cards', () => {
+  const fs = require('node:fs');
+  const p = require('node:path');
+  const read = (f) => fs.readFileSync(p.join(__dirname, '..', f), 'utf8');
+  assert.ok(read('public/js/ui/chat.js').includes("'#modal, #wish, #offer, #jackpot, #door-card, #whisper-card'"));
+  assert.ok(read('public/js/ui/hud.js').includes("['wish', 'offer', 'jackpot'].some((id) => $(id) && !$(id).hidden)"));
+  const wish = read('public/js/ui/wish.js');
+  assert.ok(wish.includes('.wish-pick[data-id="${CSS.escape(hadPick)}"]'));
+});
+
+test('round 12: the timeout rule is readable behind a tap on every last-chance card', () => {
+  const fs = require('node:fs');
+  const p = require('node:path');
+  const read = (f) => fs.readFileSync(p.join(__dirname, '..', f), 'utf8');
+  assert.ok(read('public/js/ui/wish.js').includes('If the 🎲 ring runs out, the pie flies at a random player.'));
+  assert.ok(read('public/js/ui/offer.js').includes('If the ✋ ring runs out, that counts as a refusal.'));
+  assert.ok(read('public/js/ui/jackpot.js').includes('counts as ❤️ LIVE.` }]'));
+});
+
+test('round 12: a ring first drawn mid-pause uses the pause start, which the server sends', () => {
+  const fs = require('node:fs');
+  const p = require('node:path');
+  for (const f of ['wish', 'offer', 'jackpot']) {
+    assert.ok(fs.readFileSync(p.join(__dirname, '..', `public/js/ui/${f}.js`), 'utf8').includes('(store.state.paused && store.state.pausedAt) || serverNow()'), f);
+  }
+  assert.ok(fs.readFileSync(p.join(__dirname, '..', 'server/engine.js'), 'utf8').includes('pausedAt: this.pausedRemaining != null ? this.pausedAt : null'));
+});

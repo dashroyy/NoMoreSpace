@@ -38,6 +38,10 @@ function update() {
   const star = wish.role === 'stargazer';
   const key = JSON.stringify([options.map((p) => p.id), picked]);
   if (key !== shownKey) {
+    // keep the keyboard on the same pick (or the throw button) across the rebuild
+    const had = document.activeElement?.closest?.('#wish') ? document.activeElement : null;
+    const hadPick = had?.dataset?.id || null;
+    const hadMain = !!had?.classList.contains('primary');
     if (!shownKey) whyOpen = false; // a fresh card starts with the sentence closed
     shownKey = key;
     sfx(box.hidden ? 'chime' : 'click');
@@ -47,8 +51,8 @@ function update() {
       ? [[['🛡️', '➜', '💀'], 'bad', 'If they are GOOD, they die.'], [['😈', '➜', '🤷'], 'ok', 'Pick who you think is evil.']]
       : [[['😈', '➜', '🏆😈'], 'bad', 'If the pie lands on an infiltrator, the crew loses.'], [['🛡️', '➜', '👍'], 'ok', 'Pick a player you are sure is good.']];
     const why = star
-      ? 'Point at someone. If they are GOOD, they die. Pick who you think is evil.'
-      : 'One last act: throw a pie at someone. If the pie lands on an infiltrator, the crew loses. Pick a player you are sure is good.';
+      ? 'Point at someone. If they are GOOD, they die. Pick who you think is evil. If the 🎲 ring runs out, the stars choose a random player.'
+      : 'One last act: throw a pie at someone. If the pie lands on an infiltrator, the crew loses. Pick a player you are sure is good. If the 🎲 ring runs out, the pie flies at a random player.';
     clear(box,
       el('div', { className: 'wish-card' },
         el('div', { className: 'wish-ico' }, icon),
@@ -57,7 +61,7 @@ function update() {
         el('div', { className: 'lc-outs' }, ...outs.map(([parts, tone, tip]) => eqRow(el, parts, { tip, tone }))),
         ...sayChips(el, [{ text: '❔', tip: why, open: whyOpen, onToggle: (on) => (whyOpen = on) }]),
         el('div', { className: 'wish-list' }, ...options.map((p) => el('button', {
-          type: 'button', className: `wish-pick ${picked === p.id ? 'chosen' : ''}`, title: p.name, 'aria-pressed': String(picked === p.id),
+          type: 'button', className: `wish-pick ${picked === p.id ? 'chosen' : ''}`, title: p.name, dataset: { id: p.id }, 'aria-pressed': String(picked === p.id),
           onclick: () => {
             picked = p.id;
             update();
@@ -74,9 +78,11 @@ function update() {
       ),
     );
     box.hidden = false;
+    if (hadPick) box.querySelector(`.wish-pick[data-id="${CSS.escape(hadPick)}"]`)?.focus({ preventScroll: true });
+    else if (hadMain) box.querySelector('button.primary')?.focus({ preventScroll: true });
   }
   // a paused game freezes the ring (the server moves the deadline on by the pause when it resumes)
-  if (!store.state.paused || !lastC) lastC = lcClock('wish', wish.until, serverNow(), store.state.pace, seen);
+  if (!store.state.paused || !lastC) lastC = lcClock('wish', wish.until, (store.state.paused && store.state.pausedAt) || serverNow(), store.state.pace, seen);
   seen = lastC?.total || seen;
   paintDial($('wish-dial'), lastC, store.state.paused);
 }

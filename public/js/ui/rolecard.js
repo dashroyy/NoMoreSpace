@@ -82,8 +82,25 @@ export function refreshRoleCard() {
   if ($('modal').hidden || !$('modal-body').querySelector('.rolecard')) return;
   // don't throw away what someone is typing or picking in the notebook (its open role grid included)
   const a = document.activeElement;
-  if (a?.closest?.('#modal-body') && (a.matches('input, select, textarea') || a.closest('.nb-pick'))) return;
+  if (a?.closest?.('#modal-body') && a.matches('input, select, textarea')) return;
+  // 🎭 Roles and ❔ Help are built from public script data: only redraw them when that changes
+  if ((current === 'almanac' || current === 'help') && staticSig() === lastSig) return;
   render();
+}
+
+let lastSig = '';
+function staticSig() {
+  const s = store.state || {};
+  return `${current}|${s.script}|${s.players?.length}|${!!s.you?.isController}|${s.mode}|${s.phase === 'lobby'}`;
+}
+
+// a button that keeps focus across a redraw (so the next Enter still clicks inside the card instead of
+// opening the chat): the same row, role, kind of button and label
+const FLAGS = new Set(['on', 'active', 'chosen', 'open', 'locked']);
+function focusKey(n) {
+  if (!n?.closest?.('#modal-body') || n.tagName !== 'BUTTON') return null;
+  const cls = [...n.classList].filter((c) => !FLAGS.has(c)).join('.');
+  return [n.closest('[data-id]')?.dataset.id || '', n.dataset.role || '', cls, n.getAttribute('aria-label') || n.textContent.trim().slice(0, 40)].join('|');
 }
 
 function render() {
@@ -96,7 +113,15 @@ function render() {
     if (redraw && current === 'notebook') render();
   };
   const body = { role: myRole, notebook: () => notebookTab(onNotebookChange), log: () => logTab(store.state || {}, render), almanac }[current]?.() || howToPlay();
+  const keep = focusKey(document.activeElement);
   openModal(el('div', { className: 'rolecard' }, tabs, body));
+  lastSig = staticSig();
+  // the notebook puts focus back itself; otherwise find the same button again
+  const now = document.activeElement;
+  if (keep && !(now && now !== document.body && now.closest?.('#modal-body'))) {
+    const same = [...$('modal-body').querySelectorAll('button')].find((b) => focusKey(b) === keep);
+    same?.focus({ preventScroll: true });
+  }
 }
 
 // When a role's ability happens, in plain words.
